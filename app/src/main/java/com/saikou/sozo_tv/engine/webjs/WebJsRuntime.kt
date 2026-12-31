@@ -49,16 +49,13 @@ class WebJsRuntime(
 
     private data class JsResult(val value: String?, val error: String?)
 
-    /** Everything a call to [name] needs but the call itself. */
-    suspend fun prepare(name: String, version: Int) = setupMutex.withLock {
-        ensureReady()
-        ensureRuntime()
-        ensureExtractor(name, version)
-    }
-
     suspend fun callProvider(name: String, version: Int, fn: String, args: JSONArray): String? {
         android.util.Log.i("WebJs", "callProvider $name@$version fn=$fn")
-        prepare(name, version)
+        setupMutex.withLock {
+            ensureReady()
+            ensureRuntime()
+            ensureExtractor(name, version)
+        }
         val id = ids.incrementAndGet().toString()
         val deferred = CompletableDeferred<JsResult>()
         results[id] = deferred
