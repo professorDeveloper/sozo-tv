@@ -46,9 +46,11 @@
     return { title: t(key + '.t'), body: body, reason: reasonLine(err) };
   }
 
-  // What the source itself said, or null when it gave no reason.
+  // Why the source could not, or null when it gave no reason.
   function reasonLine(err) {
-    return err && err.reason ? h('div', 'status-reason', t('err.reason', { text: err.reason })) : null;
+    if (!err || !err.reason) return null;
+    var key = Sozo.Api.reasonKey(err.reason);
+    return h('div', 'status-reason', key ? t(key) : t('err.reason', { text: err.reason }));
   }
 
   // actions always starts with Retry when retry is given. extra: more buttons after it.

@@ -1086,7 +1086,7 @@ test('the reason a source gave is shown, at the first try and in the chooser aft
   await waitFocus(first.page, /Title 5000/);
   await playVix(first.page);
   await waitFocus(first.page, /Try again/);
-  assert.equal(await first.page.textContent('.pl-pane .status-reason'), 'The source said: VixSrc refused this device or network. Try another source.');
+  assert.equal(await first.page.textContent('.pl-pane .status-reason'), 'The source does not let this TV in right now.');
   await shot(first.page, 'p-reason-pane');
   await first.context.close();
 
@@ -1098,7 +1098,7 @@ test('the reason a source gave is shown, at the first try and in the chooser aft
   await waitFocus(later.page, /Title 5000/);
   await later.page.evaluate(() => window.Sozo.Player.play({ provider: 'uzbeklar', contentUrl: 'x', title: 'A', isSerial: true, episode: { mediaRef: 'r', episode: 1, season: 1 }, episodes: [], startPosition: 0 }));
   await later.page.waitForSelector('.pl-panel.is-wide', { timeout: 15000 });
-  assert.equal(await later.page.textContent('.pl-panel .status-reason'), 'The source said: This film was taken down by its owner');
+  assert.equal(await later.page.textContent('.pl-panel .status-reason'), 'The source no longer has this.');
   await shot(later.page, 'p-reason-chooser');
   await later.context.close();
 });

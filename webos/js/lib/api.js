@@ -59,6 +59,23 @@
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
+  // What the sentences of the sources and their scripts come down to, most telling first. They are in English
+  // or Uzbek, whatever the viewer reads, so a known one is said in the app's own words.
+  var MEANINGS = [
+    ['why.region', /\b(country|region)\b|only inside|mamlakat/i],
+    ['why.expired', /\bexpired\b|no longer be matched/i],
+    ['why.refused', /\b(refuse[sd]?|blocked|forbidden|captcha|cloudflare)\b|\bhttp 40[13]\b/i],
+    ['why.down', /not (responding|answering)|\b(is|are) (busy|down)\b|\bno (api host )?answer|\btime(d )?-?out\b|\bnetwork\b|fetch failed|tarmoq|\bhttp (429|5\d\d)\b|try again shortly/i],
+    ['why.noVideo', /\bno (playable|stream|streams|video|mp4|file|files|player|episodes)\b|no stream yet|(playlist|mp4) not found|unreadable playlist|empty playlist|oqim topilmadi|havola/i],
+    ['why.gone', /\bnot found\b|taken down|\b(removed|deleted)\b|does not exist|topilmadi|\bhttp (404|410)\b/i]
+  ];
+
+  // i18n key for a reason with a known meaning, or null for one that is quoted as it stands.
+  function reasonKey(text) {
+    for (var i = 0; i < MEANINGS.length; i++) if (MEANINGS[i][1].test(text)) return MEANINGS[i][0];
+    return null;
+  }
+
   function httpError(status, bodyText, retryAfter) {
     var code = null;
     var reason = '';
@@ -257,7 +274,7 @@
     };
   }
 
-  var api = { create: create, BASE: BASE, TIMEOUT: TIMEOUT, MEDIA_TIMEOUT: MEDIA_TIMEOUT, buildUrl: buildUrl, parseRetryAfter: parseRetryAfter, retryDelay: retryDelay, errorKey: errorKey, httpError: httpError, reasonText: reasonText };
+  var api = { create: create, BASE: BASE, TIMEOUT: TIMEOUT, MEDIA_TIMEOUT: MEDIA_TIMEOUT, buildUrl: buildUrl, parseRetryAfter: parseRetryAfter, retryDelay: retryDelay, errorKey: errorKey, httpError: httpError, reasonText: reasonText, reasonKey: reasonKey };
   Sozo.Api = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : global));

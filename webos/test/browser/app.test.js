@@ -1211,7 +1211,7 @@ test('when a source answers with a reason, Home and the episode list show it', a
   await onHome(list.page);
   await press(list.page, 'Enter');
   await list.page.waitForSelector('.detail-inline .status-reason', { timeout: 12000 });
-  assert.equal(await list.page.textContent('.status-reason'), 'Manba javobi: This film was taken down by its owner.');
+  assert.equal(await list.page.textContent('.status-reason'), "Bu endi manbada yo'q.");
   await shot(list.page, 'reason-episodes');
   await list.context.close();
   const plain = await openApp({ routes: { home: () => ({ status: 502, body: { message: 'Bad gateway' } }) } });

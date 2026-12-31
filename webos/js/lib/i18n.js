@@ -59,6 +59,8 @@
       'err.request.t': 'Something went wrong', 'err.request.m': 'The source could not handle this request.',
       'err.unavailable.t': 'Temporarily unavailable', 'err.unavailable.m': 'The source is not responding right now. Try again in a moment.',
       'err.source.t': 'The source could not open this', 'err.source.m': 'Choose another source, or try again later.', 'err.reason': 'The source said: {text}',
+      'why.region': 'The source does not show this in your country.', 'why.refused': 'The source does not let this TV in right now.', 'why.expired': 'The link has gone out of date. Open the title again.',
+      'why.down': "The source's own site is not answering.", 'why.noVideo': 'The source has no video for this.', 'why.gone': 'The source no longer has this.',
       'err.notAvailable.t': 'Not available', 'err.notAvailable.m': 'This title is not available.',
       'err.generic.t': 'Something went wrong', 'err.generic.m': 'Please try again.'
     },
@@ -118,6 +120,8 @@
       'err.request.t': 'Xatolik yuz berdi', 'err.request.m': "Manba bu so'rovni bajara olmadi.",
       'err.unavailable.t': 'Vaqtincha mavjud emas', 'err.unavailable.m': 'Manba hozir javob bermayapti. Birozdan keyin qayta urining.',
       'err.source.t': 'Manba buni ocha olmadi', 'err.source.m': 'Boshqa manbani tanlang yoki keyinroq qayta urining.', 'err.reason': 'Manba javobi: {text}',
+      'why.region': "Manba buni sizning mamlakatingizda ko'rsatmaydi.", 'why.refused': 'Manba hozir bu televizorga ruxsat bermayapti.', 'why.expired': 'Havola eskirgan. Sahifani qaytadan oching.',
+      'why.down': "Manbaning o'z sayti javob bermayapti.", 'why.noVideo': "Manbada buning videosi yo'q.", 'why.gone': "Bu endi manbada yo'q.",
       'err.notAvailable.t': 'Mavjud emas', 'err.notAvailable.m': 'Bu film mavjud emas.',
       'err.generic.t': 'Xatolik yuz berdi', 'err.generic.m': 'Qayta urining.'
     },
@@ -177,6 +181,8 @@
       'err.request.t': 'Что-то пошло не так', 'err.request.m': 'Источник не смог обработать этот запрос.',
       'err.unavailable.t': 'Временно недоступно', 'err.unavailable.m': 'Источник сейчас не отвечает. Повторите чуть позже.',
       'err.source.t': 'Источник не смог это открыть', 'err.source.m': 'Выберите другой источник или повторите позже.', 'err.reason': 'Ответ источника: {text}',
+      'why.region': 'Источник не показывает это в вашей стране.', 'why.refused': 'Источник сейчас не пускает этот телевизор.', 'why.expired': 'Ссылка устарела. Откройте страницу заново.',
+      'why.down': 'Сайт источника не отвечает.', 'why.noVideo': 'У источника нет видео для этого названия.', 'why.gone': 'У источника этого больше нет.',
       'err.notAvailable.t': 'Недоступно', 'err.notAvailable.m': 'Этот фильм недоступен.',
       'err.generic.t': 'Что-то пошло не так', 'err.generic.m': 'Повторите попытку.'
     }
