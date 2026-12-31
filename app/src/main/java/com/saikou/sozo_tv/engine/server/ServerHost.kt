@@ -5,10 +5,15 @@ import com.saikou.sozo_tv.domain.player.HistoryIdentity
 import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.engine.webjs.WebJsRuntime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,6 +23,8 @@ class ServerHost(
     private val client: ApisozoClient = ApisozoClient(),
 ) {
     private val webjs by lazy { WebJsRuntime(context, client) }
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var preparing: Job? = null
 
     private data class Meta(
         val mode: String,
@@ -169,7 +176,21 @@ class ServerHost(
         }
         val episodes = runCatching { episodesJson(b, m, url) }
         episodes.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        prepareToPlay(m)
         return translateDetail(detail, episodes.getOrNull(), b, url, episodes.exceptionOrNull())
+    }
+
+    /**
+     * Gets the resolver ready while the viewer looks at the title, so that pressing play does not
+     * wait for the web engine to start. Not at once: it holds the main thread, which has the title
+     * to show first.
+     */
+    private fun prepareToPlay(m: Meta?) {
+        if (!usesJsResolve(m) || preparing?.isActive == true) return
+        preparing = background.launch {
+            delay(PREPARE_AFTER_MS)
+            runCatching { webjs.prepare(m!!.extractorName!!, m.extractorVersion) }
+        }
     }
 
     private suspend fun episodesJson(b: String, m: Meta?, url: String): String? =
@@ -589,6 +610,7 @@ class ServerHost(
         const val EPISODE_PAGE_SIZE = 100
         const val MAX_EPISODE_PAGES = 30
         const val EPISODE_PAGES_AT_ONCE = 4
+        const val PREPARE_AFTER_MS = 1_500L
         const val MAX_REMEMBERED_EPISODES = 2000
         /** Some providers list a dozen voices; more than this would hold the episode up. */
         const val MAX_LANGS = 6
