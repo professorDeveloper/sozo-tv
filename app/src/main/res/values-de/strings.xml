@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Deine AniList-Liste ist leer.</string>
     <string name="anilist_status_empty">Nichts in „%1$s“.</string>
     <string name="player_switching_source">Dieses Gerät kann das Format nicht abspielen — eine andere Quelle wird versucht …</string>
+    <string name="player_trying_next_link">Dieser Link funktioniert nicht mehr — ein anderer wird versucht …</string>
+    <string name="player_refreshing_link">Neuer Link wird geholt …</string>
     <string name="player_error_codec">Dieser Fernseher kann dieses Videoformat nicht abspielen. Wähle eine andere Qualität oder einen anderen Server.</string>
     <string name="player_error_network">Verbindung verloren. Prüfe dein Netzwerk und versuche es erneut.</string>
     <string name="player_error_source">Dieser Link ist abgelaufen. Versuche es erneut oder wähle einen anderen Server.</string>
     <string name="player_error_generic">Wiedergabe fehlgeschlagen. Probiere einen anderen Server oder eine andere Qualität.</string>
+    <string name="player_error_no_video">Diese Quelle hat hier kein Video. Versuche einen anderen Server oder eine andere Quelle.</string>
     <string name="account_meta_watched">gesehen</string>
     <string name="account_meta_saved">gespeichert</string>
     <string name="account_meta_unread">ungelesen</string>
@@ -141,8 +144,6 @@
     <string name="player_speed_title">Tempo</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Untertitel</string>
-    <string name="player_subtitle_subtitle">Untertitelspuren im Stream.</string>
-    <string name="player_subtitle_off_hint">Keine Untertitel</string>
     <string name="player_quality_title">Videoqualität</string>
     <string name="player_quality_subtitle">Wähle eine Auflösung, oder lass den Player deiner Verbindung folgen.</string>
     <string name="quality_auto">Auto</string>
@@ -216,6 +217,7 @@
     <string name="subtitle_origin_source">Von diesem Server</string>
     <string name="subtitle_origin_downloaded">Heruntergeladen</string>
     <string name="subtitle_origin_ai">KI-Übersetzung</string>
+    <string name="subtitle_origin_builtin">Im Video enthalten</string>
     <string name="player_error_live_stream">Dieser Sender sendet gerade nicht. Versuche es gleich noch einmal.</string>
     <string name="player_error_live_generic">Dieser Sender läuft gerade nicht. Versuche es erneut oder wähle einen anderen Sender.</string>
     <string name="link_ext_button">Vom Handy hinzufügen</string>

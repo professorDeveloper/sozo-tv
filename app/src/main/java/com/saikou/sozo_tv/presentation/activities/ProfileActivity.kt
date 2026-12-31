@@ -22,7 +22,6 @@ import com.saikou.sozo_tv.databinding.ActivityProfileBinding
 import com.saikou.sozo_tv.presentation.screens.profile.ExitDialog
 import com.saikou.sozo_tv.presentation.screens.profile.MyAccountPage
 import com.saikou.sozo_tv.presentation.viewmodel.SettingsViewModel
-import com.saikou.sozo_tv.utils.LocalData.isHistoryItemClicked
 import com.saikou.sozo_tv.utils.LocalData.sectionList
 import com.saikou.sozo_tv.utils.finishDeferred
 import kotlinx.coroutines.launch
@@ -62,7 +61,6 @@ class ProfileActivity : AppCompatActivity(), MyAccountPage.AuthNavigator {
             }
         }
 
-        isHistoryItemClicked = false
         onBackPressedDispatcher.addCallback(this) {
             if (findNavController(R.id.nav_profile).popBackStack()) {
                 backPressCount = 0
@@ -173,7 +171,7 @@ class ProfileActivity : AppCompatActivity(), MyAccountPage.AuthNavigator {
         // `accountList.size` at run time while the call read it eagerly — so if the
         // profile fetch resolved between them the two posts aimed at different rows
         // and issued conflicting scrolls.
-        focusRailToPosition(accountList.size + if (isHistoryItemClicked) 4 else 2)
+        focusRailToPosition(accountList.size + 2)
         if (!isSignedIn) {
             profileAdapter.updateAccountType("Guest")
             profileAdapter.setAccount()

@@ -24,9 +24,12 @@ data class ExtractedStream(val url: String, val headers: Map<String, String>, va
 /** Capture before sending the media request: signed manifests can be single use. */
 object WebViewStreamExtractor {
     private val patterns = listOf(".m3u8", ".mpd", ".mp4")
-    fun needsExtraction(url: String): Boolean {
+    private val PAGE_TYPES = setOf("iframe", "embed")
+    /** [type] is the source's own word for the link: "iframe" and "embed" are pages, never files. */
+    fun needsExtraction(url: String, type: String? = null): Boolean {
         val path = runCatching { URI(url).path.orEmpty().lowercase() }.getOrDefault("")
         if (listOf(".m3u8", ".mpd", ".mp4", ".mkv", ".webm").any { path.endsWith(it) }) return false
+        if (type?.lowercase() in PAGE_TYPES) return true
         return listOf("/embed/", "/player/", "/e/").any { path.startsWith(it) } ||
             listOf(".html", ".htm", ".php", "/").any { path.endsWith(it) }
     }

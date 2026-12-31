@@ -116,6 +116,10 @@ class SubtitleSideloader(
 
     companion object {
         const val TRACK_ID = "sozo-sideloaded-subtitle"
+
+        /** Media3 puts the merged source's number before the id: "1:sozo-sideloaded-subtitle". */
+        fun isSideloaded(formatId: String?): Boolean = formatId.orEmpty().endsWith(TRACK_ID)
+
         private const val FILE_PREFIX = "sub_"
     }
 }

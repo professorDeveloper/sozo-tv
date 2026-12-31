@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Je AniList-lijst is leeg.</string>
     <string name="anilist_status_empty">Niets in „%1$s”.</string>
     <string name="player_switching_source">Dit apparaat kan dat formaat niet afspelen — we proberen een andere bron…</string>
+    <string name="player_trying_next_link">Die link werkt niet meer — we proberen een andere…</string>
+    <string name="player_refreshing_link">Nieuwe link ophalen…</string>
     <string name="player_error_codec">Deze tv kan dit videoformaat niet afspelen. Kies een andere kwaliteit of server.</string>
     <string name="player_error_network">Verbinding verbroken. Controleer je netwerk en probeer het opnieuw.</string>
     <string name="player_error_source">Die link is verlopen. Probeer het opnieuw of kies een andere server.</string>
     <string name="player_error_generic">Afspelen mislukt. Probeer een andere server of kwaliteit.</string>
+    <string name="player_error_no_video">Deze bron heeft hier geen video. Probeer een andere server of bron.</string>
     <string name="account_meta_watched">bekeken</string>
     <string name="account_meta_saved">opgeslagen</string>
     <string name="account_meta_unread">ongelezen</string>
@@ -141,8 +144,6 @@
     <string name="player_speed_title">Snelheid</string>
     <string name="player_speed_normal">Normaal</string>
     <string name="player_subtitle_title">Ondertiteling</string>
-    <string name="player_subtitle_subtitle">Ondertitelsporen in de stream.</string>
-    <string name="player_subtitle_off_hint">Geen ondertiteling</string>
     <string name="player_quality_title">Videokwaliteit</string>
     <string name="player_quality_subtitle">Kies een resolutie, of laat de speler je verbinding volgen.</string>
     <string name="quality_auto">Automatisch</string>
@@ -216,6 +217,7 @@
     <string name="subtitle_origin_source">Van deze server</string>
     <string name="subtitle_origin_downloaded">Gedownload</string>
     <string name="subtitle_origin_ai">AI-vertaling</string>
+    <string name="subtitle_origin_builtin">In de video</string>
     <string name="player_error_live_stream">Dit kanaal zendt nu niet uit. Probeer het zo meteen opnieuw.</string>
     <string name="player_error_live_generic">Dit kanaal speelt nu niet. Probeer het opnieuw of kies een ander kanaal.</string>
     <string name="link_ext_button">Toevoegen vanaf telefoon</string>

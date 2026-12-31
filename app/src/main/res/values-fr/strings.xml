@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Ta liste AniList est vide.</string>
     <string name="anilist_status_empty">Rien dans « %1$s ».</string>
     <string name="player_switching_source">Cet appareil ne lit pas ce format — on essaie une autre source…</string>
+    <string name="player_trying_next_link">Ce lien ne marche plus — on en essaie un autre…</string>
+    <string name="player_refreshing_link">Récupération d\'un nouveau lien…</string>
     <string name="player_error_codec">Cette TV ne lit pas ce format vidéo. Choisis une autre qualité ou un autre serveur.</string>
     <string name="player_error_network">Connexion perdue. Vérifie ton réseau et réessaie.</string>
     <string name="player_error_source">Ce lien a expiré. Réessaie ou choisis un autre serveur.</string>
     <string name="player_error_generic">La lecture a échoué. Essaie un autre serveur ou une autre qualité.</string>
+    <string name="player_error_no_video">Cette source n\'a pas de vidéo ici. Essaie un autre serveur ou une autre source.</string>
     <string name="account_meta_watched">vus</string>
     <string name="account_meta_saved">enregistrés</string>
     <string name="account_meta_unread">non lus</string>
@@ -141,8 +144,6 @@
     <string name="player_speed_title">Vitesse</string>
     <string name="player_speed_normal">Normale</string>
     <string name="player_subtitle_title">Sous-titres</string>
-    <string name="player_subtitle_subtitle">Pistes de sous-titres du flux.</string>
-    <string name="player_subtitle_off_hint">Aucun sous-titre</string>
     <string name="player_quality_title">Qualité vidéo</string>
     <string name="player_quality_subtitle">Choisis une résolution, ou laisse le lecteur suivre ta connexion.</string>
     <string name="quality_auto">Auto</string>
@@ -216,6 +217,7 @@
     <string name="subtitle_origin_source">De ce serveur</string>
     <string name="subtitle_origin_downloaded">Téléchargé</string>
     <string name="subtitle_origin_ai">Traduit par IA</string>
+    <string name="subtitle_origin_builtin">Dans la vidéo</string>
     <string name="player_error_live_stream">Cette chaîne n’émet pas pour le moment. Réessaie dans un instant.</string>
     <string name="player_error_live_generic">Cette chaîne ne fonctionne pas pour le moment. Réessaie ou choisis-en une autre.</string>
     <string name="link_ext_button">Ajouter depuis le téléphone</string>

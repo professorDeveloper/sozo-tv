@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Daftar AniList-mu kosong.</string>
     <string name="anilist_status_empty">Tidak ada apa pun di “%1$s”.</string>
     <string name="player_switching_source">Perangkat ini tidak bisa memutar format itu — mencoba sumber lain…</string>
+    <string name="player_trying_next_link">Tautan itu berhenti berfungsi — mencoba yang lain…</string>
+    <string name="player_refreshing_link">Mengambil tautan baru…</string>
     <string name="player_error_codec">TV ini tidak bisa memutar format video ini. Pilih kualitas atau server lain.</string>
     <string name="player_error_network">Koneksi terputus. Periksa jaringanmu lalu coba lagi.</string>
     <string name="player_error_source">Tautan itu sudah kedaluwarsa. Coba lagi, atau pilih server lain.</string>
     <string name="player_error_generic">Pemutaran gagal. Coba server atau kualitas lain.</string>
+    <string name="player_error_no_video">Sumber ini tidak punya video di sini. Coba server atau sumber lain.</string>
     <string name="account_meta_watched">ditonton</string>
     <string name="account_meta_saved">disimpan</string>
     <string name="account_meta_unread">belum dibaca</string>
@@ -141,8 +144,6 @@
     <string name="player_speed_title">Kecepatan</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Subtitle</string>
-    <string name="player_subtitle_subtitle">Trek subtitle di dalam aliran.</string>
-    <string name="player_subtitle_off_hint">Tanpa subtitle</string>
     <string name="player_quality_title">Kualitas video</string>
     <string name="player_quality_subtitle">Pilih resolusi, atau biarkan pemutar mengikuti koneksimu.</string>
     <string name="quality_auto">Otomatis</string>
@@ -216,6 +217,7 @@
     <string name="subtitle_origin_source">Dari server ini</string>
     <string name="subtitle_origin_downloaded">Diunduh</string>
     <string name="subtitle_origin_ai">Diterjemahkan AI</string>
+    <string name="subtitle_origin_builtin">Di dalam video</string>
     <string name="player_error_live_stream">Kanal ini sedang tidak menyiarkan. Coba lagi sebentar.</string>
     <string name="player_error_live_generic">Kanal ini sedang tidak jalan. Coba lagi, atau pilih kanal lain.</string>
     <string name="link_ext_button">Tambah dari ponsel</string>

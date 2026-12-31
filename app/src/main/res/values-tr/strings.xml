@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">AniList listen boş.</string>
     <string name="anilist_status_empty">“%1$s” içinde bir şey yok.</string>
     <string name="player_switching_source">Bu cihaz bu formatı oynatamıyor — başka bir kaynak deneniyor…</string>
+    <string name="player_trying_next_link">Bu bağlantı çalışmayı bıraktı — başka biri deneniyor…</string>
+    <string name="player_refreshing_link">Yeni bağlantı alınıyor…</string>
     <string name="player_error_codec">Bu televizyon bu video formatını oynatamıyor. Başka bir kalite ya da sunucu seç.</string>
     <string name="player_error_network">Bağlantı koptu. Ağını kontrol edip tekrar dene.</string>
     <string name="player_error_source">Bu bağlantının süresi doldu. Tekrar dene ya da başka bir sunucu seç.</string>
     <string name="player_error_generic">Oynatma başarısız oldu. Başka bir sunucu ya da kalite dene.</string>
+    <string name="player_error_no_video">Bu kaynakta video bulunamadı. Başka bir sunucu ya da kaynak dene.</string>
     <string name="account_meta_watched">izlendi</string>
     <string name="account_meta_saved">kaydedildi</string>
     <string name="account_meta_unread">okunmadı</string>
@@ -141,8 +144,6 @@
     <string name="player_speed_title">Hız</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Altyazılar</string>
-    <string name="player_subtitle_subtitle">Akış içindeki altyazı parçaları.</string>
-    <string name="player_subtitle_off_hint">Altyazı yok</string>
     <string name="player_quality_title">Video kalitesi</string>
     <string name="player_quality_subtitle">Bir çözünürlük seç ya da oynatıcı bağlantına göre seçsin.</string>
     <string name="quality_auto">Otomatik</string>
@@ -216,6 +217,7 @@
     <string name="subtitle_origin_source">Bu sunucudan</string>
     <string name="subtitle_origin_downloaded">İndirildi</string>
     <string name="subtitle_origin_ai">Yapay zekâ çevirisi</string>
+    <string name="subtitle_origin_builtin">Videonun içinde</string>
     <string name="player_error_live_stream">Bu kanal şu an yayın yapmıyor. Birazdan tekrar dene.</string>
     <string name="player_error_live_generic">Bu kanal şu an çalışmıyor. Tekrar dene ya da başka bir kanal seç.</string>
     <string name="link_ext_button">Telefondan ekle</string>

@@ -30,6 +30,11 @@ object NativeQualities {
         return if (distinct.size > 1) distinct else emptyList()
     }
 
+    /** The quality the viewer had on another link of the same episode. */
+    fun same(variants: List<Variant>, was: Variant): Variant? =
+        variants.firstOrNull { it.height == was.height && it.bitrate == was.bitrate }
+            ?: variants.firstOrNull { it.height == was.height }
+
     fun overrideFor(variant: Variant): TrackSelectionOverride =
         TrackSelectionOverride(variant.group.mediaTrackGroup, variant.index)
 
