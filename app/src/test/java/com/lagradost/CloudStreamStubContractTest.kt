@@ -55,6 +55,11 @@ class CloudStreamStubContractTest {
     }
 
     @Test
+    fun `plugins are given no screen to draw on`() {
+        assertEquals(null, com.lagradost.cloudstream3.CommonActivity.activity)
+    }
+
+    @Test
     fun `nothing on CommonActivity is static`() {
         val static = clazz("com.lagradost.cloudstream3.CommonActivity").declaredMethods
             .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && "$" !in it.name }

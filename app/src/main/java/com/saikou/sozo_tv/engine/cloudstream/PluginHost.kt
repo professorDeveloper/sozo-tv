@@ -128,15 +128,6 @@ class PluginHost(private val appContext: Context) {
     }
 
     /**
-     * The context a plugin's `load()` receives. CloudStream's own PluginManager passes the
-     * foreground `AppCompatActivity`, and plugins such as Aniworld/Jellyfin/ShowBox cast the
-     * argument to it directly — handing them the Application throws ClassCastException. The
-     * app context is only a fallback for the window where no activity is resumed.
-     */
-    private fun pluginLoadContext(): Context =
-        MyApp.currentActivity as? AppCompatActivity ?: appContext
-
-    /**
      * Load a downloaded .cs3; returns the provider names it registered.
      *
      * Serialised, and deliberately so. Two things here are not thread-safe and
@@ -192,15 +183,31 @@ class PluginHost(private val appContext: Context) {
                     assets, appContext.resources.displayMetrics, appContext.resources.configuration
                 )
             }
-            if (instance is Plugin) instance.load(pluginLoadContext()) else instance.load()
+            // Without a screen first. Given one, whole repos open donation popups and hidden web
+            // pages in it, and those keep drawing over whatever the viewer is doing. The few that
+            // cast it to AppCompatActivity before registering anything get it on a second try.
+            fun load(host: Context) = runCatching {
+                if (instance is Plugin) instance.load(host) else instance.load()
+            }.exceptionOrNull()
+            fun added() = synchronized(APIHolder.allProviders) {
+                APIHolder.allProviders.map { it.name }
+            }.filter { it !in before }
+
+            var loadError = load(appContext)
+            val screen = MyApp.currentActivity as? AppCompatActivity
+            if (loadError != null && screen != null && added().isEmpty()) loadError = load(screen)
+            val added = added()
+            // Many register their source first and their settings after: a throw from the second
+            // half leaves a working source.
+            if (loadError != null) {
+                if (added.isEmpty()) throw loadError
+                Log.w(TAG, "${file.name}: load() threw after registering $added", loadError)
+            }
             loaded[internalName] = instance
             // So a plugin walking PluginManager.getPluginsOnline() to find its own .cs3 — the
             // usual reason to call it — gets a real answer.
             CsPluginManager.record(internalName, file.absolutePath)
 
-            val added = synchronized(APIHolder.allProviders) {
-                APIHolder.allProviders.map { it.name }
-            }.filter { it !in before }
             pluginProviders[internalName] = added
             added.forEach { name ->
                 val api = synchronized(APIHolder.allProviders) { APIHolder.allProviders.first { it.name == name } }
