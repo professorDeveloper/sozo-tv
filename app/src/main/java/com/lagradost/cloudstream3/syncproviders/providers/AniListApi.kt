@@ -26,11 +26,14 @@ import com.lagradost.cloudstream3.syncproviders.SyncAPI
  * from the real API.
  */
 class AniListApi : SyncAPI {
+    // `$stable`: see Plugin.
 
     data class MediaTitle(
         val romaji: String? = null,
         val english: String? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     /**
      * AniList's other title shape.
@@ -44,44 +47,62 @@ class AniListApi : SyncAPI {
         val english: String? = null,
         val native: String? = null,
         val userPreferred: String? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class MediaCoverImage(
         val large: String? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class CoverImage(
         val medium: String? = null,
         val large: String? = null,
         val extraLarge: String? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class SeasonNextAiringEpisode(
         val episode: Int? = null,
         val timeUntilAiring: Int? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class LikePageInfo(
         val hasNextPage: Boolean? = null,
         val total: Int? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class RecommendedMedia(
         val id: Int? = null,
         val title: MediaTitle? = null,
         val coverImage: MediaCoverImage? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class Recommendation(
         val mediaRecommendation: RecommendedMedia? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class RecommendationEdge(
         val node: Recommendation? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 
     data class RecommendationConnection(
         val edges: List<RecommendationEdge>? = emptyList(),
         val pageInfo: LikePageInfo? = null,
-    )
+    ) {
+        companion object { const val `$stable`: Int = 8 }
+    }
 }

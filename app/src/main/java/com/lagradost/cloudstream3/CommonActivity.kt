@@ -28,6 +28,8 @@ import com.saikou.sozo_tv.app.MyApp
  * its own omission — and that is a smaller failure than pretending to support casting.
  */
 object CommonActivity {
+    // No @JvmStatic in here: upstream's members are instance methods, plugins call them with
+    // invoke-virtual, and ART refuses a static one with IncompatibleClassChangeError.
 
     /** The resumed activity, or null while none is. */
     var activity: Activity?
@@ -38,24 +40,18 @@ object CommonActivity {
         }
 
     /** Upstream signature. A no-op for the same reason the setter above is. */
-    @JvmStatic
     fun setActivityInstance(newActivity: Activity?) = Unit
 
     /** Key events upstream routes to the player; nothing here consumes them yet. */
-    @JvmStatic
     var keyEventListener: ((Pair<KeyEvent?, Boolean>) -> Boolean)? = null
 
-    @JvmStatic
     var isInPIPMode: Boolean = false
 
-    @JvmStatic
     var isPipDesired: Boolean = false
 
-    @JvmStatic
     fun showToast(message: String?, duration: Int? = null) =
         showToast(activity, message, duration)
 
-    @JvmStatic
     fun showToast(act: Activity?, message: String?, duration: Int? = null) {
         val text = message?.takeIf { it.isNotBlank() } ?: return
         val host = act ?: activity ?: return
@@ -64,15 +60,12 @@ object CommonActivity {
         }
     }
 
-    @JvmStatic
     val displayMetrics: DisplayMetrics
         get() = MyApp.context.resources.displayMetrics
 
-    @JvmStatic
     val screenWidth: Int
         get() = displayMetrics.widthPixels
 
-    @JvmStatic
     val screenHeight: Int
         get() = displayMetrics.heightPixels
 }

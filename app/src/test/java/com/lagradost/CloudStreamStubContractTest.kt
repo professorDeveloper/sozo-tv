@@ -42,6 +42,49 @@ class CloudStreamStubContractTest {
 
 
     @Test
+    fun `classes carry the field Compose-built plugins read while they initialise`() {
+        val base = "com.lagradost.cloudstream3"
+        val aniList = "$base.syncproviders.providers.AniListApi"
+        for (name in listOf("$base.plugins.Plugin") + listOf(
+            "CoverImage", "LikePageInfo", "RecommendationConnection", "SeasonNextAiringEpisode", "Title",
+        ).map { "$aniList\$$it" }) {
+            val field = clazz(name).getDeclaredField("\$stable")
+            assertTrue(java.lang.reflect.Modifier.isStatic(field.modifiers))
+            assertEquals(Int::class.javaPrimitiveType, field.type)
+        }
+    }
+
+    @Test
+    fun `nothing on CommonActivity is static`() {
+        val static = clazz("com.lagradost.cloudstream3.CommonActivity").declaredMethods
+            .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && "$" !in it.name }
+        assertEquals(emptyList<Any>(), static)
+        // The receiver comes first only when showToast is an instance method.
+        val toast = clazz("com.lagradost.cloudstream3.CommonActivity").declaredMethods
+            .first { it.name == "showToast\$default" && it.parameterCount == 5 }
+        assertEquals(clazz("com.lagradost.cloudstream3.CommonActivity"), toast.parameterTypes[0])
+    }
+
+    @Test
+    fun `a plugin can forget what it stored`() = requireMethod(
+        "com.lagradost.cloudstream3.CloudStreamApp\$Companion", "removeKey", Void.TYPE, String::class.java,
+    )
+
+    @Test
+    fun `CineStream finds what it builds itself from`() {
+        val sync = "com.lagradost.cloudstream3.syncproviders"
+        requireMethod("$sync.AccountManager\$Companion", "getSimklApi", clazz("$sync.providers.SimklApi"))
+        assertTrue(clazz("$sync.SyncAPI").isAssignableFrom(clazz("$sync.providers.SimklApi")))
+        requireMethod(
+            "$sync.SyncRepo", "library-IoAF18A", Any::class.java, kotlin.coroutines.Continuation::class.java,
+        )
+        requireMethod(
+            "com.lagradost.cloudstream3.MainActivity\$Companion", "getReloadHomeEvent",
+            clazz("com.lagradost.cloudstream3.utils.Event"),
+        )
+    }
+
+    @Test
     fun `the player screen can be asked for`() {
         assertTrue(androidx.fragment.app.Fragment::class.java.isAssignableFrom(
             clazz("com.lagradost.cloudstream3.ui.player.GeneratorPlayer"),

@@ -34,9 +34,17 @@ class CloudStreamApp {
             DataStore.getSharedPrefs(ctx).edit().putString(path, gson.toJson(value)).apply()
         }
 
+        fun <T> setKey(folder: String, path: String, value: T) =
+            setKey(DataStore.getFolderName(folder, path), value)
+
         fun getKey(path: String): String? {
             val ctx = appContext ?: return null
             return DataStore.getSharedPrefs(ctx).getString(path, null)
+        }
+
+        fun removeKey(path: String) {
+            val ctx = appContext ?: return
+            DataStore.getSharedPrefs(ctx).edit().remove(path).apply()
         }
     }
 }

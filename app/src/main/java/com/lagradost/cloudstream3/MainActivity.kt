@@ -24,5 +24,7 @@ class MainActivity {
         val bookmarksUpdatedEvent = Event<Boolean>()
 
         val reloadLibraryEvent = Event<Boolean>()
+
+        val reloadHomeEvent = Event<Boolean>()
     }
 }
