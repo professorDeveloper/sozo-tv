@@ -211,6 +211,17 @@ final class BrowseUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["sources.count"].label, "3 of 3 sources")
     }
 
+    func testEverySourceLeftOutCanBeReadWithTheRemote() {
+        app.launchArguments = ["--browse-ui-fixture", "--many-phone-sources"]
+        app.launch(); XCTAssertTrue(app.buttons["profile.pick.adult"].waitForExistence(timeout: 8)); select("profile.pick.adult")
+        XCTAssertTrue(app.buttons["home.source"].waitForExistence(timeout: 8)); select("home.source")
+        XCTAssertTrue(app.buttons["sources.fixture"].waitForExistence(timeout: 8))
+        let last = app.staticTexts["sources.leftOut.phone-41"]
+        for _ in 0..<60 where !last.hasFocus { remote.press(.down) }
+        XCTAssertTrue(last.hasFocus && app.frame.contains(last.frame), app.debugDescription)
+        screenshot("Sources left out on Apple TV")
+    }
+
     private func launchLongCatalog() {
         app.launchArguments = ["--browse-ui-fixture", "--season-scroll-fixture"]
         app.launch()

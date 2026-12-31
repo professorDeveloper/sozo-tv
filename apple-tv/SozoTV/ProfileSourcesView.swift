@@ -11,7 +11,8 @@ struct ProfileSourcesView: View {
     @State private var category = "all"
     @State private var language = "all"
     @State private var selectionTask: Task<Void, Never>?
-    private var available: [Provider] { sources.filter(\.supportsServerBrowsing) }
+    private var available: [Provider] { SourceCatalog.available(sources) }
+    private var leftOut: [(source: Provider, reason: String)] { SourceCatalog.leftOut(sources) }
     private var visibleSources: [Provider] { SourceCatalog.filtered(sources, query: query, category: category, language: language) }
     private var selectedName: String { sources.first { $0.id == selected }.map(SourceCatalog.title) ?? "Choose a source" }
     init() {
@@ -86,9 +87,19 @@ struct ProfileSourcesView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("About availability", systemImage: "info.circle").font(.system(size: 24, weight: .semibold))
                     Text("A checked catalog does not guarantee every video. Titles, quality and availability depend on the source. Apple TV plays compatible direct HLS and video streams; embedded web pages are not videos.").font(.system(size: 21)).foregroundStyle(.secondary)
-                    let phoneCount = sources.count - available.count
-                    if phoneCount > 0 { Text("\(phoneCount) phone-only or browsing-only sources are omitted. Android extensions cannot run on Apple TV.").font(.system(size: 21)).foregroundStyle(.secondary) }
+                    if SourceRouting.current.deviceResolvers {
+                        Text("Some sources refuse Sozo's server. For those, this app downloads the source's script from Sozo and runs it on this Apple TV, so the source sees your own internet address.").font(.system(size: 21)).foregroundStyle(.secondary)
+                    }
                 }.padding(26).sozoContentSurface()
+                if !leftOut.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Not available on Apple TV (\(leftOut.count))", systemImage: "tv.slash").font(.system(size: 24, weight: .semibold)).padding(.bottom, 10)
+                        ForEach(leftOut, id: \.source.id) { entry in
+                            LeftOutSource(title: SourceCatalog.title(entry.source), reason: entry.reason)
+                                .accessibilityIdentifier("sources.leftOut.\(entry.source.id)")
+                        }
+                    }.padding(26).frame(maxWidth: .infinity, alignment: .leading).sozoContentSurface().focusSection()
+                }
             }.frame(maxWidth: 1540).padding(.horizontal, 70).padding(.vertical, 30).frame(maxWidth: .infinity)
         }.scrollClipDisabled().scrollIndicators(.hidden).background { SozoBackdrop() }.navigationTitle("Sources")
             .task(id: session.profileScopeIdentity) { await load() }
@@ -119,8 +130,7 @@ struct ProfileSourcesView: View {
         checking = nil; request.notice = nil; verified = []
         let scope = session.profileScopeIdentity
         await request.run {
-            let catalog: ProviderCatalog = try await session.request("contents/providers")
-            return SourceCatalog.unique(catalog.items)
+            try await SourceDirectory.shared.load(for: scope, from: session)
         } apply: { values in
             guard scope == session.profileScopeIdentity else { return }
             sources = values
@@ -128,14 +138,13 @@ struct ProfileSourcesView: View {
         }
     }
     private func choose(_ source: Provider) {
-        guard !request.busy, source.supportsServerBrowsing else { return }
+        guard !request.busy, SourceRouting.current.isAvailable(source) else { return }
         let scope = session.profileScopeIdentity
         checking = source.id; request.notice = nil
         selectionTask?.cancel()
         selectionTask = Task {
             await request.run {
-                let home: HomePayload = try await session.request("contents/home", query: [.init(name: "provider", value: source.id)])
-                return home
+                try await SourceContent(source: source, server: session).home()
             } apply: { _ in
                 guard scope == session.profileScopeIdentity else { return }
                 HouseholdProfileSettings(scope: scope).selectedProvider = source.id
@@ -144,5 +153,19 @@ struct ProfileSourcesView: View {
             }
             checking = nil
         }
+    }
+}
+
+/// Focusable although it does nothing: the remote scrolls only as far as focus can go, and a
+/// build without source scripts lists more sources here than fit on the screen.
+private struct LeftOutSource: View {
+    let title: String
+    let reason: String
+    @FocusState private var focused: Bool
+    var body: some View {
+        Text("\(Text(title).foregroundStyle(.primary)) · \(reason)").font(.system(size: 21)).foregroundStyle(.secondary)
+            .padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white.opacity(focused ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 12))
+            .focusable().focused($focused)
     }
 }

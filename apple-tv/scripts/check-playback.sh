@@ -10,6 +10,8 @@ ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=0x17476b:s=1280x720:r=15
   -profile:v baseline -pix_fmt yuv420p -c:a aac -movflags +faststart \
   -y /tmp/sozo-tvos-playback-smoke.mp4
 mkdir -p /tmp/sozo-player-fixtures
+ffmpeg -hide_banner -loglevel error -i /tmp/sozo-tvos-playback-smoke.mp4 -c copy -f hls -hls_time 6 -hls_list_size 0 \
+  -hls_segment_filename /tmp/sozo-player-fixtures/part%d.ts -y /tmp/sozo-player-fixtures/parts.m3u8
 cat > /tmp/sozo-player-fixtures/captions.vtt <<'CAPTIONS'
 WEBVTT
 

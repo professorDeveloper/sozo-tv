@@ -71,6 +71,22 @@ actor APIClient {
         catch { throw APIError.invalidResponse }
     }
 
+    /// A source's script as text. It runs on this Apple TV, so it is taken from the Sozo API
+    /// over https and from nowhere else.
+    func script(named name: String) async throws -> (code: String, version: Int?) {
+        guard base.scheme?.lowercased() == "https",
+              name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"#, options: .regularExpression) != nil else { throw APIError.invalidRequest }
+        var request = URLRequest(url: base.appendingPathComponent("extractors/\(name)"), timeoutInterval: APIClient.defaultTimeout)
+        request.setValue("SozoTV/tvOS", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw APIError.http(-1) }
+        guard http.statusCode == 200 else { throw APIError.http(http.statusCode) }
+        // A hotel or office sign-in page also answers 200.
+        guard http.url?.host == base.host, http.mimeType?.contains("javascript") == true, data.count <= 2_000_000,
+              let code = String(data: data, encoding: .utf8), !code.isEmpty else { throw APIError.invalidResponse }
+        return (code, http.value(forHTTPHeaderField: "X-Extractor-Version").flatMap { Int($0) })
+    }
+
     func providers() async throws -> [Provider] { let catalog: ProviderCatalog = try await request("contents/providers"); return catalog.items }
 
     func home(provider: String) async throws -> HomePayload {

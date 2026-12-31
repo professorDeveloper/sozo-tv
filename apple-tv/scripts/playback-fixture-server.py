@@ -3,14 +3,24 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
+import time
 
 FILES = {'/clip.mp4': (Path('/tmp/sozo-tvos-playback-smoke.mp4'), 'video/mp4'),
          '/captions.vtt': (Path('/tmp/sozo-player-fixtures/captions.vtt'), 'text/vtt')}
+PARTS = Path('/tmp/sozo-player-fixtures')
 class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self): self.respond(False)
     def do_GET(self): self.respond(True)
     def respond(self, body):
-        entry = FILES.get(self.path.split('?', 1)[0])
+        path = self.path.split('?', 1)[0]
+        entry = FILES.get(path)
+        # A stream that opens but has nothing after its first part: /refused/ says so, /silent/ never answers.
+        broken = re.fullmatch(r'/(refused|silent)/(parts\.m3u8|part(\d+)\.ts)', path)
+        if broken:
+            if int(broken[3] or 0) > 0:
+                if broken[1] == 'refused': return self.send_error(403)
+                time.sleep(120); return
+            entry = (PARTS / broken[2], 'video/mp2t' if broken[3] else 'application/vnd.apple.mpegurl')
         if not entry or not entry[0].is_file(): return self.send_error(404)
         data = entry[0].read_bytes(); size = len(data); start, end = 0, size - 1
         requested = self.headers.get('Range')

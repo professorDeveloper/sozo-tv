@@ -58,15 +58,17 @@ final class PlaybackUITests: XCTestCase {
 
     private func openPlayerMenu(_ title: String) {
         XCTAssertTrue(app.otherElements["player.surface"].waitForExistence(timeout: 10), app.debugDescription)
-        if !app.otherElements["Media Controls"].isHittable { XCUIRemote.shared.press(.select) }
-        XCTAssertTrue(app.otherElements["Media Controls"].waitForExistence(timeout: 6))
         let menu = app.cells.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
-        XCTAssertTrue(menu.exists, app.debugDescription)
-        XCUIRemote.shared.press(.up)
-        for _ in 0..<8 {
+        for _ in 0..<12 {
+            // The controls shown when a video starts hide by themselves, also between two checks here.
+            guard menu.exists else {
+                XCUIRemote.shared.press(.select)
+                _ = menu.waitForExistence(timeout: 3)
+                continue
+            }
             if menu.hasFocus { XCUIRemote.shared.press(.select); return }
             let current = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-            XCUIRemote.shared.press(current.exists && current.frame.midX < menu.frame.midX ? .right : .left)
+            XCUIRemote.shared.press(!current.exists ? .up : current.frame.midX < menu.frame.midX ? .right : .left)
         }
         XCTFail("Could not focus \(title): \(app.debugDescription)")
     }
@@ -138,6 +140,78 @@ final class PlaybackUITests: XCTestCase {
         openPlayerMenu("Playback options"); choosePlayerAction("Next episode")
         openPlayerMenu("Playback options")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Episode 2 · The crossing'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testBrokenLinkIsReplacedByTheNextOneWithoutTheViewer() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--broken-first-link"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
+        focusAndSelectButton("detail.source.0")
+        let position = app.staticTexts["player.position"]
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 2 }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 25), .completed, "The second link must start by itself: \(app.debugDescription)")
+        XCTAssertFalse(app.alerts["Playback unavailable"].exists)
+        XCUIRemote.shared.press(.playPause)
+        sleep(1)
+        let held = position.label
+        sleep(3)
+        XCTAssertEqual(position.label, held, "The remote must control the new link's player")
+    }
+    func testLinkThatIsDeadAtTheSavedPlaceIsReplacedAtThatPlace() throws {
+        continueAfterFailure = false
+        for kind in ["refused", "silent"] {
+            app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--resume-pages", "--\(kind)-at-saved-place"]
+            app.launch()
+            focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.resume.fixture|https://fixture.invalid/title/1|3")
+            focusAndSelectButton("detail.episode.2"); focusAndSelectButton("detail.source.0")
+            let position = app.staticTexts["player.position"], hint = app.staticTexts["player.hint"]
+            let switched = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in hint.exists && hint.label.contains("Now trying: 720p") }, object: hint)
+            XCTAssertEqual(XCTWaiter.wait(for: [switched], timeout: 60), .completed, "\(kind): the next link must be tried: \(app.debugDescription)")
+            let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 27 }, object: position)
+            XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 15), .completed, "\(kind): it must go on from 25 s, not from the start: \(position.label)")
+        }
+    }
+    func testJumpToAPartThatNeverLoadsMovesToTheNextLink() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--silent-at-saved-place"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
+        focusAndSelectButton("detail.source.0")
+        for _ in 0..<2 { openPlayerMenu("Playback options"); choosePlayerAction("Forward 10 seconds") }
+        let position = app.staticTexts["player.position"], hint = app.staticTexts["player.hint"]
+        let switched = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in hint.exists && hint.label.contains("Now trying: 720p") }, object: hint)
+        XCTAssertEqual(XCTWaiter.wait(for: [switched], timeout: 50), .completed, "AVPlayer sends no stall notification here: \(app.debugDescription)")
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 18 }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 15), .completed, "It must go on from the place the viewer chose: \(position.label)")
+    }
+    func testWhenEveryLinkIsBrokenTheViewerCanStillChoose() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--every-link-broken"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
+        focusAndSelectButton("detail.source.0")
+        XCTAssertTrue(app.alerts["Playback unavailable"].waitForExistence(timeout: 30), app.debugDescription)
+        let choice = app.buttons.matching(NSPredicate(format: "label == 'Choose another source' AND hasFocus == true")).firstMatch
+        for _ in 0..<4 where !choice.exists { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(choice.exists, "The remote must reach the choices: \(app.debugDescription)")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["detail.source.1"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPlayingAgainAfterMenuGoesOnFromWhereTheViewerLeft() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
+        for _ in 0..<2 { openPlayerMenu("Playback options"); choosePlayerAction("Forward 10 seconds") }
+        let position = app.staticTexts["player.position"], episode = app.buttons["detail.episode.0"]
+        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (Int(position.label) ?? 0) >= 22 }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 12), .completed)
+        for _ in 0..<3 where !episode.isHittable { XCUIRemote.shared.press(.menu); sleep(2) }
+        focusAndSelectButton("detail.episode.0")
+        let resumed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 20 }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [resumed], timeout: 10), .completed, "It must not start from the beginning: \(position.exists ? position.label : "-")")
     }
 
     func testNextEpisodeSkipsOverlappingEpisodePage() throws {

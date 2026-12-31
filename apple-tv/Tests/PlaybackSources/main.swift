@@ -94,3 +94,23 @@ assert(PlaybackFailure(error: NSError(domain: "CoreMediaErrorDomain", code: -126
 assert(PlaybackFailure(error: NSError(domain: "AVFoundationErrorDomain", code: -11800)) == .generic)
 assert(!PlaybackFailure.generic.message.contains("Error Domain"))
 print("Playback failures: network, refused, missing and unsupported streams map to friendly reasons")
+
+func link(_ url: String, _ type: String?) -> VideoSource { VideoSource(quality: nil, videoUrl: url, type: type, isDefault: nil, headers: nil) }
+assert(PlaybackSourcePolicy.playableURL("http://media.test/live.m3u8", type: "hls") == nil, "Transport security would refuse it anyway")
+assert(PlaybackSourcePolicy.playableURL("http://127.0.0.1:38657/clip.mp4", type: "mp4") != nil)
+assert(PlaybackSourcePolicy.playableURL("https://media.test/a b/%20c.m3u8", type: "hls")?.absoluteString == "https://media.test/a%20b/%20c.m3u8")
+assert(PlaybackSourcePolicy.unplayableReason([link("https://a.test/e/1", "iframe"), link("https://a.test/x.mkv", "mkv"), link("https://a.test/e/2", "iframe")]) == "The source only offers web pages and MKV files, which this app cannot play on Apple TV.")
+assert(PlaybackSourcePolicy.unplayableReason([link("http://a.test/live.m3u8", "hls")]).contains("unencrypted (http) streams"))
+assert(PlaybackSourcePolicy.unplayableReason([link("magnet:?xt=1", nil)]).contains("torrents"))
+assert(PlaybackSourcePolicy.unplayableReason([]) == "The source has no video for this title.")
+let insecure = PlaybackFailure(error: NSError(domain: NSURLErrorDomain, code: NSURLErrorAppTransportSecurityRequiresSecureConnection), logStatus: nil, logComment: nil)
+assert(insecure == .insecure && !insecure.isRetryable)
+print("Unplayable answers: web pages, MKV, torrents and http streams are named")
+
+let lost = PlaybackFailure(error: NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost))
+assert(lost == .stalled, "One server closing its connection does not mean the Apple TV is offline")
+let flagged = try! JSONDecoder().decode(MediaEnvelope.self, from: Data(#"{"type":"mp4","videoSources":[{"quality":"1080p","videoUrl":"https://media.test/dead.mp4","accessible":false,"isDefault":true},{"quality":"720p","videoUrl":"https://media.test/alive.mp4","accessible":true},{"quality":"480p","videoUrl":"https://media.test/unknown.mp4"}]}"#.utf8))
+let ordered = PlaybackSourcePolicy.constrained(flagged.playbackSources, maximumHeight: nil, dataSaver: false)
+assert(ordered.map(\.quality) == ["720p", "480p", "1080p"], "A link known to be dead is tried last: \(ordered.map(\.quality))")
+assert(PlaybackSourcePolicy.preferred(ordered, quality: "1080p").first?.quality == "720p", "Also when it has the remembered quality")
+print("Known dead links: last in the list, and one closed connection is not reported as no internet")

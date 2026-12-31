@@ -4,7 +4,7 @@
 # never silently move the build to the next major.
 set -euo pipefail
 sozo_wanted="${1:?Usage: select-xcode.sh <version|major>}"
-if ! printf '%s' "$sozo_wanted" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
+if ! grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' <<< "$sozo_wanted"; then
   echo "Invalid Xcode version: $sozo_wanted" >&2; exit 1
 fi
 sozo_root="${SOZO_TV_XCODE_ROOT:-/Applications}"

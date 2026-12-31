@@ -1,11 +1,5 @@
 import SwiftUI
 
-struct CatalogPage: Decodable {
-    let items: [MediaCard]
-    let hasMore: Bool?
-    let totalPages: Int?
-}
-
 @MainActor final class SearchModel: ObservableObject {
     @Published var items: [MediaCard] = []
     @Published var loading = false
@@ -26,9 +20,8 @@ struct CatalogPage: Decodable {
         loading = true; error = nil
         defer { if current == generation { loading = false } }
         do {
-            let result: CatalogPage = try await session.request("contents/search", query: [
-                .init(name: "provider", value: provider), .init(name: "q", value: requested), .init(name: "page", value: String(next))
-            ])
+            let source = try await SourceDirectory.shared.source(provider, for: session.profileScopeIdentity, from: session)
+            let result = try await SourceContent(source: source, server: session).search(requested, page: next)
             try Task.checkCancellation()
             guard current == generation, requested == term else { return }
             var ids = Set(items.map(\.id))

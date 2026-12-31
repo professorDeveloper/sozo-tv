@@ -17,10 +17,10 @@ final class HomeModel: ObservableObject {
         defer { if current == generation { loading = false } }
         do {
             if providers.isEmpty || refreshSources {
-                let available: ProviderCatalog = try await session.request("contents/providers")
+                let list = try await SourceDirectory.shared.load(for: session.profileScopeIdentity, from: session)
                 try Task.checkCancellation()
                 guard current == generation else { return }
-                providers = available.items.filter(\.supportsServerBrowsing)
+                providers = SourceCatalog.available(list)
             }
             let preferred = HouseholdProfileSettings(scope: session.profileScopeIdentity).selectedProvider
             let provider = providers.first { $0.id == preferred } ?? providers.first { $0.id == selected?.id } ?? providers.first { $0.id == SourceCatalog.defaultID(providers) }
@@ -28,7 +28,7 @@ final class HomeModel: ObservableObject {
             if selected?.id != provider.id { payload = nil }
             selected = provider
             async let history: ContinueWatchingEnvelope? = try? session.request("auth/history")
-            let next: HomePayload = try await session.request("contents/home", query: [.init(name: "provider", value: provider.id)])
+            let next = try await SourceContent(source: provider, server: session).home()
             try Task.checkCancellation()
             guard current == generation else { return }
             payload = next
