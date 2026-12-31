@@ -47,6 +47,7 @@
       cols = {};
       Dom.disposeTree(el);
       Dom.clear(el);
+      if (mine.length) el.classList.remove('is-empty'); else el.classList.add('is-empty');
 
       if (history.length) {
         var row = new Sozo.Collection({
