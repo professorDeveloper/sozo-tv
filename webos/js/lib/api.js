@@ -40,9 +40,9 @@
     return null;
   }
 
-  // Sentences that explain nothing to a viewer: a bare status, the API's own "nothing found", a server
-  // path, or a fault in a program.
-  var NO_REASON = /^(video topilmadi|hech narsa topilmadi|internal server error|bad gateway|service unavailable|gateway time-?out|not found|forbidden|error|network error)\.?$|cannot read|is not (a function|defined|iterable|an object)|\b(undefined|null|json|mediaRef|urls?)\b|unexpected token|\s\/[a-z]/i;
+  // Sentences that explain nothing to a viewer: a bare status, the API's own "nothing found", what concerns
+  // only its server, a server path, or a fault in a program.
+  var NO_REASON = /^http \d+$|\bthis server\b|^(video topilmadi|hech narsa topilmadi|internal server error|bad gateway|service unavailable|gateway time-?out|not found|forbidden|error|network error)\.?$|cannot read|is not (a function|defined|iterable|an object)|\b(undefined|null|json|mediaRef|urls?)\b|unexpected token|\s\/[a-z]/i;
   var MAX_REASON = 180;
 
   // A source's own sentence for why it failed, as one plain line, or '' when it says nothing useful.

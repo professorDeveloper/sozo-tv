@@ -115,7 +115,6 @@ test('error table from the contract', () => {
 
 test('a source\'s own reason is read as one plain sentence', () => {
   const cases = [
-    ['vidapi: the source refuses this server; it plays when the app resolves it on the device', 'The source refuses this server; it plays when the app resolves it on the device'],
     ['vidsrcbuzz: source answered HTTP 403', 'Source answered HTTP 403'],
     ['SOURCE_REFUSED: VixSrc refused this device or network. Try another source.', 'VixSrc refused this device or network. Try another source.'],
     ['<b>Blocked</b> in your country,\n see https://a.test/why?x=1', 'Blocked in your country, see'],
@@ -128,6 +127,7 @@ test('a source\'s own reason is read as one plain sentence', () => {
 
 test('what explains nothing to a viewer is not shown as a reason', () => {
   for (const raw of [undefined, null, 5, ['a sentence in a list'], '', 'x', 'Hech narsa topilmadi', 'Video topilmadi', 'Internal server error', 'Not Found.', 'SOURCE_NO_PLAYER', 'invalid mediaRef given', 'anilibria: not found /anime/releases/0', 'bad url: https://a.test/',
+    'vidapi: the source refuses this server; it plays when the app resolves it on the device', 'anidub: http 503 https://a.test/x',
     'Cannot read properties of undefined (reading \'src\')', 'list.map is not a function', 'Unexpected token < in JSON at position 0', 'SOURCE_AGE_GATE: this title needs an 18+ confirmation']) {
     assert.equal(Api.reasonText(raw), '', String(raw));
   }
@@ -135,8 +135,8 @@ test('what explains nothing to a viewer is not shown as a reason', () => {
 
 test('a server failure carries the reason, and the message changes with it', () => {
   const at = (status, message, code) => Api.httpError(status, JSON.stringify({ message, code }));
-  const refused = at(503, 'vidapi: the source refuses this server');
-  assert.equal(refused.reason, 'The source refuses this server');
+  const refused = at(503, 'vidsrcbuzz: source answered HTTP 403');
+  assert.equal(refused.reason, 'Source answered HTTP 403');
   assert.equal(Api.errorKey(refused), 'err.source');
   assert.equal(Api.errorKey(at(503, 'Service Unavailable')), 'err.unavailable');
   assert.equal(at(400, 'search query must be at least 2 chars').reason, '', 'about the request, not the source');
