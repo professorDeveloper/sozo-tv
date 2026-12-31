@@ -161,6 +161,11 @@
     <string name="sources_setup_repo">%1$s hazırlanıyor (%2$d/%3$d)…</string>
     <string name="sources_setup_repo_progress">%1$s hazırlanıyor (%2$d/%3$d) · %4$d/%5$d</string>
     <string name="sources_active">Etkin kaynak: %1$s</string>
+    <string name="episodes_source">Kaynak: %1$s</string>
+    <string name="episodes_none">Bu yapımın henüz bölümü yok.</string>
+    <string name="source_settings_unavailable">%1$s ayarları televizyonda açılamıyor. Kaynak varsayılan ayarlarla çalışır.</string>
+    <string name="source_settings_none">Bu kaynağın ayarı yok.</string>
+    <string name="source_settings_failed">Bu kaynağın ayarları yüklenemedi.</string>
     <string name="sources_empty">Kullanılabilir sağlayıcı yok.</string>
     <string name="sources_no_match">“%1$s” ile eşleşen sağlayıcı yok.</string>
     <string name="sources_load_failed">Sağlayıcılar yüklenemedi: %1$s</string>

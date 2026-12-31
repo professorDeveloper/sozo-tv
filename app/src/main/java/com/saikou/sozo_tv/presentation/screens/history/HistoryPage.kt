@@ -7,20 +7,30 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.adapters.HistoryAdapter
 import com.saikou.sozo_tv.databinding.HistoryPageBinding
+import com.saikou.sozo_tv.domain.player.HistoryCard
+import com.saikou.sozo_tv.domain.player.HistoryShelf
+import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
 import com.saikou.sozo_tv.presentation.activities.PlayerActivity
 import com.saikou.sozo_tv.presentation.viewmodel.PlayAnimeViewModel
 import com.saikou.sozo_tv.utils.keepFocusAlive
 import com.saikou.sozo_tv.utils.LocalData.isAnimeEnabled
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class HistoryPage : Fragment() {
     private lateinit var binding: HistoryPageBinding
     private val model by viewModel<PlayAnimeViewModel>()
+    private val history: WatchHistoryRepository by inject()
     private val historyAdapter = HistoryAdapter()
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -35,9 +45,14 @@ class HistoryPage : Fragment() {
     @SuppressLint("SetTextI18n")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        viewLifecycleOwner.lifecycleScope.launch { model.syncHistoryNow() }
         viewLifecycleOwner.lifecycleScope.launch {
-            renderHistory()
-            if (model.syncHistoryNow()) renderHistory()
+            viewLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                history.observeHistory()
+                    .map { rows -> HistoryShelf.all(rows.filter { it.isAnime == isAnimeEnabled }) }
+                    .flowOn(Dispatchers.Default)
+                    .collect(::renderHistory)
+            }
         }
 
         binding.clearHistoryBtn.setOnClickListener {
@@ -52,22 +67,13 @@ class HistoryPage : Fragment() {
     }
 
     @SuppressLint("SetTextI18n")
-    private suspend fun renderHistory() {
-        // Every source is an extension now, so rows are no longer filtered by the stored source
-        // key — rows saved before the key was written carried a blank one and were hidden.
-        val watchHistoryList = if (isAnimeEnabled) model.getAllWatchHistory()
-                .filter { it.isAnime }
-            else model.getAllWatchHistory()
-                .filter { !it.isAnime }
-            if (watchHistoryList.isNotEmpty()) {
-                // renderHistory() runs twice on entry: once from the local DB, then
-                // again after syncHistoryNow() returns. The second pass reassigned the
-                // adapter and notifyDataSetChanged'd the list, so a user who had
-                // already moved into the grid during the sync lost focus to the rail.
+    private fun renderHistory(cards: List<HistoryCard>) {
+            if (cards.isNotEmpty()) {
+                // Runs again whenever a row changes, also while the viewer is in the grid.
                 binding.root.keepFocusAlive {
                     binding.historyGroup.visibility = View.VISIBLE
                     binding.placeHolder.root.visibility = View.GONE
-                    historyAdapter.submitList(watchHistoryList)
+                    historyAdapter.submitList(cards)
                     if (binding.historyRv.adapter !== historyAdapter) {
                         binding.historyRv.adapter = historyAdapter
                     }
@@ -113,7 +119,6 @@ class HistoryPage : Fragment() {
     private fun clearHistory() {
         viewLifecycleOwner.lifecycleScope.launch {
             model.clearAllHistory()
-            renderHistory()
         }
     }
 

@@ -23,6 +23,8 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.model.GlideUrl
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.adapters.metaText
+import com.saikou.sozo_tv.adapters.scrollWhen
 import com.saikou.sozo_tv.app.MyApp
 import com.saikou.sozo_tv.data.model.ViewAllData
 import com.saikou.sozo_tv.databinding.BannerItemBinding
@@ -43,6 +45,8 @@ import com.saikou.sozo_tv.domain.model.CategoryGenre
 import com.saikou.sozo_tv.domain.model.CategoryGenreItem
 import com.saikou.sozo_tv.domain.model.HistoryHome
 import com.saikou.sozo_tv.domain.model.HistoryHomeItem
+import com.saikou.sozo_tv.domain.player.HistoryCard
+import com.saikou.sozo_tv.domain.player.HistoryShelf
 import com.saikou.sozo_tv.presentation.screens.home.vh.ViewHolderFactory
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.applyTvFocusScale
@@ -59,6 +63,11 @@ class HomeAdapter :
 
     interface HomeData {
         val viewType: Int
+    }
+
+    init {
+        // A row is filled after its view exists; restored while empty, its place in the row is lost.
+        stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
     }
 
     companion object {
@@ -397,7 +406,7 @@ class HomeAdapter :
         RecyclerView.ViewHolder(binding.root) {
         private val childAdapter = HomeAdapter()
         fun bind(item: HistoryHome) {
-            binding.tvCategoryTitle.text = item.name
+            binding.tvCategoryTitle.setText(R.string.history_continue_watching)
             binding.hgvCategory.apply {
                 setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
                 if (adapter !== childAdapter) adapter = childAdapter
@@ -410,23 +419,21 @@ class HomeAdapter :
 
     class HistoryItemViewHolder(private val binding: EpisodeItemBinding) :
         RecyclerView.ViewHolder(binding.root) {
-        @SuppressLint("SetTextI18n")
         fun onBind(item: HistoryHomeItem) {
             binding.apply {
                 val getLocalEp = item.content
-                binding.topContainer.text = getLocalEp.title
+                topContainer.text = getLocalEp.mediaName.ifBlank { getLocalEp.title }
+                topContainer.scrollWhen(root.isFocused)
                 val total = getLocalEp.totalDuration.toInt()
                 progressBar.isVisible = total > 0
                 if (total > 0) {
                     progressBar.max = total
                     progressBar.progress = getLocalEp.lastPosition.toInt().coerceIn(0, total)
                 }
-                binding.country.text = if (getLocalEp.currentSourceName.isNotEmpty()) {
-                    "Ep: ${getLocalEp.epIndex + 1} || ${getLocalEp.currentSourceName}"
-                } else {
-                    "Episode ${getLocalEp.epIndex + 1}"
-                }
-                binding.root.applyTvFocusScale()
+                val meta = HistoryCard(getLocalEp, item.place).metaText(root.context)
+                country.text = meta
+                country.isVisible = meta.isNotEmpty()
+                binding.root.applyTvFocusScale { _, focused -> topContainer.scrollWhen(focused) }
                 binding.root.setOnClickListener {
                     LocalData.historyItemClickListenerr?.invoke(getLocalEp)
                 }
@@ -555,8 +562,7 @@ class HomeAdapter :
                     }
 
                     oldItem is HistoryHomeItem && newItem is HistoryHomeItem -> {
-                        oldItem.content.categoryid == newItem.content.categoryid &&
-                                oldItem.content.epIndex == newItem.content.epIndex
+                        HistoryShelf.titleKey(oldItem.content) == HistoryShelf.titleKey(newItem.content)
                     }
 
                     oldItem is ViewAllData && newItem is ViewAllData -> {

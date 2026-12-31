@@ -390,7 +390,14 @@ class SourceScreen : Fragment() {
     }
 
     private fun openSettings(provider: ExtProvider): Boolean {
-        if (!provider.isAniyomi) return false
+        if (!provider.isAniyomi) {
+            Toast.makeText(
+                requireContext(),
+                getString(R.string.source_settings_unavailable, provider.name),
+                Toast.LENGTH_LONG,
+            ).show()
+            return true
+        }
         findNavController().navigate(
             R.id.action_source_to_aniyomi_settings,
             bundleOf(AniyomiSourceSettingsFragment.ARG_PROVIDER to provider.id),

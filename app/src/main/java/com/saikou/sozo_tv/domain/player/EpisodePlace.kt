@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.domain.player
 
+import com.saikou.sozo_tv.data.extensions.ExtEpisode
 import com.saikou.sozo_tv.parser.models.Data
 
 /**
@@ -17,8 +18,16 @@ data class EpisodePlace(val season: Int?, val episode: Int?) {
 
         fun of(episodes: List<Data>): List<EpisodePlace> {
             val offsets = seasonOffsets(episodes)
-            return episodes.map { place(it, offsets) }
+            return episodes.map { it.place ?: place(it, offsets) }
         }
+
+        /**
+         * The places of a whole show, or null when it has a single season. One page of it cannot
+         * tell how many seasons there are, or where the season it opens in began.
+         */
+        fun ofShow(episodes: List<ExtEpisode>): List<EpisodePlace>? =
+            of(episodes.map { Data(episode = it.episode, title = it.label, season = it.season ?: 0) })
+                .takeIf(::hasSeasons)
 
         /** More than one season in the list, so a bare number is ambiguous. */
         fun hasSeasons(places: List<EpisodePlace>): Boolean =

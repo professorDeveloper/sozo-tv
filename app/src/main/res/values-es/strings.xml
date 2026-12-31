@@ -161,6 +161,11 @@
     <string name="sources_setup_repo">Preparando %1$s (%2$d/%3$d)…</string>
     <string name="sources_setup_repo_progress">Preparando %1$s (%2$d/%3$d) · %4$d/%5$d</string>
     <string name="sources_active">Fuente activa: %1$s</string>
+    <string name="episodes_source">Fuente: %1$s</string>
+    <string name="episodes_none">Este título aún no tiene episodios.</string>
+    <string name="source_settings_unavailable">Los ajustes de %1$s no se pueden abrir en el televisor. Funciona con los ajustes predeterminados.</string>
+    <string name="source_settings_none">Esta fuente no tiene ajustes.</string>
+    <string name="source_settings_failed">No se pudieron cargar los ajustes de esta fuente.</string>
     <string name="sources_empty">No hay proveedores disponibles.</string>
     <string name="sources_no_match">Ningún proveedor coincide con «%1$s».</string>
     <string name="sources_load_failed">No se pudieron cargar los proveedores: %1$s</string>

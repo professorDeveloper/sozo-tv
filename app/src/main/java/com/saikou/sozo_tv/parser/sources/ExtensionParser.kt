@@ -4,6 +4,7 @@ import com.saikou.sozo_tv.data.model.AudioTrackRef
 import androidx.media3.common.MimeTypes
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.model.hianime.MegaTrack
+import com.saikou.sozo_tv.domain.player.EpisodePlace
 import com.saikou.sozo_tv.parser.base.BaseParser
 import com.saikou.sozo_tv.parser.models.AudioType
 import com.saikou.sozo_tv.parser.models.Data
@@ -79,6 +80,7 @@ class ExtensionParser : BaseParser() {
         val fromIndex = (current - 1) * EPISODE_PAGE_SIZE
         val toIndex = (fromIndex + EPISODE_PAGE_SIZE).coerceAtMost(all.size)
         val slice = if (fromIndex >= all.size) emptyList() else all.subList(fromIndex, toIndex)
+        val places = EpisodePlace.ofShow(all)
         val list = slice.mapIndexed { index, ep ->
             Data(
                 episode = if (ep.episode > 0) ep.episode else fromIndex + index + 1,
@@ -88,6 +90,7 @@ class ExtensionParser : BaseParser() {
                 snapshot = ep.image ?: detail.thumbnail ?: LocalData.anime404,
                 season = ep.season ?: 0,
                 serverId = p,
+                place = places?.get(fromIndex + index),
             )
         }
         return EpisodeData(
