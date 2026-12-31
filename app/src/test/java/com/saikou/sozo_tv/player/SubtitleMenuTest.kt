@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class SubtitleMenuTest {
 
@@ -39,7 +40,7 @@ class SubtitleMenuTest {
 
     @Test
     fun `files and tracks inside the video share one list`() {
-        val rows = SubtitleMenu.rows(files, listOf(track("Deutsch", detail = "Subtitle · CC · Embedded")))
+        val rows = SubtitleMenu.rows(files, listOf(track("Deutsch", detail = "CC")))
         assertEquals(
             listOf(Origin.SOURCE, Origin.DOWNLOADED, Origin.TRANSLATED, Origin.TRANSLATED, Origin.BUILT_IN),
             rows.map { it.origin },
@@ -81,10 +82,19 @@ class SubtitleMenuTest {
     }
 
     @Test
+    fun `a track without a name is described in the words it is given`() {
+        val words = NativeTracks.Words(unknown = "Noma'lum til", forced = "Majburiy", locale = Locale.forLanguageTag("ru"))
+        val nameless = Format.Builder().setSampleMimeType("text/vtt").setSelectionFlags(C.SELECTION_FLAG_FORCED).build()
+        val german = Format.Builder().setSampleMimeType("text/vtt").setLanguage("de").build()
+        val options = NativeTracks.text(Tracks(listOf(group(nameless), group(german))), words)
+        assertEquals(listOf("Noma'lum til" to "Majburiy", "Немецкий" to ""), options.map { it.label to it.detail })
+    }
+
+    @Test
     fun `a chosen track is found again on another link`() {
-        val offered = listOf(track("Deutsch", "de"), track("English", "en"), track("English", "en", "CC · Embedded"))
-        assertEquals(offered[2], NativeTracks.same(offered, track("English", "en", "CC · Embedded")))
-        assertEquals(offered[1], NativeTracks.same(offered, track("English", "en", "Forced · Embedded")))
+        val offered = listOf(track("Deutsch", "de"), track("English", "en"), track("English", "en", "CC"))
+        assertEquals(offered[2], NativeTracks.same(offered, track("English", "en", "CC")))
+        assertEquals(offered[1], NativeTracks.same(offered, track("English", "en", "Forced")))
         assertEquals(offered[0], NativeTracks.same(offered, track("German", "de")))
         assertNull(NativeTracks.same(offered, track("Unknown")))
     }

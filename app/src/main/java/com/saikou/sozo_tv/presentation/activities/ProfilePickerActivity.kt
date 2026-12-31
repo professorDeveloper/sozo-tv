@@ -43,7 +43,7 @@ class ProfilePickerActivity : AppCompatActivity() {
                     adapter.submit(state.profiles)
                     binding.loading.visibility = if (state.loading) View.VISIBLE else View.GONE
                     binding.error.visibility = if (state.error == null) View.GONE else View.VISIBLE
-                    binding.error.text = state.error
+                    state.error?.let(binding.error::setText)
                     val canManage = state.active?.isKids != true
                     binding.addProfile.visibility = if (canManage && state.profiles.size < state.max) View.VISIBLE else View.GONE
                     binding.manageProfiles.visibility = if (canManage && state.profiles.isNotEmpty()) View.VISIBLE else View.GONE

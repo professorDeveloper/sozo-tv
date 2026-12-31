@@ -483,7 +483,7 @@ class HomeAdapter :
      */
     class ItemCategoryViewHolder(binding: ItemCategoryBinding) : CardRowViewHolder(binding) {
         fun bind(item: Category) = show(
-            item.name,
+            itemView.context.rowTitle(item.name),
             if (item.slug.isNullOrEmpty()) item.list
             else item.list + ViewAllData(
                 rowId = item.rowId,

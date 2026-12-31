@@ -1,169 +1,160 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:background="@color/netflix_background_primary"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:background="@color/netflix_background_primary"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/bottomSheerCustomTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp"
+        android:fontFamily="@font/inter_bold"
+        android:text="@string/update_available"
+        android:textAlignment="center"
+        android:textColor="@color/white"
+        android:textSize="20sp" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/notesScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="32dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_update_notes"
+        android:clipToPadding="false"
+        android:fadeScrollbars="false"
+        android:focusable="false"
+        android:nextFocusDown="@+id/updateBtn"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="16dp"
+        android:scrollbars="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/updatePreviewImage"
+                android:layout_width="match_parent"
+                android:layout_height="250dp"
+                android:layout_marginBottom="12dp"
+                android:scaleType="fitXY"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/markdown_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/rubik_regular"
+                android:lineSpacingExtra="4dp"
+                android:textColor="@color/white"
+                android:textSize="@dimen/tv_text_subtitle" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginHorizontal="8dp"
+        android:layout_marginVertical="16dp"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/bottomSheerCustomTitle"
+        <com.skydoves.progressview.ProgressView
+            android:id="@+id/progressView1"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_margin="16dp"
-            android:fontFamily="@font/inter_bold"
-            android:text="@string/update_sheet"
-            android:textAlignment="center"
-            android:textSize="20sp" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="?android:attr/listDivider" />
-
-        <LinearLayout
-            android:id="@+id/bottomDialogCustomContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="32dp"
-            android:layout_marginEnd="32dp"
-            android:orientation="vertical" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="?android:attr/listDivider" />
-
-        <!-- markdown_text dan OLDIN qo'shing -->
-        <androidx.appcompat.widget.AppCompatImageView
-            android:id="@+id/updatePreviewImage"
-            android:layout_width="match_parent"
-            android:layout_height="250dp"
-            android:scaleType="fitXY"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="12dp"
-            android:layout_marginEnd="16dp"
-            android:background="@color/netflix_background_primary"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/markdown_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="12dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="4dp"
-            android:fontFamily="@font/rubik_regular"
-            android:lineSpacingExtra="4dp"
-            android:textSize="@dimen/tv_text_body"
-            android:visibility="visible" />
+            android:layout_height="35dp"
+            android:layout_marginHorizontal="24dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/background_button"
+            android:visibility="gone"
+            app:progressView_autoAnimate="true"
+            app:progressView_colorBackground="@color/main_background"
+            app:progressView_colorProgress="@color/red"
+            app:progressView_labelColorInner="@color/white"
+            app:progressView_labelColorOuter="@color/login_button_text_color"
+            app:progressView_labelSize="13sp"
+            app:progressView_labelSpace="10dp"
+            app:progressView_labelText="0.0%"
+            app:progressView_labelTypeface="bold"
+            app:progressView_min="0"
+            app:progressView_max="1000"
+            app:progressView_padding="1dp"
+            app:progressView_progress="0"
+            app:progressView_progressFromPrevious="true"
+            app:progressView_radius="12dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="8dp"
-            android:orientation="vertical">
-
-            <com.skydoves.progressview.ProgressView
-                android:id="@+id/progressView1"
-                android:layout_width="match_parent"
-                android:layout_height="35dp"
-                android:layout_marginHorizontal="24dp"
-                android:layout_marginBottom="12dp"
-                android:background="@drawable/background_button"
-                android:visibility="gone"
-                app:progressView_autoAnimate="true"
-                app:progressView_colorBackground="@color/main_background"
-                app:progressView_colorProgress="@color/red"
-                app:progressView_labelColorInner="@color/white"
-                app:progressView_labelColorOuter="@color/login_button_text_color"
-                app:progressView_labelSize="13sp"
-                app:progressView_labelSpace="10dp"
-                app:progressView_labelText="0.0%"
-                app:progressView_labelTypeface="bold"
-                app:progressView_min="0"
-                app:progressView_max="1000"
-                app:progressView_padding="1dp"
-                app:progressView_progress="0"
-                app:progressView_progressFromPrevious="true"
-                app:progressView_radius="12dp" />
+            android:orientation="horizontal">
 
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:id="@+id/updateBtn"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginHorizontal="24dp"
+                android:layout_weight="1"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:focusedByDefault="true"
+                android:gravity="center"
+                android:nextFocusRight="@+id/laterBtn"
+                android:orientation="horizontal"
+                android:paddingHorizontal="5dp">
 
-                <LinearLayout
-                    android:id="@+id/updateBtn"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginHorizontal="24dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/background_button"
-                    android:focusable="true"
-                    android:focusableInTouchMode="true"
-                    android:focusedByDefault="true"
-                    android:gravity="center"
-                    android:nextFocusRight="@+id/laterBtn"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="5dp">
+                <TextView
+                    android:id="@+id/updateTxt"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:duplicateParentState="true"
+                    android:fontFamily="@font/days"
+                    android:text="@string/update_now"
+                    android:textColor="@color/login_button_text_color"
+                    android:textSize="@dimen/tv_text_subtitle" />
 
-                    <TextView
-                        android:id="@+id/updateTxt"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_vertical"
-                        android:duplicateParentState="true"
-                        android:fontFamily="@font/days"
-                        android:text="@string/update_now"
-                        android:textColor="@color/login_button_text_color"
-                        android:textSize="@dimen/tv_text_subtitle" />
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center_vertical"
+                    android:layout_marginHorizontal="4dp"
+                    android:duplicateParentState="true"
+                    app:srcCompat="@drawable/ic_round_download_24"
+                    app:tint="@color/login_button_text_color" />
 
-                    <androidx.appcompat.widget.AppCompatImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center_vertical"
-                        android:layout_marginHorizontal="4dp"
-                        android:duplicateParentState="true"
-                        app:srcCompat="@drawable/ic_round_download_24"
-                        app:tint="@color/login_button_text_color" />
+            </LinearLayout>
 
-                </LinearLayout>
+            <LinearLayout
+                android:id="@+id/laterBtn"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginHorizontal="24dp"
+                android:layout_weight="1"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:gravity="center"
+                android:nextFocusLeft="@+id/updateBtn"
+                android:orientation="horizontal"
+                android:paddingHorizontal="5dp"
+                android:visibility="gone">
 
-                <LinearLayout
-                    android:id="@+id/laterBtn"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginHorizontal="24dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/background_button"
-                    android:focusable="true"
-                    android:focusableInTouchMode="true"
-                    android:gravity="center"
-                    android:nextFocusLeft="@+id/updateBtn"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="5dp"
-                    android:visibility="gone">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:duplicateParentState="true"
+                    android:fontFamily="@font/days"
+                    android:text="@string/update_later"
+                    android:textColor="@color/login_button_text_color"
+                    android:textSize="@dimen/tv_text_subtitle" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_vertical"
-                        android:duplicateParentState="true"
-                        android:fontFamily="@font/days"
-                        android:text="@string/update_later"
-                        android:textColor="@color/login_button_text_color"
-                        android:textSize="@dimen/tv_text_subtitle" />
-
-                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+</LinearLayout>

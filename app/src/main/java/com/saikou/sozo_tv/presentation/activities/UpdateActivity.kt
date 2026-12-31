@@ -10,16 +10,23 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.style.LeadingMarginSpan
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.text.bold
+import androidx.core.text.color
+import androidx.core.text.inSpans
 import com.bumptech.glide.Glide
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.components.spoiler.SpoilerPlugin
 import com.saikou.sozo_tv.databinding.ActivityUpdateBinding
 import com.saikou.sozo_tv.domain.model.AppUpdate
+import com.saikou.sozo_tv.domain.update.ReleaseNote
 import com.saikou.sozo_tv.presentation.viewmodel.UpdateViewModel
 import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.requestInitialFocus
@@ -39,6 +46,8 @@ class UpdateActivity : AppCompatActivity() {
 
         private const val PV_MIN = 0f
         private const val PV_MAX = 1000f
+
+        private const val NOTE_INDENT_DP = 16
 
         fun newIntent(context: Context, update: AppUpdate): Intent {
             return Intent(context, UpdateActivity::class.java).apply {
@@ -60,8 +69,9 @@ class UpdateActivity : AppCompatActivity() {
 
     private val askNotif = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) startDownload() else snackString("Notification permission denied")
+    ) {
+        // The page shows the progress itself; the notification is only an extra.
+        startDownload()
     }
 
     private val askUnknownSources = registerForActivityResult(
@@ -70,7 +80,7 @@ class UpdateActivity : AppCompatActivity() {
         if (canInstallUnknownApps()) {
             vm.installApk(this)
         } else {
-            snackString("Permission still not granted to install unknown apps")
+            snackString(getString(R.string.update_installs_refused))
         }
     }
 
@@ -103,14 +113,14 @@ class UpdateActivity : AppCompatActivity() {
 
         setupDeclinePath()
 
-        renderMarkdown(changeLog, appImg)
+        showNote(changeLog, appImg)
         observeVm()
 
         binding.updateBtn.setOnClickListener {
             when (vm.uiState.value) {
                 is UpdateViewModel.UiState.DownloadComplete -> {
                     if (!canInstallUnknownApps()) {
-                        snackString("Please allow 'Install unknown apps' for Sozo TV")
+                        snackString(getString(R.string.update_allow_installs))
                         openUnknownSourcesSettings()
                     } else {
                         vm.installApk(this)
@@ -122,7 +132,7 @@ class UpdateActivity : AppCompatActivity() {
 
                 else -> {
                     if (appLink.isNullOrBlank()) {
-                        snackString("Update link is missing")
+                        snackString(getString(R.string.update_error_link))
                         return@setOnClickListener
                     }
                     requestNotifPermissionIfNeededAndDownload()
@@ -204,10 +214,10 @@ class UpdateActivity : AppCompatActivity() {
         }
 
         runCatching { askUnknownSources.launch(intent) }
-            .onFailure { snackString("Cannot open settings: ${it.message}") }
+            .onFailure { snackString(getString(R.string.update_settings_failed)) }
     }
 
-    private fun renderMarkdown(md: String?, imageUrl: String? = null) {
+    private fun showNote(text: String?, imageUrl: String?) {
         if (!imageUrl.isNullOrEmpty()) {
             binding.updatePreviewImage.visibility = View.VISIBLE
             Glide.with(this)
@@ -216,12 +226,37 @@ class UpdateActivity : AppCompatActivity() {
                 .into(binding.updatePreviewImage)
         }
 
-        val markwon = Markwon.builder(this)
-            .usePlugin(HtmlPlugin.create { it.excludeDefaults(true) })
-            .usePlugin(SpoilerPlugin())
-            .build()
+        val note = ReleaseNote.parse(text)
+        when {
+            note != null -> binding.markdownText.text = styled(note)
+            text.isNullOrBlank() -> binding.markdownText.setText(R.string.update_no_notes)
+            else -> Markwon.builder(this)
+                .usePlugin(HtmlPlugin.create { it.excludeDefaults(true) })
+                .usePlugin(SpoilerPlugin())
+                .build()
+                .setMarkdown(binding.markdownText, text)
+        }
 
-        markwon.setMarkdown(binding.markdownText, md ?: "No update information available.")
+        // A stop for the remote only when there is more to read than fits.
+        binding.notesScroll.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val long = v.canScrollVertically(1) || v.canScrollVertically(-1)
+            if (v.isFocusable != long) v.post { v.isFocusable = long }
+        }
+    }
+
+    private fun styled(note: ReleaseNote): CharSequence = SpannableStringBuilder().apply {
+        val soft = ContextCompat.getColor(this@UpdateActivity, R.color.netflix_text_secondary)
+        if (note.tagline.isNotEmpty()) inSpans(RelativeSizeSpan(1.2f)) { append(note.tagline) }
+        val indent = (NOTE_INDENT_DP * resources.displayMetrics.density).toInt()
+        for (point in note.points) {
+            if (isNotEmpty()) append("\n").inSpans(RelativeSizeSpan(0.6f)) { append("\n") }
+            inSpans(LeadingMarginSpan.Standard(0, indent)) {
+                append("•  ")
+                bold { append(point.lead) }
+                if (point.lead.isNotEmpty() && point.rest.isNotEmpty()) append(" ")
+                color(soft) { append(point.rest) }
+            }
+        }
     }
 
     /**
@@ -244,8 +279,10 @@ class UpdateActivity : AppCompatActivity() {
         binding.progressView1.progress = clamped.toFloat()
         binding.progressView1.labelText = percentText(clamped)
 
-        binding.bottomSheerCustomTitle.text =
-            if (clamped in 900..999) "Finishing download..." else "Downloading..."
+        if (vm.uiState.value !is UpdateViewModel.UiState.Downloading) return
+        binding.bottomSheerCustomTitle.setText(
+            if (clamped in 900..999) R.string.update_finishing else R.string.update_downloading
+        )
     }
 
     @SuppressLint("SetTextI18n")
@@ -277,7 +314,7 @@ class UpdateActivity : AppCompatActivity() {
                     binding.updateBtn.requestInitialFocus()
 
                     if (!canInstallUnknownApps()) {
-                        snackString("Please allow 'Install unknown apps' for Sozo TV")
+                        snackString(getString(R.string.update_allow_installs))
                         openUnknownSourcesSettings()
                     } else {
                         vm.installApk(this)
@@ -291,7 +328,7 @@ class UpdateActivity : AppCompatActivity() {
                     binding.updateBtn.isEnabled = true
                     binding.updateTxt.text = getString(R.string.update_try_again)
                     binding.updateBtn.requestInitialFocus()
-                    snackString("Download failed: ${st.error}")
+                    snackString(getString(st.words))
                 }
             }
         }
@@ -299,7 +336,7 @@ class UpdateActivity : AppCompatActivity() {
         vm.installEvent.observe(this) { ev ->
             when (ev) {
                 is UpdateViewModel.InstallEvent.RequestUnknownSources -> {
-                    snackString("Please allow 'Install unknown apps' for Sozo TV")
+                    snackString(getString(R.string.update_allow_installs))
                     openUnknownSourcesSettings()
                 }
 
@@ -307,13 +344,11 @@ class UpdateActivity : AppCompatActivity() {
                     runCatching { askInstall.launch(ev.primary) }
                         .onFailure {
                             runCatching { askInstall.launch(ev.fallback) }
-                                .onFailure { e2 ->
-                                    snackString("Installer cannot be opened: ${e2.message}")
-                                }
+                                .onFailure { snackString(getString(R.string.update_error_install)) }
                         }
                 }
 
-                is UpdateViewModel.InstallEvent.Error -> snackString(ev.message)
+                is UpdateViewModel.InstallEvent.Error -> snackString(getString(ev.words))
             }
         }
 

@@ -101,7 +101,7 @@ class AnilistEntryDialog : DialogFragment() {
         binding.coverImage.loadImage(media.coverImage)
 
         val parts = buildList {
-            add(AnilistStatus.fromValue(entry.status)?.label ?: entry.status)
+            add(AnilistStatus.fromValue(entry.status)?.let { getString(it.label) } ?: entry.status)
             add(media.episodes?.let { "${entry.progress} / $it" } ?: "${entry.progress}")
             if (entry.behindBy > 0) add(getString(R.string.anilist_n_new, entry.behindBy))
         }

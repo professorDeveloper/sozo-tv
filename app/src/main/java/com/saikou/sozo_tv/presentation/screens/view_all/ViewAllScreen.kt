@@ -9,6 +9,7 @@ import android.view.animation.AnimationUtils
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import com.saikou.sozo_tv.presentation.screens.home.rowTitle
 import com.saikou.sozo_tv.utils.humanError
 import com.saikou.sozo_tv.databinding.ViewAllScreenBinding
 import com.saikou.sozo_tv.domain.model.MainModel
@@ -37,7 +38,7 @@ class ViewAllScreen : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.viewAllTitle.text = argData.argData.categoryTitle
+        binding.viewAllTitle.text = requireContext().rowTitle(argData.argData.categoryTitle)
         binding.backBtn.setOnClickListener { findNavController().popBackStack() }
         setupRecyclerView()
         setupObservers()

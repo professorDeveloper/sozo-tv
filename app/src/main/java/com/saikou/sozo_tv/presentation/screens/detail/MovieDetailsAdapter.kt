@@ -230,8 +230,9 @@ class MovieDetailsAdapter(
                 countDown.visible()
                 countDownText.visible()
                 val timeInSeconds = currentItem?.content?.airingSchedule?.timeUntilAiring ?: 0
-                countDown.text =
-                    "Episode ${currentItem?.content?.airingSchedule?.episode} will be released in"
+                countDown.text = countDown.context.getString(
+                    R.string.detail_next_episode_in, currentItem?.content?.airingSchedule?.episode ?: 0
+                )
                 val totalMillis = abs(timeInSeconds) * 1000L
 
                 airingTimer = object : CountDownTimer(totalMillis, 1000) {
@@ -353,7 +354,7 @@ class MovieDetailsAdapter(
             binding.findElsewhereButton.isVisible = unplayable != null
             binding.findElsewhereButton.setOnClickListener { interfaceListener.onFindElsewhereClicked(item) }
             binding.unplayableNotice.isVisible = unplayable != null
-            unplayable?.let { binding.unplayableReason.setText(it.reason) }
+            unplayable?.let { binding.unplayableReason.setText(it.words(item.content.playableReason)) }
 
             binding.watchButton.setOnClickListener {
                 item.content.id.let {

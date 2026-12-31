@@ -1,13 +1,16 @@
 package com.saikou.sozo_tv.data.repository
 
 import android.content.Context
+import androidx.annotation.StringRes
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
 import com.saikou.sozo_tv.data.local.database.ProfileDatabaseProvider
 import com.saikou.sozo_tv.data.remote.device.ApiResult
 import com.saikou.sozo_tv.data.remote.profiles.ProfilesClient
 import com.saikou.sozo_tv.domain.model.HouseholdProfile
+import com.saikou.sozo_tv.utils.errorWords
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,7 +19,7 @@ data class HouseholdProfilesState(
     val active: HouseholdProfile? = null,
     val max: Int = 4,
     val loading: Boolean = false,
-    val error: String? = null,
+    @StringRes val error: Int? = null,
 )
 
 /** Owns list/selection/cache semantics; screens only render [state] and call commands. */
@@ -46,8 +49,8 @@ class HouseholdProfileRepository(
                 persist(profiles, result.body.max)
                 true
             }
-            is ApiResult.Http -> fail(result.message ?: "Profiles could not be loaded")
-            is ApiResult.Network -> fail(result.cause.message ?: "Network error")
+            is ApiResult.Http -> fail(profileWords(result.message) ?: R.string.profile_load_failed)
+            is ApiResult.Network -> fail(errorWords(result.cause) ?: R.string.error_generic)
         }
     }
 
@@ -64,8 +67,8 @@ class HouseholdProfileRepository(
                 persist(list, _state.value.max)
                 true
             }
-            is ApiResult.Http -> fail(result.message ?: "Profile could not be created")
-            is ApiResult.Network -> fail(result.cause.message ?: "Network error")
+            is ApiResult.Http -> fail(profileWords(result.message) ?: R.string.profile_save_failed)
+            is ApiResult.Network -> fail(errorWords(result.cause) ?: R.string.error_generic)
         }
 
     suspend fun update(id: String, changes: Map<String, Any?>): Boolean =
@@ -81,8 +84,8 @@ class HouseholdProfileRepository(
                 persist(list, _state.value.max)
                 true
             }
-            is ApiResult.Http -> fail(result.message ?: "Profile could not be updated")
-            is ApiResult.Network -> fail(result.cause.message ?: "Network error")
+            is ApiResult.Http -> fail(profileWords(result.message) ?: R.string.profile_save_failed)
+            is ApiResult.Network -> fail(errorWords(result.cause) ?: R.string.error_generic)
         }
 
     suspend fun delete(id: String): Boolean = when (val result = client.delete(id)) {
@@ -95,8 +98,8 @@ class HouseholdProfileRepository(
             persist(list, _state.value.max)
             true
         }
-        is ApiResult.Http -> fail(result.message ?: "Profile could not be deleted")
-        is ApiResult.Network -> fail(result.cause.message ?: "Network error")
+        is ApiResult.Http -> fail(profileWords(result.message) ?: R.string.profile_delete_failed)
+        is ApiResult.Network -> fail(errorWords(result.cause) ?: R.string.error_generic)
     }
 
     fun clear() {
@@ -106,8 +109,8 @@ class HouseholdProfileRepository(
         _state.value = HouseholdProfilesState()
     }
 
-    private fun fail(message: String): Boolean {
-        _state.value = _state.value.copy(loading = false, error = message)
+    private fun fail(@StringRes words: Int): Boolean {
+        _state.value = _state.value.copy(loading = false, error = words)
         return false
     }
 
@@ -127,4 +130,15 @@ class HouseholdProfileRepository(
         const val KEY_LIST = "profiles"
         const val KEY_MAX = "max"
     }
+}
+
+/** The server words these in Uzbek for everyone, so the code behind them is what counts. */
+@StringRes
+internal fun profileWords(code: String?): Int? = when (code) {
+    "PROFILE_NAME_TAKEN" -> R.string.profile_name_taken
+    "PROFILE_LIMIT" -> R.string.profile_limit_reached
+    "PROFILE_NOT_FOUND" -> R.string.profile_gone
+    "KIDS_PROFILE" -> R.string.profile_kids_locked
+    "DEFAULT_PROFILE" -> R.string.profile_main_locked
+    else -> null
 }

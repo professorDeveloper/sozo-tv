@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.engine.download.TvDownloads
 import com.saikou.sozo_tv.utils.applyTvFocusScale
+import com.saikou.sozo_tv.utils.humanError
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -73,9 +74,9 @@ class DownloadsActivity : AppCompatActivity() {
                         status.text = if (downloads.isEmpty()) getString(R.string.tv_downloads_empty)
                             else getString(R.string.tv_downloads_count, downloads.size)
                         adapter.submitList(downloads.map { download ->
-                            Row(download.request.id, TvDownloads.title(download), description(download), download.state)
+                            Row(download.request.id, TvDownloads.title(download) ?: getString(R.string.title_unknown), description(download), download.state)
                         })
-                    }.onFailure { status.text = it.message ?: getString(R.string.tv_downloads_failed) }
+                    }.onFailure { status.text = humanError(it) }
                     delay(1000)
                 }
             }
@@ -122,14 +123,14 @@ class DownloadsActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle(row.title)
             .setItems(actions.map { it.first }.toTypedArray()) { _, index ->
                 runCatching { actions[index].second() }.onFailure {
-                    Toast.makeText(this, it.message, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, humanError(it), Toast.LENGTH_LONG).show()
                 }
             }.show()
     }
 
     private fun runAction(action: suspend () -> Unit) {
         lifecycleScope.launch {
-            runCatching { action() }.onFailure { Toast.makeText(this@DownloadsActivity, it.message, Toast.LENGTH_LONG).show() }
+            runCatching { action() }.onFailure { Toast.makeText(this@DownloadsActivity, humanError(it), Toast.LENGTH_LONG).show() }
         }
     }
 

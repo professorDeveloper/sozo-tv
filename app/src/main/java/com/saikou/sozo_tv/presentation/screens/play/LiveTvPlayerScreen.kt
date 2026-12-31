@@ -233,7 +233,7 @@ class LiveTvPlayerScreen : Fragment() {
     @OptIn(UnstableApi::class)
     private fun onLiveTracksChanged(tracks: Tracks) {
         val b = _binding ?: return
-        val audio = NativeTracks.audio(tracks)
+        val audio = NativeTracks.audio(tracks, requireContext().trackWords())
         b.pvPlayer.controller.binding.exoAudio.isVisible = audio.size > 1
         if (selectedAudio != null && audio.none { it.label == selectedAudio?.label }) {
             selectedAudio = null
@@ -242,7 +242,7 @@ class LiveTvPlayerScreen : Fragment() {
 
     @OptIn(UnstableApi::class)
     private fun showAudioDialog() {
-        val options = NativeTracks.audio(player.currentTracks)
+        val options = NativeTracks.audio(player.currentTracks, requireContext().trackWords())
         if (options.isEmpty()) return
         val rows = options.map { VideoServersAdapter.ServerRow(it.label, it.detail) }
         val current = selectedAudio?.let { c -> options.indexOfFirst { it.label == c.label } }

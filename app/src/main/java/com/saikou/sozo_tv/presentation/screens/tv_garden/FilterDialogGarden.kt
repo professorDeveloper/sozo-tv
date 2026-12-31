@@ -37,10 +37,6 @@ class FilterDialogGarden : DialogFragment() {
         binding.close.setOnClickListener { dismiss() }
 
         selectedSort = arguments?.getString("selectedSort") ?: "By Country"
-        if (selectedSort != null) {
-            binding.sliderHint.hint = "Selected Sort: $selectedSort"
-        }
-
         // 🔹 Avvalgi tanlovni rang bilan ajratib ko‘rsatamiz
         updateSelectionUI(selectedSort)
 
@@ -49,19 +45,16 @@ class FilterDialogGarden : DialogFragment() {
         // 🔹 Eventlar
         binding.countryContainer.root.setOnClickListener {
             selectedSort = "By Country"
-            binding.sliderHint.hint = "Selected Sort: $selectedSort"
             updateSelectionUI(selectedSort)
         }
 
         binding.categoryContainer.root.setOnClickListener {
             selectedSort = "By Category"
-            binding.sliderHint.hint = "Selected Sort: $selectedSort"
             updateSelectionUI(selectedSort)
         }
 
         binding.customContainer.root.setOnClickListener {
             selectedSort = "Custom List"
-            binding.sliderHint.hint = "Selected Sort: $selectedSort"
             updateSelectionUI(selectedSort)
         }
 

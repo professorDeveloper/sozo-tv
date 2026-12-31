@@ -35,7 +35,7 @@ data class EpisodeLabel(
         private val SEPARATORS = charArrayOf(' ', '\t', '\u00A0', '-', '–', '—', ':', '.', ',', '|', '·', '•', '/')
         private val PLAIN_NUMBER = Regex("""^0*(\d{1,4})\s*[-–—:.|·•)]\s*(?=\D)""")
         private val GENERIC = setOf(
-            "play", "movie", "film", "full", "full movie", "watch", "watch now",
+            "play", "movie", "film", "full", "full movie", "watch", "watch now", "watch live",
             "фильм", "película", "pelicula", "kino",
         )
 

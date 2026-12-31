@@ -104,9 +104,7 @@ class DeviceLoginActivity : AppCompatActivity() {
             is DeviceLoginState.Failed -> {
                 binding.progress.gone()
                 clearPairingViews()
-                binding.tvStatus.text = state.messageRes?.let { getString(it) }
-                    ?: state.message
-                    ?: getString(R.string.device_login_failed)
+                binding.tvStatus.setText(state.words)
                 focusRefreshIfIdle()
             }
         }
