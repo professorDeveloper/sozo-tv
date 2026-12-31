@@ -226,11 +226,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 subtitleLabel = captions
                 showHint(item.notice ?? "Select: playback controls  ·  Play/Pause: pause or resume", for: 7)
             }
-            startupTimeout = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(35))
-                guard !Task.isCancelled, let self, !self.didResume else { return }
-                self.showFailure(.timedOut)
-            }
+            watchStartup()
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.interruptedByBackground = true
@@ -273,9 +269,6 @@ struct TVPlayerView: UIViewControllerRepresentable {
                     self.showFailure(self.failure(for: error))
                 }
             })
-            lifecycleObservers.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemPlaybackStalled, object: player.currentItem, queue: .main) { [weak self] _ in
-                Task { @MainActor [weak self] in self?.watchStall() }
-            })
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.newErrorLogEntryNotification, object: player.currentItem, queue: .main) { [weak self] note in
                 let event = (note.object as? AVPlayerItem)?.errorLog()?.events.last
                 let status = event?.errorStatusCode, comment = event?.errorComment
@@ -293,9 +286,8 @@ struct TVPlayerView: UIViewControllerRepresentable {
                     self.wantsPlay = rate > 0
                 }
             })
-            timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, change in
-                guard change.newValue == .playing else { return }
-                Task { @MainActor [weak self] in self?.stallTimeout?.cancel(); self?.stallTimeout = nil }
+            timeControlObservation = player.observe(\.timeControlStatus) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.watchStall() }
             }
             statusObservation = player.currentItem?.observe(\.status, options: [.initial, .new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in self?.ready() }
@@ -448,7 +440,6 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 return
             }
             guard !didResume, let player, player.currentItem?.status == .readyToPlay else { return }
-            startupTimeout?.cancel()
             didResume = true
             if let history, history.positionMs > 0 {
                 let duration = player.currentItem?.duration.seconds ?? 0
@@ -456,19 +447,33 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 if duration.isFinite && position < duration - 1 {
                     guard startupState.becameReady(needsResume: true) == .seek else { return }
                     resumeTarget = position
+                    watchStartup()
                     player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] succeeded in
                         Task { @MainActor [weak self] in
                             guard let self, self.sameScope, let player = self.player else { return }
-                            if succeeded || player.currentItem?.status == .readyToPlay { self.resumeTarget = nil }
-                            self.lastPosition = player.currentTime().seconds
+                            let position = player.currentTime().seconds
+                            if PlaybackPosition.landed(seekFinished: succeeded, at: position) { self.started() }
+                            self.lastPosition = position
                             self.applyStartupAction(self.startupState.resumeCompleted(success: succeeded))
                         }
                     }
                     return
                 }
             }
+            started()
             applyStartupAction(startupState.becameReady(needsResume: false))
         }
+        /// Covers loading and then the jump to the saved place: an item can be ready while the
+        /// segments at that place never arrive, and AVPlayer reports nothing.
+        private func watchStartup() {
+            startupTimeout?.cancel()
+            startupTimeout = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(35))
+                guard !Task.isCancelled else { return }
+                self?.showFailure(.timedOut)
+            }
+        }
+        private func started() { startupTimeout?.cancel(); startupTimeout = nil; resumeTarget = nil }
         private func applyStartupAction(_ action: PlaybackStartupState.Action) {
             // Defer initial Play during transient inactivity; a background event cancels it.
             // Checking live state also covers notification/seek-completion delivery races.
@@ -495,6 +500,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
             if player.rate > 0 && delta > 0 && delta < 3 {
                 let elapsed = min(delta, max(0, now - lastTick))
                 playedSeconds += elapsed; sinceSave += elapsed
+                started()
             }
             if sinceSave >= 30 { enqueueSnapshot(); sinceSave = 0 }
         }
@@ -533,14 +539,18 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 userInfo: ["status": "\(player.rate > 0 ? "Playing" : "Paused") • \(Int(position))s"])
         }
         #endif
-        /// AVPlayer usually recovers from a stall by itself; only a long one is reported.
+        /// AVPlayer usually recovers from a stall by itself; only a long one is reported. Its
+        /// stall notification is not sent when the viewer jumps to a part that never loads.
         private func watchStall() {
-            stallTimeout?.cancel()
+            guard player?.timeControlStatus == .waitingToPlayAtSpecifiedRate else {
+                stallTimeout?.cancel(); stallTimeout = nil
+                return
+            }
+            guard stallTimeout == nil else { return }
             stallTimeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(30))
-                guard !Task.isCancelled, let self, let player = self.player,
-                      player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
-                self.showFailure(.stalled)
+                guard !Task.isCancelled else { return }
+                self?.showFailure(.stalled)
             }
         }
         /// Error-log entries AVPlayer already recovered from must not explain a later failure.

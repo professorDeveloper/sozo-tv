@@ -36,6 +36,12 @@ struct PlaybackLadder {
         return .resolveAgain
     }
 
+    /// Without fresh links, the old ones nobody tried yet are all that is left.
+    mutating func resolveFailed() -> Step {
+        tried = 0
+        return links.first { failures[$0.videoUrl] == nil }.map(Step.play) ?? .giveUp
+    }
+
     /// Goes on with what the fresh resolve found, starting from the kind of link the viewer had.
     mutating func adopt(_ fresh: [VideoSource], after failed: VideoSource) -> Step {
         links = fresh; tried = 0
@@ -65,6 +71,10 @@ enum PlaybackPosition {
         let known = [current, lastSeen].compactMap { $0 }.filter { $0.isFinite && $0 >= 0 }
         return known.first { $0 > 0 } ?? known.first
     }
+    /// Whether the jump to the saved place is over. AVPlayer calls it unfinished both when the
+    /// viewer jumped elsewhere meanwhile and when nothing at that place loads; in the second
+    /// case the clock still reads 0.
+    static func landed(seekFinished: Bool, at current: Double) -> Bool { seekFinished || current > 0 }
     static func milliseconds(_ seconds: Double?) -> Int64? {
         guard let seconds, seconds.isFinite, seconds >= 0, seconds < Double(Int64.max) / 1000 else { return nil }
         return Int64(seconds * 1000)

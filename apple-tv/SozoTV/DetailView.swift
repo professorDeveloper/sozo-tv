@@ -179,12 +179,17 @@ struct DetailView: View {
         var step = ladder.next(after: failed, failure: trouble.failure, playedSeconds: trouble.playedSeconds)
         var reason: String?
         if step == .resolveAgain {
-            do {
-                let found = try await links(for: episode, fresh: true)
-                guard !Task.isCancelled, session.profileScopeIdentity == scope, playback?.id == item.id else { return .failed(reason: nil) }
+            let answer: Result<Links, Error>
+            do { answer = .success(try await links(for: episode, fresh: true)) } catch { answer = .failure(error) }
+            guard !Task.isCancelled, session.profileScopeIdentity == scope, playback?.id == item.id else { return .failed(reason: nil) }
+            switch answer {
+            case .success(let found):
                 adopt(found, for: episode)
                 step = ladder.adopt(found.playable, after: failed)
-            } catch { reason = error.localizedDescription; step = .giveUp }
+            case .failure(let error):
+                reason = error.localizedDescription
+                step = ladder.resolveFailed()
+            }
         }
         self.ladder = ladder
         guard case .play(let source) = step else { return .failed(reason: reason) }

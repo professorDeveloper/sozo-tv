@@ -125,7 +125,9 @@ headers survive the episode endpoint. Remembered source choices and maximum qual
 scoped to the active profile; HLS adapts within the configured cap.
 
 When a link does not play, the player goes on by itself: up to three links, then one fresh
-resolve and up to two more, keeping the position. A link that ran for a minute or more and then
+resolve and up to two more, keeping the position. A link counts as not playing when it has not
+started, or not reached the saved place, after 35 seconds, or waits 30 seconds for more video.
+Links the source itself marked as dead are tried last. A link that ran for a minute or more and then
 stopped has usually expired, so it is renewed first. The error appears after that, with the
 source's own reason when it gave one. Without an internet connection the error appears at once.
 Plain http video is refused by App Transport Security, so those links are not offered.

@@ -45,6 +45,7 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
     static var supportAttempts: [Int:Int] = [:]
     static var notificationAttempts: [Int:Int] = [:]
     static var rich: Bool { ProcessInfo.processInfo.arguments.contains("--browse-ui-fixture") }
+    static var brokenAtSavedPlace: String? { ["refused", "silent"].first { ProcessInfo.processInfo.arguments.contains("--\($0)-at-saved-place") } }
     static func reset() {
         lock.lock(); defer { lock.unlock() }
         profiles = [
@@ -183,11 +184,17 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             if ProcessInfo.processInfo.arguments.contains("--broken-first-link") {
                 return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/missing.mp4","type":"mp4"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])
             }
+            if ProcessInfo.processInfo.arguments.contains("--every-link-broken") {
+                return (200,["videoSources":["1080p", "720p"].map { ["quality":$0,"videoUrl":"http://127.0.0.1:38657/missing-\($0).mp4","type":"mp4"] }])
+            }
+            if let kind = brokenAtSavedPlace {
+                return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/\(kind)/parts.m3u8","type":"hls"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])
+            }
             return (200,["videoSources":[["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]],"subtitles":[["label":"English","file":"http://127.0.0.1:38657/captions.vtt"]]])
         }
         if path == "contents/media", rich { return (200,["videoSources":[["quality":"Embed","videoUrl":"https://fixture.invalid/e/not-video","type":"iframe"],["quality":"720p","videoUrl":"https://fixture.invalid/720.mp4","type":"mp4"],["quality":"1080p","videoUrl":"https://fixture.invalid/1080.mp4","type":"mp4"]]]) }
         if path == "auth/history", method == "GET", ProcessInfo.processInfo.arguments.contains("--resume-pages") {
-            return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":3,"episodeIndex":2,"positionMs":120000,"durationMs":600000]]])
+            return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":3,"episodeIndex":2,"positionMs":brokenAtSavedPlace == nil ? 120000 : 25000,"durationMs":600000]]])
         }
         if path == "auth/history", method == "GET", rich { return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":2,"episodeIndex":1,"positionMs":120000,"durationMs":600000]]]) }
 
