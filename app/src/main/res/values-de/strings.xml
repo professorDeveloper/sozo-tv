@@ -143,8 +143,6 @@
     <string name="player_speed_title">Tempo</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Untertitel</string>
-    <string name="player_subtitle_subtitle">Untertitelspuren im Stream.</string>
-    <string name="player_subtitle_off_hint">Keine Untertitel</string>
     <string name="player_quality_title">Videoqualität</string>
     <string name="player_quality_subtitle">Wähle eine Auflösung, oder lass den Player deiner Verbindung folgen.</string>
     <string name="quality_auto">Auto</string>
@@ -218,6 +216,7 @@
     <string name="subtitle_origin_source">Von diesem Server</string>
     <string name="subtitle_origin_downloaded">Heruntergeladen</string>
     <string name="subtitle_origin_ai">KI-Übersetzung</string>
+    <string name="subtitle_origin_builtin">Im Video enthalten</string>
     <string name="player_error_live_stream">Dieser Sender sendet gerade nicht. Versuche es gleich noch einmal.</string>
     <string name="player_error_live_generic">Dieser Sender läuft gerade nicht. Versuche es erneut oder wähle einen anderen Sender.</string>
     <string name="link_ext_button">Vom Handy hinzufügen</string>

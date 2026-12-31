@@ -143,8 +143,6 @@
     <string name="player_speed_title">Velocidade</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Legendas</string>
-    <string name="player_subtitle_subtitle">Faixas de legenda dentro do stream.</string>
-    <string name="player_subtitle_off_hint">Sem legendas</string>
     <string name="player_quality_title">Qualidade do vídeo</string>
     <string name="player_quality_subtitle">Escolha uma resolução, ou deixe o player seguir sua conexão.</string>
     <string name="quality_auto">Automática</string>
@@ -218,6 +216,7 @@
     <string name="subtitle_origin_source">Deste servidor</string>
     <string name="subtitle_origin_downloaded">Baixada</string>
     <string name="subtitle_origin_ai">Traduzida por IA</string>
+    <string name="subtitle_origin_builtin">Dentro do vídeo</string>
     <string name="player_error_live_stream">Este canal não está transmitindo agora. Tente daqui a pouco.</string>
     <string name="player_error_live_generic">Este canal não está funcionando agora. Tente de novo ou escolha outro canal.</string>
     <string name="link_ext_button">Adicionar pelo celular</string>

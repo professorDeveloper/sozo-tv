@@ -173,8 +173,6 @@
     <string name="player_speed_title">Speed</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Subtitles</string>
-    <string name="player_subtitle_subtitle">Subtitle tracks inside the stream.</string>
-    <string name="player_subtitle_off_hint">No subtitles</string>
     <string name="player_quality_title">Video quality</string>
     <string name="player_quality_subtitle">Pick a resolution, or let the player follow your connection.</string>
     <string name="quality_auto">Auto</string>
@@ -276,6 +274,7 @@
     <string name="subtitle_origin_source">From this server</string>
     <string name="subtitle_origin_downloaded">Downloaded</string>
     <string name="subtitle_origin_ai">AI translated</string>
+    <string name="subtitle_origin_builtin">Inside the video</string>
     <string name="player_error_live_stream">This channel isn\'t broadcasting right now. Try again in a moment.</string>
     <string name="player_error_live_generic">This channel isn\'t playing right now. Try again, or pick another channel.</string>
 

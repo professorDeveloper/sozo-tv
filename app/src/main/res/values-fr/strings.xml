@@ -143,8 +143,6 @@
     <string name="player_speed_title">Vitesse</string>
     <string name="player_speed_normal">Normale</string>
     <string name="player_subtitle_title">Sous-titres</string>
-    <string name="player_subtitle_subtitle">Pistes de sous-titres du flux.</string>
-    <string name="player_subtitle_off_hint">Aucun sous-titre</string>
     <string name="player_quality_title">Qualité vidéo</string>
     <string name="player_quality_subtitle">Choisis une résolution, ou laisse le lecteur suivre ta connexion.</string>
     <string name="quality_auto">Auto</string>
@@ -218,6 +216,7 @@
     <string name="subtitle_origin_source">De ce serveur</string>
     <string name="subtitle_origin_downloaded">Téléchargé</string>
     <string name="subtitle_origin_ai">Traduit par IA</string>
+    <string name="subtitle_origin_builtin">Dans la vidéo</string>
     <string name="player_error_live_stream">Cette chaîne n’émet pas pour le moment. Réessaie dans un instant.</string>
     <string name="player_error_live_generic">Cette chaîne ne fonctionne pas pour le moment. Réessaie ou choisis-en une autre.</string>
     <string name="link_ext_button">Ajouter depuis le téléphone</string>

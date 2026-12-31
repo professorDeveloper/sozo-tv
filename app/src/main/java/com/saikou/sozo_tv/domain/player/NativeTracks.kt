@@ -27,8 +27,8 @@ object NativeTracks {
         return if (code.isEmpty() || code == "und") "" else code.lowercase()
     }
 
-    fun text(tracks: Tracks): List<Option> =
-        collect(tracks, C.TRACK_TYPE_TEXT, keepSingle = true) { format ->
+    fun text(tracks: Tracks, keep: (Format) -> Boolean = { true }): List<Option> =
+        collect(tracks, C.TRACK_TYPE_TEXT, keepSingle = true, keep) { format ->
             languageOf(format) to textDetail(format)
         }
 
@@ -36,6 +36,7 @@ object NativeTracks {
         tracks: Tracks,
         type: Int,
         keepSingle: Boolean = false,
+        keep: (Format) -> Boolean = { true },
         describe: (Format) -> Pair<String, String>,
     ): List<Option> {
         val out = mutableListOf<Option>()
@@ -44,6 +45,7 @@ object NativeTracks {
             for (i in 0 until group.length) {
                 if (!group.isTrackSupported(i)) continue
                 val format = group.getTrackFormat(i)
+                if (!keep(format)) continue
                 val (label, detail) = describe(format)
                 out += Option(label, detail, group, i, codeOf(format), format.id.orEmpty())
             }

@@ -143,8 +143,6 @@
     <string name="player_speed_title">Tezlik</string>
     <string name="player_speed_normal">Oddiy</string>
     <string name="player_subtitle_title">Subtitrlar</string>
-    <string name="player_subtitle_subtitle">Oqim ichidagi subtitr yo‘llari.</string>
-    <string name="player_subtitle_off_hint">Subtitrlarsiz</string>
     <string name="player_quality_title">Video sifati</string>
     <string name="player_quality_subtitle">Ruxsatni tanlang yoki pleyer aloqangizga qarab tanlasin.</string>
     <string name="quality_auto">Avto</string>
@@ -218,6 +216,7 @@
     <string name="subtitle_origin_source">Shu serverdan</string>
     <string name="subtitle_origin_downloaded">Yuklab olingan</string>
     <string name="subtitle_origin_ai">AI tarjimasi</string>
+    <string name="subtitle_origin_builtin">Videoning ichida</string>
     <string name="player_error_live_stream">Bu kanal hozir efirga uzatmayapti. Birozdan so‘ng qaytadan urinib ko‘ring.</string>
     <string name="player_error_live_generic">Bu kanal hozir ishlamayapti. Qaytadan urinib ko‘ring yoki boshqa kanalni tanlang.</string>
     <string name="link_ext_button">Telefondan qo‘shish</string>

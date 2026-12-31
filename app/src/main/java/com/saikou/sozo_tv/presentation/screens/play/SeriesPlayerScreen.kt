@@ -2,6 +2,7 @@ package com.saikou.sozo_tv.presentation.screens.play
 
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import android.animation.ObjectAnimator
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -43,12 +44,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -83,7 +86,9 @@ import com.saikou.sozo_tv.domain.player.PlayerErrorPolicy
 import com.saikou.sozo_tv.domain.player.RecoveryLadder
 import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.player.SubtitleChoice
+import com.saikou.sozo_tv.domain.player.SubtitleMenu
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
+import com.saikou.sozo_tv.engine.player.DelayedTextRenderer
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
 import com.saikou.sozo_tv.engine.player.StreamHttp
 import com.saikou.sozo_tv.engine.player.SubtitleSideloader
@@ -155,15 +160,20 @@ class SeriesPlayerScreen : Fragment() {
 
     private var selectedNativeQuality: NativeQualities.Variant? = null
     private var selectedAudio: NativeTracks.Option? = null
+    @Volatile
     private var selectedText: NativeTracks.Option? = null
     private var carried: CarriedTracks? = null
     private var subtitlesEnabled = true
     private var extractorSubtitles: List<SubTitle> = emptyList()
     private var onlineSubtitles: List<SubTitle> = emptyList()
     private var extractorSubtitleLabel: String? = null
+    @Volatile
     private var subtitleOffsetMs = 0L
     private var subtitleOffsetJob: Job? = null
     private var subtitleFailure: String? = null
+
+    @Volatile
+    private var subtitleFileAttached = false
 
     private var playbackSpeed = 1.0f
     private var currentResizeIdx = 0
@@ -848,7 +858,7 @@ class SeriesPlayerScreen : Fragment() {
             }
         }
         if (selectedText == null && subtitlesEnabled) {
-            was.text?.let { NativeTracks.same(embeddedTextTracks(), it) }?.let {
+            was.text?.let { NativeTracks.same(builtInSubtitles(tracks), it) }?.let {
                 selectedText = it
                 applyTrack(C.TRACK_TYPE_TEXT, it)
             }
@@ -965,7 +975,18 @@ class SeriesPlayerScreen : Fragment() {
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
         val ctx = requireContext()
-        val renderers = DefaultRenderersFactory(ctx)
+        val renderers = object : DefaultRenderersFactory(ctx) {
+            override fun buildTextRenderers(
+                context: Context, output: TextOutput, outputLooper: Looper,
+                extensionRendererMode: Int, out: ArrayList<Renderer>,
+            ) {
+                val first = out.size
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                for (i in first until out.size) {
+                    out[i] = DelayedTextRenderer(out[i], ::streamTextDelayMs)
+                }
+            }
+        }
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(MediaCodecSelector.DEFAULT)
             .setEnableAudioFloatOutput(false)
@@ -997,6 +1018,10 @@ class SeriesPlayerScreen : Fragment() {
         return p
     }
 
+    /** A subtitle file already carries the viewer's timing; a track inside the video does not. */
+    private fun streamTextDelayMs(): Long =
+        if (selectedText == null && subtitleFileAttached) 0L else subtitleOffsetMs
+
     private val playerListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             if (_binding == null) return
@@ -1016,9 +1041,8 @@ class SeriesPlayerScreen : Fragment() {
                 }
             }
             if (subtitlesEnabled && selectedText == null) {
-                NativeTracks.text(tracks)
-                    .firstOrNull { it.id == SubtitleSideloader.TRACK_ID && !isPlaying(it) }
-                    ?.let { applyTrack(C.TRACK_TYPE_TEXT, it) }
+                val file = NativeTracks.text(tracks) { SubtitleSideloader.isSideloaded(it.id) }.firstOrNull()
+                if (file != null && !isPlaying(file)) applyTrack(C.TRACK_TYPE_TEXT, file)
             }
             updateEpisodeMeta()
         }
@@ -1485,36 +1509,13 @@ class SeriesPlayerScreen : Fragment() {
             }
         }
 
-        if (extractorSubtitles.isNotEmpty()) {
-            val chosen = extractorSubtitles.getOrNull(model.currentSubEpIndex)
-                ?.takeIf { subtitlesEnabled }
-            out += Setting(
-                getString(R.string.player_subtitle_title),
-                chosen?.label ?: getString(R.string.off),
-                emptyList(),
-            ) { onSubtitleButton() }
-        } else {
-            val embedded = embeddedTextTracks()
-            if (embedded.isNotEmpty()) {
-                val rows = buildList {
-                    add(SettingRow(getString(R.string.off), ticked = selectedText == null))
-                    embedded.forEach {
-                        add(SettingRow(it.label, it.detail, ticked = it == selectedText))
-                    }
-                }
-                out += Setting(
-                    getString(R.string.player_subtitle_title),
-                    selectedText?.label ?: getString(R.string.off),
-                    rows,
-                ) { i -> applySubtitleChoice(if (i == 0) null else embedded.getOrNull(i - 1)) }
-            } else if (args.name.isNotBlank()) {
-                out += Setting(
-                    getString(R.string.player_subtitle_title),
-                    getString(R.string.off),
-                    emptyList(),
-                ) { onSubtitleButton() }
-            }
-        }
+        val builtIn = builtInSubtitles()
+        out += Setting(
+            getString(R.string.player_subtitle_title),
+            SubtitleMenu.rows(extractorSubtitles, builtIn).getOrNull(currentSubtitleRow(builtIn))?.label
+                ?: getString(R.string.off),
+            emptyList(),
+        ) { onSubtitleButton() }
 
         out += Setting(
             getString(R.string.player_speed_title),
@@ -1837,39 +1838,21 @@ class SeriesPlayerScreen : Fragment() {
         }
     }
 
-    private fun embeddedTextTracks(): List<NativeTracks.Option> {
-        val p = player ?: return emptyList()
-        return NativeTracks.text(p.currentTracks).filter { it.id != SubtitleSideloader.TRACK_ID }
-    }
+    private fun builtInSubtitles(tracks: Tracks? = player?.currentTracks): List<NativeTracks.Option> =
+        tracks?.let { all -> NativeTracks.text(all) { !SubtitleSideloader.isSideloaded(it.id) } }.orEmpty()
 
-    private fun showEmbeddedSubtitleDialog() {
-        val options = embeddedTextTracks()
-        if (options.isEmpty()) return
-        val rows = buildList {
-            add(
-                VideoServersAdapter.ServerRow(
-                    getString(R.string.off), getString(R.string.player_subtitle_off_hint)
-                )
-            )
-            options.forEach { add(VideoServersAdapter.ServerRow(it.label, it.detail)) }
-        }
-        val current = selectedText
-            ?.let { chosen -> options.indexOfFirst { it.label == chosen.label } + 1 }
-            ?.coerceAtLeast(0) ?: 0
-        VideoServerDialog(
-            rows, current,
-            titleRes = R.string.player_subtitle_title,
-            subtitleRes = R.string.player_subtitle_subtitle,
-        ).apply {
-            setOnRowPicked { index ->
-                applySubtitleChoice(if (index == 0) null else options.getOrNull(index - 1))
-            }
-        }.show(parentFragmentManager, "EmbeddedSubtitleDialog")
+    private fun currentSubtitleRow(builtIn: List<NativeTracks.Option>): Int {
+        val chosen = selectedText?.let { NativeTracks.same(builtIn, it) }
+        return SubtitleMenu.current(
+            subtitlesEnabled, extractorSubtitles.size, model.currentSubEpIndex,
+            if (chosen != null) builtIn.indexOf(chosen) else builtIn.indexOfFirst(::isPlaying),
+        )
     }
 
     private fun applySubtitleChoice(option: NativeTracks.Option?) {
         carried = carried?.copy(text = null)
         selectedText = option
+        model.currentSubEpIndex = SubtitleMenu.OFF
         setSubtitlesEnabled(option != null)
         val selector = trackSelector
         if (option == null && selector != null) {
@@ -1884,20 +1867,16 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun onSubtitleButton() {
-        if (extractorSubtitles.isEmpty()) {
-            if (embeddedTextTracks().isNotEmpty()) {
-                showEmbeddedSubtitleDialog()
-                return
-            }
-            if (args.name.isBlank()) return
-        }
-        val currentSelected = extractorSubtitles.getOrNull(model.currentSubEpIndex)
+        val builtIn = builtInSubtitles()
+        val rows = SubtitleMenu.rows(extractorSubtitles, builtIn)
+        val files = extractorSubtitles.size
         val isSerial = model.contentIsSeries == true || episodeList.size > 1 || model.lastPart > 1
         val place = searchPlace().takeIf { isSerial }
         val dialog = SubtitleChooserDialog.newInstance(
-            extractorSubtitles,
-            currentSelected,
-            subtitlesEnabled && currentSelected != null,
+            rows,
+            current = currentSubtitleRow(builtIn),
+            turnsOn = SubtitleChoice.indexFor(rows.map { it.label }, extractorSubtitleLabel)
+                .coerceAtLeast(0),
             offsetMs = subtitleOffsetMs.toInt(),
             searchTitle = args.name,
             isSerial = isSerial,
@@ -1907,46 +1886,56 @@ class SeriesPlayerScreen : Fragment() {
         dialog.setOnOnlinePicked { picked ->
             onlineSubtitles = onlineSubtitles + picked
             extractorSubtitles = extractorSubtitles + picked
-            model.currentSubEpIndex = extractorSubtitles.lastIndex
-            setSubtitlesEnabled(true)
-            extractorSubtitleLabel = picked.label
-            prefs.setSubtitleLabel(picked.label)
-            selectedText = null
-            reloadWithSubtitle(true)
+            useSubtitleFile(extractorSubtitles.lastIndex)
         }
-        dialog.setSubtitleSelectionListener { selected ->
-            val enabled = selected?.file?.isNotEmpty() == true
-            val newIndex = if (enabled) extractorSubtitles.indexOf(selected) else -1
-            if (model.currentSubEpIndex == newIndex && subtitlesEnabled == enabled) {
-                return@setSubtitleSelectionListener
+        dialog.setOnRowPicked { row ->
+            when {
+                row == SubtitleMenu.OFF -> applySubtitleChoice(null)
+                row >= files -> builtIn.getOrNull(row - files)
+                    ?.let { NativeTracks.same(builtInSubtitles(), it) }
+                    ?.let(::applySubtitleChoice)
+
+                row != model.currentSubEpIndex || !subtitlesEnabled || selectedText != null ->
+                    useSubtitleFile(row)
             }
-            model.currentSubEpIndex = newIndex
-            setSubtitlesEnabled(enabled)
-            extractorSubtitleLabel = selected?.label
-            prefs.setSubtitleLabel(selected?.label)
-            selectedText = null
-            reloadWithSubtitle(enabled)
         }
         dialog.setOnSubtitleOffsetChanged { offsetMs ->
             if (subtitleOffsetMs == offsetMs.toLong()) return@setOnSubtitleOffsetChanged
             subtitleOffsetMs = offsetMs.toLong()
             subtitleOffsetJob?.cancel()
+            // A track inside the video is shifted while it is drawn; only a file has to be rewritten.
+            if (!subtitlesEnabled || selectedText != null || !subtitleFileAttached) {
+                return@setOnSubtitleOffsetChanged
+            }
             subtitleOffsetJob = viewLifecycleOwner.lifecycleScope.launch {
                 delay(SUBTITLE_OFFSET_DEBOUNCE_MS)
-                reloadWithSubtitle(subtitlesEnabled)
+                reloadWithSubtitle()
             }
         }
         dialog.setOnSubtitleStyleChangedListener { applySubtitleStyle() }
         dialog.show(parentFragmentManager, "subtitle_chooser")
     }
 
-    private fun reloadWithSubtitle(enabled: Boolean) {
+    private fun useSubtitleFile(index: Int) {
+        val label = extractorSubtitles.getOrNull(index)?.label ?: return
+        carried = carried?.copy(text = null)
+        selectedText = null
+        model.currentSubEpIndex = index
+        setSubtitlesEnabled(true)
+        extractorSubtitleLabel = label
+        prefs.setSubtitleLabel(label)
+        reloadWithSubtitle()
+    }
+
+    private fun reloadWithSubtitle() {
         val vod = currentVod ?: return
         val p = player ?: return
-        val previousPos = p.currentPosition
-        val wasPlaying = p.isPlaying
+        val resume = resumePosition()
+        val autoPlay = p.playWhenReady || (loadJob?.isActive == true && playWhenLoaded)
         p.pause()
-        loadSource(vod, previousPos, autoPlay = wasPlaying) { setTextRendererEnabled(enabled) }
+        // Merging a file in renames the video's own tracks, so its overrides would point nowhere.
+        carryTracks(keepQuality = true)
+        loadSource(vod, resume, autoPlay)
     }
 
     private fun reportSubtitleFailure() {
@@ -1957,10 +1946,11 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun buildPlaybackSource(videoUrl: String, mimeType: String?): MediaSource {
+        subtitleFileAttached = false
         val chosen =
             if (subtitlesEnabled) extractorSubtitles.getOrNull(model.currentSubEpIndex) else null
         val subtitle = when (val outcome = sideloader.prepare(chosen, subtitleOffsetMs)) {
-            is SubtitleSideloader.Outcome.Attached -> outcome.config
+            is SubtitleSideloader.Outcome.Attached -> outcome.config.also { subtitleFileAttached = true }
             is SubtitleSideloader.Outcome.Failed -> {
                 subtitleFailure = outcome.label
                 null

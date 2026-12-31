@@ -143,8 +143,6 @@
     <string name="player_speed_title">Snelheid</string>
     <string name="player_speed_normal">Normaal</string>
     <string name="player_subtitle_title">Ondertiteling</string>
-    <string name="player_subtitle_subtitle">Ondertitelsporen in de stream.</string>
-    <string name="player_subtitle_off_hint">Geen ondertiteling</string>
     <string name="player_quality_title">Videokwaliteit</string>
     <string name="player_quality_subtitle">Kies een resolutie, of laat de speler je verbinding volgen.</string>
     <string name="quality_auto">Automatisch</string>
@@ -218,6 +216,7 @@
     <string name="subtitle_origin_source">Van deze server</string>
     <string name="subtitle_origin_downloaded">Gedownload</string>
     <string name="subtitle_origin_ai">AI-vertaling</string>
+    <string name="subtitle_origin_builtin">In de video</string>
     <string name="player_error_live_stream">Dit kanaal zendt nu niet uit. Probeer het zo meteen opnieuw.</string>
     <string name="player_error_live_generic">Dit kanaal speelt nu niet. Probeer het opnieuw of kies een ander kanaal.</string>
     <string name="link_ext_button">Toevoegen vanaf telefoon</string>

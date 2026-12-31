@@ -143,8 +143,6 @@
     <string name="player_speed_title">Скорость</string>
     <string name="player_speed_normal">Обычная</string>
     <string name="player_subtitle_title">Субтитры</string>
-    <string name="player_subtitle_subtitle">Дорожки субтитров внутри потока.</string>
-    <string name="player_subtitle_off_hint">Без субтитров</string>
     <string name="player_quality_title">Качество видео</string>
     <string name="player_quality_subtitle">Выберите разрешение или доверьте выбор плееру.</string>
     <string name="quality_auto">Авто</string>
@@ -218,6 +216,7 @@
     <string name="subtitle_origin_source">С этого сервера</string>
     <string name="subtitle_origin_downloaded">Загружено</string>
     <string name="subtitle_origin_ai">Перевод ИИ</string>
+    <string name="subtitle_origin_builtin">Внутри видео</string>
     <string name="player_error_live_stream">Этот канал сейчас не вещает. Попробуйте чуть позже.</string>
     <string name="player_error_live_generic">Этот канал сейчас не работает. Попробуйте снова или выберите другой канал.</string>
     <string name="link_ext_button">Добавить с телефона</string>

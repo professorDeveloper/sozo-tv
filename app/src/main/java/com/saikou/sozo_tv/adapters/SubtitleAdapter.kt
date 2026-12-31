@@ -5,38 +5,34 @@ import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.saikou.sozo_tv.R
-import com.saikou.sozo_tv.data.model.SubTitle
 import com.saikou.sozo_tv.databinding.SubtitleItemBinding
+import com.saikou.sozo_tv.domain.player.SubtitleRow
 import com.saikou.sozo_tv.utils.TV_FOCUS_SCALE_ROW
 import com.saikou.sozo_tv.utils.applyTvFocusScale
 import com.saikou.sozo_tv.utils.loadImage
 
 class SubtitleAdapter(
-    private val subtitles: List<SubTitle>,
-    selectedSubtitle: SubTitle?,
-    private val onItemClick: (SubTitle) -> Unit
+    private val rows: List<SubtitleRow>,
+    private val selected: Int,
+    private val onItemClick: (Int) -> Unit
 ) : RecyclerView.Adapter<SubtitleAdapter.ViewHolder>() {
-
-    private var selectedPosition: Int =
-        selectedSubtitle?.let { subtitles.indexOf(it) } ?: -1
-
-    val selectedIndex: Int get() = selectedPosition
 
     inner class ViewHolder(val binding: SubtitleItemBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(subtitle: SubTitle, position: Int) = with(binding) {
-            tvLanguage.text = subtitle.label
-            tvInfo.text = root.context.getString(originOf(subtitle))
+        fun bind(row: SubtitleRow, position: Int) = with(binding) {
+            tvLanguage.text = row.label
+            tvInfo.text = listOf(root.context.getString(originOf(row)), row.detail)
+                .filter { it.isNotEmpty() }.joinToString(" · ")
 
-            val isSelected = position == selectedPosition
+            val isSelected = position == selected
             imgSelected.isVisible = isSelected
             root.isSelected = isSelected
 
-            flagUrl.isVisible = subtitle.flag.isNotEmpty()
-            if (subtitle.flag.isNotEmpty()) flagUrl.loadImage(subtitle.flag)
+            flagUrl.isVisible = row.flag.isNotEmpty()
+            if (row.flag.isNotEmpty()) flagUrl.loadImage(row.flag)
 
-            root.setOnClickListener { onItemClick(subtitle) }
+            root.setOnClickListener { onItemClick(position) }
         }
     }
 
@@ -50,25 +46,14 @@ class SubtitleAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) =
-        holder.bind(subtitles[position], position)
+        holder.bind(rows[position], position)
 
-    override fun getItemCount(): Int = subtitles.size
+    override fun getItemCount(): Int = rows.size
 
-    fun setSelectedIndex(index: Int) {
-        if (index == selectedPosition) return
-        val previous = selectedPosition
-        selectedPosition = index
-        if (previous in subtitles.indices) notifyItemChanged(previous)
-        if (selectedPosition in subtitles.indices) notifyItemChanged(selectedPosition)
-    }
-
-    private fun originOf(subtitle: SubTitle): Int = when {
-        subtitle.label.trimEnd().endsWith(AI_SUFFIX) -> R.string.subtitle_origin_ai
-        subtitle.headers.isNotEmpty() -> R.string.subtitle_origin_source
-        else -> R.string.subtitle_origin_downloaded
-    }
-
-    private companion object {
-        const val AI_SUFFIX = "(AI)"
+    private fun originOf(row: SubtitleRow): Int = when (row.origin) {
+        SubtitleRow.Origin.TRANSLATED -> R.string.subtitle_origin_ai
+        SubtitleRow.Origin.SOURCE -> R.string.subtitle_origin_source
+        SubtitleRow.Origin.DOWNLOADED -> R.string.subtitle_origin_downloaded
+        SubtitleRow.Origin.BUILT_IN -> R.string.subtitle_origin_builtin
     }
 }

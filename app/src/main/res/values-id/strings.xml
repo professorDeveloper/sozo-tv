@@ -143,8 +143,6 @@
     <string name="player_speed_title">Kecepatan</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Subtitle</string>
-    <string name="player_subtitle_subtitle">Trek subtitle di dalam aliran.</string>
-    <string name="player_subtitle_off_hint">Tanpa subtitle</string>
     <string name="player_quality_title">Kualitas video</string>
     <string name="player_quality_subtitle">Pilih resolusi, atau biarkan pemutar mengikuti koneksimu.</string>
     <string name="quality_auto">Otomatis</string>
@@ -218,6 +216,7 @@
     <string name="subtitle_origin_source">Dari server ini</string>
     <string name="subtitle_origin_downloaded">Diunduh</string>
     <string name="subtitle_origin_ai">Diterjemahkan AI</string>
+    <string name="subtitle_origin_builtin">Di dalam video</string>
     <string name="player_error_live_stream">Kanal ini sedang tidak menyiarkan. Coba lagi sebentar.</string>
     <string name="player_error_live_generic">Kanal ini sedang tidak jalan. Coba lagi, atau pilih kanal lain.</string>
     <string name="link_ext_button">Tambah dari ponsel</string>

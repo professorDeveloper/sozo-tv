@@ -9,23 +9,23 @@ import androidx.fragment.app.DialogFragment
 import com.saikou.sozo_tv.adapters.SubtitleAdapter
 import com.saikou.sozo_tv.data.model.SubTitle
 import com.saikou.sozo_tv.databinding.DialogSubtitleChooserBinding
+import com.saikou.sozo_tv.domain.player.SubtitleMenu
+import com.saikou.sozo_tv.domain.player.SubtitleRow
 import com.saikou.sozo_tv.utils.TV_FOCUS_SCALE_ROW
 import com.saikou.sozo_tv.utils.applyTvFocusScale
 
 class SubtitleChooserDialog : DialogFragment() {
 
-    private var subtitles: List<SubTitle> = emptyList()
-    private var currentSelected: SubTitle? = null
-    private var subtitlesEnabled: Boolean = false
+    private var rows: List<SubtitleRow> = emptyList()
+    private var current: Int = SubtitleMenu.OFF
+    private var turnsOn: Int = 0
 
     private var searchTitle: String = ""
     private var searchIsSerial: Boolean = false
     private var searchSeason: Int? = null
     private var searchEpisode: Int? = null
 
-    private lateinit var adapter: SubtitleAdapter
-
-    private var onSelected: ((SubTitle?) -> Unit)? = null
+    private var onRowPicked: ((Int) -> Unit)? = null
     private var onStyleChanged: (() -> Unit)? = null
     private var onOnlinePicked: ((SubTitle) -> Unit)? = null
     private var onOffsetChanged: ((Int) -> Unit)? = null
@@ -36,10 +36,11 @@ class SubtitleChooserDialog : DialogFragment() {
     private val binding get() = _binding!!
 
     companion object {
+        /** [current] is the row on screen or [SubtitleMenu.OFF], [turnsOn] the one "On" brings up. */
         fun newInstance(
-            subtitles: List<SubTitle>,
-            selectedSubtitle: SubTitle?,
-            subtitlesEnabled: Boolean,
+            rows: List<SubtitleRow>,
+            current: Int,
+            turnsOn: Int,
             offsetMs: Int = 0,
             searchTitle: String = "",
             isSerial: Boolean = false,
@@ -47,9 +48,9 @@ class SubtitleChooserDialog : DialogFragment() {
             episode: Int? = null,
         ): SubtitleChooserDialog {
             return SubtitleChooserDialog().apply {
-                this.subtitles = subtitles
-                this.currentSelected = selectedSubtitle
-                this.subtitlesEnabled = subtitlesEnabled
+                this.rows = rows
+                this.current = current
+                this.turnsOn = turnsOn
                 this.offsetMs = offsetMs
                 this.searchTitle = searchTitle
                 this.searchIsSerial = isSerial
@@ -59,8 +60,9 @@ class SubtitleChooserDialog : DialogFragment() {
         }
     }
 
-    fun setSubtitleSelectionListener(listener: (SubTitle?) -> Unit) {
-        onSelected = listener
+    /** Called with the row's index, or [SubtitleMenu.OFF]. */
+    fun setOnRowPicked(listener: (Int) -> Unit) {
+        onRowPicked = listener
     }
 
     fun setOnSubtitleStyleChangedListener(listener: () -> Unit) {
@@ -86,17 +88,16 @@ class SubtitleChooserDialog : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
         dialog?.applyGlassWindow()
 
-        adapter = SubtitleAdapter(subtitles, currentSelected) { selectedSub ->
-            adapter.setSelectedIndex(subtitles.indexOf(selectedSub))
-            commit(selectedSub)
-        }
-        binding.rvSubtitles.adapter = adapter
+        val isOn = current != SubtitleMenu.OFF
+        binding.rvSubtitles.adapter = SubtitleAdapter(rows, current) { commit(it) }
+        binding.rvSubtitles.isVisible = rows.isNotEmpty()
+        binding.subtitleOffHint.isVisible = rows.isEmpty()
 
-        binding.subtitleToggleOff.setOnClickListener { commit(null) }
-        binding.subtitleToggleOn.setOnClickListener {
-            setEnabledState(true)
-            currentSelected?.let { onSelected?.invoke(it) }
-        }
+        binding.subtitleToggleOn.isSelected = isOn
+        binding.subtitleToggleOff.isSelected = !isOn
+        binding.subtitleToggleOn.isEnabled = rows.isNotEmpty()
+        binding.subtitleToggleOff.setOnClickListener { commit(SubtitleMenu.OFF) }
+        binding.subtitleToggleOn.setOnClickListener { commit(if (isOn) current else turnsOn) }
 
         binding.subtitleStyleBtn.setOnClickListener {
             SubtitleStyleDialog.newInstance().apply {
@@ -118,16 +119,19 @@ class SubtitleChooserDialog : DialogFragment() {
         binding.searchOnlineRow.setOnClickListener { openSearch() }
         binding.searchOnlineRow.isVisible = searchTitle.isNotBlank()
 
-        if (subtitles.isEmpty()) {
-            setEnabledState(enabled = false, updateFocus = false)
-            binding.subtitleToggleOn.isEnabled = false
-            if (searchTitle.isNotBlank()) {
-                binding.searchOnlineRow.post { _binding?.searchOnlineRow?.requestFocus() }
-            } else {
-                binding.subtitleToggleOff.post { _binding?.subtitleToggleOff?.requestFocus() }
+        binding.root.post { placeFocus() }
+    }
+
+    private fun placeFocus() {
+        val b = _binding ?: return
+        when (val focus = SubtitleMenu.focus(rows.size, current, searchTitle.isNotBlank())) {
+            is SubtitleMenu.Focus.Row -> {
+                b.rvSubtitles.selectedPosition = focus.index
+                b.rvSubtitles.requestFocus()
             }
-        } else {
-            setEnabledState(subtitlesEnabled, updateFocus = true)
+
+            SubtitleMenu.Focus.Search -> b.searchOnlineRow.requestFocus()
+            SubtitleMenu.Focus.OffSwitch -> b.subtitleToggleOff.requestFocus()
         }
     }
 
@@ -138,44 +142,13 @@ class SubtitleChooserDialog : DialogFragment() {
     }
 
     private fun adopt(picked: SubTitle) {
-        subtitles = subtitles + picked
-        subtitlesEnabled = true
-        currentSelected = picked
         onOnlinePicked?.invoke(picked)
         if (isAdded) dismissAllowingStateLoss()
     }
 
-    private fun commit(choice: SubTitle?) {
-        subtitlesEnabled = choice != null
-        currentSelected = choice
-        onSelected?.invoke(choice)
+    private fun commit(row: Int) {
+        onRowPicked?.invoke(row)
         dismiss()
-    }
-
-    private fun setEnabledState(enabled: Boolean, updateFocus: Boolean = true) {
-        subtitlesEnabled = enabled
-
-        binding.subtitleToggleOn.isSelected = enabled
-        binding.subtitleToggleOff.isSelected = !enabled
-
-        binding.rvSubtitles.isVisible = enabled && subtitles.isNotEmpty()
-        binding.subtitleOffHint.isVisible = !enabled
-
-        if (enabled && currentSelected == null && subtitles.isNotEmpty()) {
-            currentSelected = subtitles.first()
-            adapter.setSelectedIndex(0)
-        }
-
-        if (!updateFocus) return
-        if (!enabled || subtitles.isEmpty()) {
-            binding.subtitleToggleOff.post { _binding?.subtitleToggleOff?.requestFocus() }
-            return
-        }
-        binding.rvSubtitles.post {
-            val rv = _binding?.rvSubtitles ?: return@post
-            rv.selectedPosition = adapter.selectedIndex.coerceIn(0, subtitles.lastIndex)
-            rv.requestFocus()
-        }
     }
 
     override fun onDestroyView() {
