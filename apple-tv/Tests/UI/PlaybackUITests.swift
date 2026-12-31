@@ -236,7 +236,16 @@ final class PlaybackUITests: XCTestCase {
     /// AVKit keeps its buttons over the video out of the test's tree, so these tests press them and
     /// check what happened. They take the remote once the timeline is gone.
     private func waitForControlsToHide() {
-        XCTAssertTrue(app.otherElements["Media Controls"].waitForNonExistence(timeout: 8), app.debugDescription)
+        // tvOS 26 keeps the hidden timeline in the tree, with its clock stopped.
+        let timeline = app.otherElements["Media Controls"], clock = app.otherElements["AXElapsedTime"]
+        let end = Date().addingTimeInterval(10)
+        var shown = "", since = Date()
+        while timeline.exists {
+            let now = clock.exists ? clock.label : ""
+            if now != shown { shown = now; since = Date() } else if Date().timeIntervalSince(since) > 2.2 { break }
+            guard Date() < end else { return XCTFail("The controls stay on the picture: \(app.debugDescription)") }
+            usleep(200_000)
+        }
         usleep(400_000)
     }
     private func waitForFocus(_ id: String, timeout: TimeInterval, _ message: String) {
