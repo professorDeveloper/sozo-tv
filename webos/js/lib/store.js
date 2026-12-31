@@ -13,10 +13,17 @@
     try { return root.localStorage || null; } catch (e) { return null; }
   }
 
+  // The same end rule as Playback.resumeAt, which starts such a position over.
+  function isFinished(position, duration) {
+    return duration > 0 && (position / duration >= FINISHED_AT || (position >= MIN_POSITION && duration - position < END_MARGIN));
+  }
+
   // Every read and write survives a missing, full or corrupt storage. Memory is the fallback.
   function create(storage) {
     var store = storage === undefined ? defaultStorage() : storage;
     var memory = {};
+    // The open profile's Sozo.Library. While there is one, history and the list are the account's.
+    var shelf = null;
 
     function read(key, fallback) {
       if (Object.prototype.hasOwnProperty.call(memory, key)) return memory[key];
@@ -99,9 +106,24 @@
         return write('settings', s);
       },
 
-      myList: function () { return readList('mylist'); },
-      inMyList: function (provider, url) { return indexOf(readList('mylist'), provider, url) >= 0; },
+      getBlob: read,
+      setBlob: write,
+      removeBlob: remove,
+      attach: function (library) { shelf = library; },
+      // Hands over what was kept while nobody was signed in, and forgets it here.
+      takeGuest: function () {
+        var out = { history: readList('continue'), list: readList('mylist') };
+        remove('continue');
+        remove('mylist');
+        return out;
+      },
+
+      myList: function () { return shelf ? shelf.myList() : readList('mylist'); },
+      inMyList: function (provider, url) {
+        return shelf ? shelf.inMyList(provider, url) : indexOf(readList('mylist'), provider, url) >= 0;
+      },
       toggleMyList: function (card) {
+        if (shelf) return shelf.toggleMyList(card);
         var list = readList('mylist');
         var i = indexOf(list, card.provider, card.url);
         if (i >= 0) {
@@ -114,25 +136,28 @@
         write('mylist', list);
         return true;
       },
-      clearMyList: function () { remove('mylist'); },
+      clearMyList: function () { if (shelf) shelf.clearMyList(); else remove('mylist'); },
 
       continueList: function () {
+        if (shelf) return shelf.continueList();
         return readList('continue').filter(function (e) { return !e.finished || e.isSerial; });
       },
       progress: function (provider, url) {
+        if (shelf) return shelf.progress(provider, url);
         var list = readList('continue');
         var i = indexOf(list, provider, url);
         return i >= 0 ? list[i] : null;
       },
-      // p: {provider, url, title, thumbnail, year, isSerial, position, duration, episode}
+      // p: {provider, url, title, thumbnail, year, isSerial, position, duration, episode, place}
+      // place: {number, index} of the episode, from Model.episodePlaces
       saveProgress: function (p) {
+        if (shelf) return shelf.saveProgress(p);
         if (!p || !p.provider || !p.url) return false;
         var provider = Sozo.Providers && Sozo.Providers.byId(p.provider);
         if (provider && provider.kind === 'live') return false;
         var position = Number(p.position) || 0;
         var duration = Number(p.duration) || 0;
-        // The same end rule as Playback.resumeAt, which starts such a position over.
-        var finished = duration > 0 && (position / duration >= FINISHED_AT || (position >= MIN_POSITION && duration - position < END_MARGIN));
+        var finished = isFinished(position, duration);
         var list = readList('continue');
         var i = indexOf(list, p.provider, p.url);
         if (i >= 0) list.splice(i, 1);
@@ -155,24 +180,30 @@
             mediaRef: p.episode.mediaRef || '', season: p.episode.season === undefined ? null : p.episode.season,
             episode: p.episode.episode === undefined ? null : p.episode.episode, label: p.episode.label || ''
           };
+          if (p.place) {
+            e.episode.number = p.place.number;
+            e.episode.index = p.place.index;
+          }
         }
         list.unshift(e);
         if (list.length > MAX_CONTINUE) list.length = MAX_CONTINUE;
         write('continue', list);
         return true;
       },
-      removeProgress: function (provider, url) {
+      // Nothing of the series is left to continue.
+      finishSeries: function (provider, url) {
+        if (shelf) { shelf.finishSeries(provider, url); return; }
         var list = readList('continue');
         var i = indexOf(list, provider, url);
         if (i < 0) return;
         list.splice(i, 1);
         write('continue', list);
       },
-      clearHistory: function () { remove('continue'); }
+      clearHistory: function () { if (shelf) shelf.clearHistory(); else remove('continue'); }
     };
   }
 
-  var api = { create: create, PREFIX: PREFIX, MAX_LIST: MAX_LIST, MAX_CONTINUE: MAX_CONTINUE };
+  var api = { create: create, isFinished: isFinished, PREFIX: PREFIX, MIN_POSITION: MIN_POSITION, MAX_LIST: MAX_LIST, MAX_CONTINUE: MAX_CONTINUE };
   Sozo.Store = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : global));

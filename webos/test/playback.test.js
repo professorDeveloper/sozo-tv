@@ -332,3 +332,15 @@ test('hls.js gets limits sized for a TV, which the build would otherwise leave a
   assert.equal(c.startPosition, -1);
   assert.equal(Playback.hlsConfig(12).startPosition, 12);
 });
+
+test('skip times: only marked parts of a sane length, and not in their last seconds', () => {
+  const list = Playback.skips({ skip: { intro: { start: 91, end: '181' }, outro: { start: 1329, end: 1419 }, recap: { start: null, end: 60 } } });
+  assert.deepEqual(list, [{ kind: 'intro', start: 91, end: 181 }, { kind: 'outro', start: 1329, end: 1419 }]);
+  assert.equal(Playback.skipAt(list, 90.9), null);
+  assert.equal(Playback.skipAt(list, 91).kind, 'intro');
+  assert.equal(Playback.skipAt(list, 178.5), null);
+  assert.equal(Playback.skipAt(list, 1330).kind, 'outro');
+  for (const bad of [null, {}, { skip: null }, { skip: 'x' }, { skip: { intro: { start: 0, end: 0 } } }, { skip: { intro: { start: 10, end: 3000 } } }, { skip: { intro: { start: -5, end: 60 } } }, { skip: { intro: { start: {}, end: 60 } } }]) {
+    assert.deepEqual(Playback.skips(bad), []);
+  }
+});

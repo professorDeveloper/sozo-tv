@@ -12,6 +12,9 @@
     var group = View.staticGroup(el);
     var tabs = {};
     var sourceLabel = h('span', 'source-chip-name');
+    var who = h('div', 'who fc');
+    who._fid = 'tab-who';
+    who._onOk = function () { app.push('profiles', {}); };
 
     function build() {
       Dom.clear(el);
@@ -29,7 +32,8 @@
       Dom.add(el, [
         h('img', 'topbar-logo'),
         h('div', 'tabs', tabEls),
-        chip
+        chip,
+        who
       ]);
       el.querySelector('.topbar-logo').src = 'assets/logo.png';
       el.querySelector('.topbar-logo').alt = 'Sozo';
@@ -47,6 +51,11 @@
         if (tabs[name]) group.set(tabs[name]);
       },
       tabEl: function (name) { return tabs[name] || null; },
+      // null while nobody is signed in. A signed-in TV with no profile open shows a lock.
+      setProfile: function (profile, signedIn) {
+        who.style.display = signedIn ? '' : 'none';
+        Dom.replace(who, profile ? View.avatar(profile, 'who-avatar') : h('div', 'avatar who-avatar', Dom.icon('lock')));
+      },
       setSource: function (name) { sourceLabel.textContent = name || ''; },
       show: function (visible) { el.style.display = visible ? '' : 'none'; }
     };

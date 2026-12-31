@@ -137,6 +137,38 @@ test('resumeTarget: start, resume, next after finishing, restart after the last'
   assert.equal(Model.resumeTarget(eps, { episode: { mediaRef: 'gone' }, position: 5 }).index, 0);
 });
 
+const eps = (...list) => list.map(([season, episode, label]) => ({ season, episode, label: label || '', mediaRef: 'r' + season + '-' + episode }));
+
+test('specials come after the last season, for Resume as for the season chips', () => {
+  const list = eps([0, 1], [1, 1], [1, 2], [2, 1]);
+  assert.deepEqual(Model.inOrder(list).map((e) => e.mediaRef), ['r1-1', 'r1-2', 'r2-1', 'r0-1']);
+  assert.deepEqual(Model.groupSeasons(list).map((g) => g.season), [1, 2, 0]);
+  assert.equal(Model.resumeTarget(list, null).episode.mediaRef, 'r1-1');
+  const after = { finished: true, episode: { mediaRef: 'r2-1', season: 2, episode: 1 } };
+  assert.equal(Model.resumeTarget(list, after).episode.mediaRef, 'r0-1');
+  assert.equal(Model.seriesDone(list, after), false);
+});
+
+test('episodes are numbered for the account as the phone numbers them', () => {
+  // One season, or seasons that never share a number, keep their own numbers.
+  assert.deepEqual(Model.episodePlaces(eps([1, 5], [1, 6])), [{ number: 5, index: 0 }, { number: 6, index: 1 }]);
+  assert.deepEqual(Model.episodePlaces(eps([2, 13], [1, 12])), [{ number: 13, index: 1 }, { number: 12, index: 0 }]);
+  // Two that both start at 1 are counted on, specials last.
+  assert.deepEqual(Model.episodePlaces(eps([0, 1], [1, 1], [1, 2], [2, 1])).map((p) => p.number), [4, 1, 2, 3]);
+});
+
+test('an episode saved by another device is found by its number, place and name', () => {
+  const list = eps([1, 1, 'S1 E1'], [1, 2, 'S1 E2'], [2, 1, 'S2 E1'], [2, 2, 'S2 E2']);
+  assert.equal(Model.findEpisode(list, { number: 3, index: 2, label: 'S2 E1' }), 2);
+  // An older phone that sent the bare number: the name says which season it was.
+  assert.equal(Model.findEpisode(list, { number: 1, index: 2, label: 'S2 E1' }), 2);
+  assert.equal(Model.findEpisode(list, { number: 9, index: 9, label: 'S5 E1' }), -1);
+  assert.equal(Model.findEpisode(list, { mediaRef: 'r1-2', season: 1, episode: 2 }), 1);
+  assert.equal(Model.findEpisode(list, null), -1);
+  // The source sorted its list the other way since.
+  assert.equal(Model.findEpisode(eps([1, 3], [1, 2], [1, 1]), { number: 3, index: 2, label: 'Episode 3' }), 0);
+});
+
 test('clock and ratio', () => {
   assert.equal(Model.clock(65), '1:05');
   assert.equal(Model.clock(3725), '1:02:05');

@@ -111,6 +111,7 @@ async function closeBrowser() {
 }
 
 // Opens the app from file://, like a packaged TV app, with every remote request intercepted.
+// o.account: a fake account from ../fake-account.js that answers /api/auth.
 async function openApp(opts) {
   const o = opts || {};
   const b = await browser();
@@ -134,6 +135,11 @@ async function openApp(opts) {
       return answerMedia(route, o.media ? o.media(req.url()) : null);
     }
     log.api.push({ url: req.url(), method: req.method(), headers: req.headers() });
+    if (o.account && url.pathname.indexOf('/api/auth/') === 0) {
+      const res = o.account.handle({ method: req.method(), path: url.pathname.slice(4), headers: req.headers(), body: req.postDataJSON() });
+      if (res.abort) return route.abort();
+      return route.fulfill({ status: res.status, headers: CORS, body: JSON.stringify(res.body) }).catch(() => {});
+    }
     const name = url.pathname.replace('/api/contents/', '');
     const key = routes[name] ? name : name.split('/')[0];
     const handler = routes[key];

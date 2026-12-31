@@ -141,6 +141,14 @@
     var panel = null;
     var pane = null;
     var countdown = null;
+    var skips = [];
+    var skipOn = null;
+    var skipSince = 0;
+    var searchReq = null;
+    // What the online search found for this film or episode, and the language picked there, which the next
+    // episode keeps.
+    var found = null;
+    var foundBase = null;
     var toastTimer = null;
     var tickTimer = null;
     var leaveDialog = null;
@@ -169,7 +177,10 @@
     var playBtn = null;
     View.staticGroup(buttonsEl);
 
-    Dom.add(el, [video, subsEl, busyEl, toastEl, topEl, bottomEl]);
+    var skipBtn = View.button('', skipPart, { icon: 'next', cls: 'pl-skip', fid: 'skip' });
+    skipBtn.style.display = 'none';
+
+    Dom.add(el, [video, subsEl, busyEl, toastEl, topEl, bottomEl, skipBtn]);
     topEl.style.display = 'none';
     bottomEl.style.display = 'none';
     toastEl.style.display = 'none';
@@ -265,6 +276,7 @@
       } else if (focusEl) {
         Nav.focus(focusEl, { pointer: true });
       }
+      refreshSkip();
     }
 
     function hideControls() {
@@ -273,6 +285,37 @@
       topEl.style.display = 'none';
       bottomEl.style.display = 'none';
       el.classList.remove('controls-on');
+      refreshSkip();
+    }
+
+    /* Skipping an opening, a recap or closing titles */
+
+    function skipShown() { return skipBtn.style.display === ''; }
+
+    // On its own for a while, where OK skips. Later it comes and goes with the controls.
+    function refreshSkip() {
+      var part = loadStarted && pendingTarget === null ? Playback.skipAt(skips, position) : null;
+      if (part !== skipOn) {
+        skipOn = part;
+        skipSince = Date.now();
+        if (part) View.setButtonLabel(skipBtn, View.t('player.skip.' + part.kind));
+      }
+      var show = !!part && !countdown && (controlsOn || Date.now() - skipSince < TIMES.skipOffer);
+      if (show !== skipShown()) skipBtn.style.display = show ? '' : 'none';
+      if (panel || pane || countdown || Sozo.Dialog.isOpen()) return;
+      if (show && !controlsOn) {
+        if (Nav.current() !== skipBtn) Nav.focus(skipBtn, { pointer: true });
+      } else if (!show && Nav.current() === skipBtn) {
+        Nav.focus(defaultControl(), { pointer: true });
+      }
+    }
+
+    function skipPart() {
+      if (!skipOn) return;
+      // A second short of the end, so that the file ends by itself and the next episode follows.
+      pendingTarget = duration ? Math.min(skipOn.end, duration - 1) : skipOn.end;
+      commitSeek();
+      refreshSkip();
     }
 
     function refreshPlayBtn() {
@@ -287,7 +330,7 @@
       if (hls && hls.audioTracks && hls.audioTracks.length > 1) {
         return hls.audioTracks.map(function (t, i) {
           return {
-            label: Model.cleanText(t.name) || Model.cleanText(t.lang) || View.t('player.audioN', { n: i + 1 }),
+            label: audioName(t.name, t.lang, i),
             selected: hls.audioTrack === i,
             pick: function () { hls.audioTrack = i; }
           };
@@ -302,9 +345,13 @@
       return [];
     }
 
+    function audioName(name, language, i) {
+      return Subtitles.trackName(name, Sozo.I18n.get()) || Subtitles.trackName(language, Sozo.I18n.get()) || View.t('player.audioN', { n: i + 1 });
+    }
+
     function nativeAudioChoice(tracks, i) {
       return {
-        label: Model.cleanText(tracks[i].label) || Model.cleanText(tracks[i].language) || View.t('player.audioN', { n: i + 1 }),
+        label: audioName(tracks[i].label, tracks[i].language, i),
         selected: !!tracks[i].enabled,
         pick: function () {
           store.setSetting('audioLang', tracks[i].language || '');
@@ -331,7 +378,7 @@
       if (sourceCount > 1 || levelCount() > 1) {
         buttonsEl.appendChild(View.button(View.t('player.quality'), openQualityPanel, { icon: 'tune', fid: 'quality' }));
       }
-      if (subtitleTracks.length) {
+      if (subtitleTracks.length || question()) {
         buttonsEl.appendChild(View.button(View.t('player.subtitles'), openSubtitlePanel, { icon: 'subtitles', fid: 'subtitles' }));
       }
       if (audioChoices().length) {
@@ -492,21 +539,67 @@
         label: View.t('player.subOff'), selected: !subtitleOn,
         onOk: function () {
           store.setSetting('subtitle', 'off');
+          foundBase = null;
           setSubtitle(null);
           closePanel();
         }
       }];
       subtitleTracks.forEach(function (t) {
         items.push({
-          label: t.label, selected: subtitleOn === t,
+          label: Subtitles.shownLabel(t.label, Sozo.I18n.get()), selected: subtitleOn === t,
           onOk: function () {
-            store.setSetting('subtitle', t.base);
-            setSubtitle(t);
+            chooseSubtitle(t);
             closePanel();
           }
         });
       });
+      if (question()) items.push({ label: View.t('player.subOnline'), onOk: openOnlinePanel });
       openPanel(View.t('player.subtitles'), '', items, false, subtitleOn && !subtitleOn.embedded ? timingRow() : null);
+    }
+
+    function chooseSubtitle(t) {
+      store.setSetting('subtitle', t.base);
+      foundBase = found && found.tracks.indexOf(t) >= 0 ? t.base : null;
+      setSubtitle(t);
+    }
+
+    function question() {
+      return isLive ? null : Subtitles.question(request.title, request.year, request.isSerial ? ep || {} : null);
+    }
+
+    // cb(err), with the answer in found.
+    function searchOnline(cb) {
+      var q = question();
+      if (found || !q) { cb(null); return; }
+      if (searchReq) searchReq.abort();
+      searchReq = api.subtitles(q, Sozo.I18n.get(), function (err, res) {
+        searchReq = null;
+        if (!err) found = { name: res.name, tracks: Subtitles.online(res.body, Sozo.I18n.get()) };
+        cb(err);
+      });
+    }
+
+    function openOnlinePanel() {
+      var title = View.t('player.subOnline');
+      var back = { label: View.t('common.back'), onOk: openSubtitlePanel };
+      if (!found) openPanel(title, View.t('player.subSearching'), [back]);
+      var waiting = panel;
+      searchOnline(function (err) {
+        // Closed while the search was under way.
+        if (!open || !panel || panel !== waiting) return;
+        if (err) { openPanel(title, View.t('player.subSearchError'), [{ label: View.t('common.retry'), onOk: openOnlinePanel }, back]); return; }
+        if (!found.tracks.length) { openPanel(title, View.t('player.subNone'), [back]); return; }
+        openPanel(title, found.name, found.tracks.map(function (t) {
+          return {
+            label: Subtitles.shownLabel(t.label, Sozo.I18n.get()), selected: subtitleOn === t,
+            onOk: function () {
+              if (subtitleTracks.indexOf(t) < 0) subtitleTracks.push(t);
+              chooseSubtitle(t);
+              closePanel();
+            }
+          };
+        }));
+      });
     }
 
     function openAudioPanel() {
@@ -636,6 +729,7 @@
       if (sources === null) { showResolveError({ kind: 'adult' }, null); return; }
       if (!sources.length) { showNoSources(); return; }
       envelope = body;
+      skips = Playback.skips(body);
       refusal = null;
       if (finite(Number(body.duration))) duration = Number(body.duration);
       ladder = Playback.createLadder(sources, Playback.pickStart(sources, store.getSetting('quality.' + provider.id, null)), {
@@ -659,6 +753,14 @@
     function initSubtitles(body) {
       subtitleTracks = Subtitles.eligible(body, Sozo.I18n.get());
       setSubtitle(Subtitles.pickDefault(subtitleTracks, Sozo.I18n.get(), store.getSetting('subtitle', null)));
+      // The episode before had words from the search, so this one gets them in the same language.
+      if (subtitleOn || !foundBase) return;
+      searchOnline(function () {
+        var t = open && !subtitleOn && foundBase && found && found.tracks.filter(function (x) { return x.base === foundBase; })[0];
+        if (!t) return;
+        subtitleTracks.push(t);
+        setSubtitle(t);
+      });
     }
 
     // webOS mkv: the relay lists the file's text subtitles, and the TV's media pipeline draws the chosen one.
@@ -696,6 +798,12 @@
       var pick = Sozo.MediaTracks.pickAudio(langs, store.getSetting('audioLang', null), Sozo.I18n.get());
       if (pick < 0 || native[pick].enabled) return;
       for (var j = 0; j < native.length; j++) native[j].enabled = j === pick;
+    }
+
+    function dropSearch() {
+      if (searchReq) searchReq.abort();
+      searchReq = null;
+      found = null;
     }
 
     function dropSubtitleRequest() {
@@ -906,6 +1014,11 @@
 
     /* Saving */
 
+    function placeOf(episode) {
+      var list = allEpisodes();
+      return request.isSerial ? Model.episodePlaces(list)[list.indexOf(episode)] || null : null;
+    }
+
     function save() {
       if (isLive || !everStarted) return;
       var pos = pendingTarget !== null ? pendingTarget : position;
@@ -914,7 +1027,7 @@
       lastSaveAt = Date.now();
       store.saveProgress({
         provider: provider.id, url: request.contentUrl, title: request.title, thumbnail: request.poster,
-        year: request.year, isSerial: !!request.isSerial, position: pos, duration: duration, episode: ep
+        year: request.year, isSerial: !!request.isSerial, position: pos, duration: duration, episode: ep, place: placeOf(ep)
       });
     }
 
@@ -964,6 +1077,7 @@
       if (finite(video.duration)) duration = video.duration;
       renderCue(cur);
       renderBar();
+      refreshSkip();
     }
 
     function onPlaying() {
@@ -1061,7 +1175,10 @@
       hidePane();
       hideControls();
       unload();
+      skips = [];
+      refreshSkip();
       dropSubtitleRequest();
+      dropSearch();
       cues = null;
       renderCue(0);
       subtitleTracks = [];
@@ -1122,6 +1239,7 @@
       lastCur = -1;
       renderCue(t);
       renderBar();
+      refreshSkip();
       save();
     }
 
@@ -1196,7 +1314,12 @@
       }
       if (!controlsOn) {
         if (a === 'ok') {
-          if (guard.allow('key')) togglePlay();
+          var act = guard.allow('key');
+          if (skipShown()) {
+            if (act) skipPart();
+            return true;
+          }
+          if (act) togglePlay();
           showControls();
           return true;
         }
@@ -1266,6 +1389,8 @@
       if (doc.hidden) {
         resumeOnVisible = wantPlay && hasSource;
         save();
+        // The TV may be on its way off.
+        app.session.flush();
         try { video.pause(); } catch (e) { resumeOnVisible = false; }
         return;
       }
@@ -1305,6 +1430,7 @@
           }
         }
       }
+      refreshSkip();
       if (controlsOn && wantPlay && !panel && !pane && !Sozo.Dialog.isOpen() && pendingTarget === null && now - lastActivity >= TIMES.hideControls) {
         hideControls();
         el.classList.add('pointer-idle');
@@ -1354,6 +1480,7 @@
       toastTimer = null;
       cancelResolve();
       dropSubtitleRequest();
+      dropSearch();
       cues = null;
       cancelCountdown();
       closePanel();
@@ -1372,6 +1499,7 @@
       Nav.popScope(el);
       active = null;
       if (request.onExit) request.onExit();
+      app.playerClosed();
     };
 
     return S;

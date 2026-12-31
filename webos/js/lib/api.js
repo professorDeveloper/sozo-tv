@@ -5,6 +5,8 @@
   var BASE = 'https://apisozo.azamov.me/api';
   var TIMEOUT = 30000;
   var MEDIA_TIMEOUT = 75000;
+  // Finds the IMDb id of a title, which is what subtitles are filed under. It is told the title and nothing else.
+  var TITLES = 'https://v3-cinemeta.strem.io/catalog/';
   var FORBIDDEN_PARAMS = { nsfw: true, adult: true };
 
   function buildUrl(base, path, params) {
@@ -57,6 +59,23 @@
     if (s.length < 8 || /^[A-Z0-9_]+$/.test(s) || NO_REASON.test(s) || (Sozo.Filter && Sozo.Filter.isAdultText(raw))) return '';
     if (s.length > MAX_REASON) s = s.slice(0, MAX_REASON).replace(/\s+\S*$/, '') + '\u2026';
     return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  // What the sentences of the sources and their scripts come down to, most telling first. They are in English
+  // or Uzbek, whatever the viewer reads, so a known one is said in the app's own words.
+  var MEANINGS = [
+    ['why.region', /\b(country|region)\b|only inside|mamlakat/i],
+    ['why.expired', /\bexpired\b|no longer be matched/i],
+    ['why.refused', /\b(refuse[sd]?|blocked|forbidden|captcha|cloudflare)\b|\bhttp 40[13]\b/i],
+    ['why.down', /not (responding|answering)|\b(is|are) (busy|down)\b|\bno (api host )?answer|\btime(d )?-?out\b|\bnetwork\b|fetch failed|tarmoq|\bhttp (429|5\d\d)\b|try again shortly/i],
+    ['why.noVideo', /\bno (playable|stream|streams|video|mp4|file|files|player|episodes)\b|no stream yet|(playlist|mp4) not found|unreadable playlist|empty playlist|oqim topilmadi|havola/i],
+    ['why.gone', /\bnot found\b|taken down|\b(removed|deleted)\b|does not exist|topilmadi|\bhttp (404|410)\b/i]
+  ];
+
+  // i18n key for a reason with a known meaning, or null for one that is quoted as it stands.
+  function reasonKey(text) {
+    for (var i = 0; i < MEANINGS.length; i++) if (MEANINGS[i][1].test(text)) return MEANINGS[i][0];
+    return null;
   }
 
   function httpError(status, bodyText, retryAfter) {
@@ -167,13 +186,16 @@
       return { abort: function () { settled = true; if (timer !== null) clearT(timer); try { xhr.abort(); } catch (e) { return; } } };
     }
 
-    // cb(err, data) is called once, never after abort().
     function get(path, params, opts, cb) {
+      return ask(buildUrl(base, path, params), opts, cb);
+    }
+
+    // cb(err, data) is called once, never after abort().
+    function ask(url, opts, cb) {
       var aborted = false;
       var current = null;
       var waiter = null;
       var timeoutMs = (opts && opts.timeout) || TIMEOUT;
-      var url = buildUrl(base, path, params);
 
       function attempt(n) {
         if (!online()) {
@@ -245,6 +267,20 @@
       episodes: function (provider, url, page, cb) {
         return withSlashRetry('episodes', provider, url, { page: page, size: 100, sort: 'asc' }, function (d) { return !d; }, cb);
       },
+      // q comes from Subtitles.question. cb(err, {name, body}), with body null when the title is not known.
+      subtitles: function (q, want, cb) {
+        var handle = { abort: function () { handle.inner.abort(); } };
+        var film = q.season === null;
+        handle.inner = ask(TITLES + (film ? 'movie' : 'series') + '/top/search=' + encodeURIComponent(q.title) + '.json', null, function (err, found) {
+          if (err) { cb(err); return; }
+          var hit = Sozo.Subtitles.match(found.metas, q);
+          if (!hit) { cb(null, { name: '', body: null }); return; }
+          handle.inner = get('subtitles', { id: hit.id, type: film ? 'movie' : 'tv', season: q.season, episode: q.episode, want: want }, null, function (err2, body) {
+            cb(err2, err2 ? null : { name: Sozo.Model.cleanText(hit.name), body: body });
+          });
+        });
+        return handle;
+      },
       media: function (provider, ref, lang, cb) {
         return get('media', { provider: provider, ref: ref, lang: lang }, { timeout: MEDIA_TIMEOUT }, function (err, data) {
           if (!err && data && data.error && !(data.videoSources && data.videoSources.length)) {
@@ -257,7 +293,7 @@
     };
   }
 
-  var api = { create: create, BASE: BASE, TIMEOUT: TIMEOUT, MEDIA_TIMEOUT: MEDIA_TIMEOUT, buildUrl: buildUrl, parseRetryAfter: parseRetryAfter, retryDelay: retryDelay, errorKey: errorKey, httpError: httpError, reasonText: reasonText };
+  var api = { create: create, BASE: BASE, TIMEOUT: TIMEOUT, MEDIA_TIMEOUT: MEDIA_TIMEOUT, buildUrl: buildUrl, parseRetryAfter: parseRetryAfter, retryDelay: retryDelay, errorKey: errorKey, httpError: httpError, reasonText: reasonText, reasonKey: reasonKey };
   Sozo.Api = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : global));

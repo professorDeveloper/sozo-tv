@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Api, fixture } = require('./helper.js');
+const { Api, I18n, fixture } = require('./helper.js');
 
 function harness(script) {
   const calls = [];
@@ -279,4 +279,51 @@ test('episodes ask for page, size and sort', () => {
   const h = harness([{ body: {} }]);
   h.api.episodes('p', 'worldlivetv:x', 2, () => {});
   assert.match(h.calls[0].url, /page=2&size=100&sort=asc/);
+});
+
+test('subtitles: the title goes to the catalogue and nothing more, its id to the API', () => {
+  const h = harness([
+    { body: { metas: [{ id: 'tt1375666', name: 'Inception', releaseInfo: '2010' }] } },
+    { body: { items: [{ language: 'eng', file: 'https://subs.test/1' }] } }
+  ]);
+  let got = null;
+  h.api.subtitles({ title: 'Inception & co', year: 2010, season: null, episode: null }, 'uz', (err, res) => { got = [err, res]; });
+  assert.equal(h.calls[0].url, 'https://v3-cinemeta.strem.io/catalog/movie/top/search=Inception%20%26%20co.json');
+  // Any other header would make the browser ask the catalogue for leave first.
+  assert.deepEqual(Object.keys(h.calls[0].headers).sort(), ['Accept', 'Accept-Language']);
+  assert.equal(h.calls[1].url, Api.BASE + '/contents/subtitles?id=tt1375666&type=movie&want=uz');
+  assert.equal(got[0], null);
+  assert.equal(got[1].name, 'Inception');
+  assert.equal(got[1].body.items.length, 1);
+});
+
+test('subtitles: an episode is asked for by season and number, an unknown title ends the search, and it can be dropped', () => {
+  const h = harness([{ body: { metas: [{ id: 'tt7', name: 'Dark', releaseInfo: '2017-2020' }] } }, { body: { items: [] } }, { body: { metas: [] } }, { hang: true }]);
+  h.api.subtitles({ title: 'Dark', year: 2017, season: 2, episode: 3 }, 'ru', () => {});
+  assert.match(h.calls[0].url, /\/series\/top\/search=Dark\.json$/);
+  assert.match(h.calls[1].url, /\?id=tt7&type=tv&season=2&episode=3&want=ru$/);
+  let none = null;
+  h.api.subtitles({ title: 'Qora hayot', year: 2023, season: null, episode: null }, 'uz', (err, res) => { none = res; });
+  assert.deepEqual(none, { name: '', body: null });
+  let called = false;
+  h.api.subtitles({ title: 'Later', year: null, season: null, episode: null }, 'uz', () => { called = true; }).abort();
+  assert.equal(h.calls[3].aborted, true);
+  assert.equal(called, false);
+});
+
+test('reasons the sources are known to give are told in the viewer\'s language', () => {
+  // As the providers and resolvers of sozo-backend word them.
+  const said = {
+    'why.refused': ['vidapi: the source handed back a playlist it then refused', 'vidapi: source answered HTTP 403', 'SOURCE_REFUSED: vidsrcbuzz refused this network (embed, HTTP 403). Try again or use another source.', 'VixSrc refused this device or network. Try another source.'],
+    'why.down': ['anilibria is not responding right now', 'uzbeklar.biz is busy, try again shortly', 'anilibria: no API host answered', 'Kodik embed fetch failed: socket hang up', 'idub: tarmoq xatosi \u2014 read ECONNRESET', 'SOURCE_DOWN: vidsrcbuzz is down (embed, HTTP 502). Try another source.', 'vidapi: player answered HTTP 503'],
+    'why.noVideo': ['This episode has no stream yet', 'This episode has no file', 'No playable source found on this page', 'idub: bu qism uchun oqim topilmadi', 'vidapi: playlist not found on the player page', 'SuperCartoons: no mp4 found', 'CineStream: no streams', 'Kodik: hech qanday havola ochilmadi'],
+    'why.gone': ['Episode not found in this release', 'idub: kontent topilmadi', 'Live TV India: channel not found', 'This film was taken down by its owner.', 'vidapi: source answered HTTP 404'],
+    'why.region': ['artede: the title is not shown in this country', 'SOURCE_REGION_LOCKED: animedia.uz is reachable only inside Uzbekistan; it runs on the device'],
+    'why.expired': ['SOURCE_EXPIRED: vidsrcbuzz link expired (playlist, HTTP 403). Reopen the title.', 'Live TV India: this channel was saved from an older channel list and can no longer be matched \u2014 open Live TV and pick it again']
+  };
+  for (const key of Object.keys(said)) {
+    for (const raw of said[key]) assert.equal(Api.reasonKey(Api.reasonText(raw)), key, raw);
+    for (const lang of I18n.LANGS) assert.ok(I18n.STRINGS[lang][key], lang + ' ' + key);
+  }
+  assert.equal(Api.reasonKey('The site is closed for repairs until Monday'), null);
 });

@@ -2,13 +2,14 @@
 
 A plain web app for LG TVs: browse a source, search, open a title and watch it, using the remote's
 arrows, OK and Back or the Magic Remote pointer. It talks to the same backend as the other Sozo TV
-apps and only sends it GET requests.
+apps. The catalogue is only ever read. Signing in is optional, and only then does the app write: to the
+account's own history, My List and session ([below](#account)).
 
 > **What has run on a real TV.** One TV is on record: an LG with webOS 10.3, in November 2026. On it a vidapi
 > film and two sportstv channels played, and seven relayed sources played, seeked and exited. How the app was
 > installed there, and whether the rest of it was checked, is not recorded. Nothing is on record for older
-> webOS, for Chromium 53, or for sources that open on the TV itself, which were added on 2026-12-31. Anything
-> else here that says "plays" or "passes" means desktop Chrome.
+> webOS, or for what was added on 2026-12-31: sources that open on the TV itself, the account, subtitles found
+> online and skipping. Anything else here that says "plays" or "passes" means desktop Chrome.
 
 ## Requirements
 
@@ -17,8 +18,8 @@ apps and only sends it GET requests.
 - **Computer:** Node.js 20 or newer, on the same network as the TV.
 - **LG account:** a free LG Developer account for the Developer Mode app.
 
-Nothing loads from outside the package except API, image and video requests, and the source scripts the API
-serves ([below](#opened-on-the-tv)). hls.js 1.5.20 is vendored in `vendor/hls.js` with its Apache-2.0 licence.
+Nothing loads from outside the package except API, image, video and subtitle requests, and the source scripts the
+API serves ([below](#opened-on-the-tv)). hls.js 1.5.20 is vendored in `vendor/hls.js` with its Apache-2.0 licence.
 
 ## Build the package
 
@@ -29,7 +30,7 @@ npm run package
 ```
 
 This copies only the shipped files to `dist/app` and the relay service (`service/`) to `dist/service`,
-runs `ares-package --check`, and writes `dist/ipk/com.soplay.sozo.webos_<version>_all.ipk` (about 278 KB). It
+runs `ares-package --check`, and writes `dist/ipk/com.soplay.sozo.webos_<version>_all.ipk` (about 306 KB). It
 then opens the ipk and fails unless it holds exactly the shipped app and service files, byte for byte.
 `ares-package` prints a generic Node.js version notice for any package with a service; that one notice is
 allowed, because `service/` is held to ES5 by the tests.
@@ -71,8 +72,8 @@ project [gives the limit as 1000 hours](https://www.webosbrew.org/devmode/). Pre
 is online, before it runs out: LG says an expired session cannot be extended.
 
 Once it has expired, the next reboot turns Developer Mode off and **removes the installed apps**, this
-one included. The same happens after ten reboots without a network. Saved positions and My List live
-on the TV, so expect to lose them too. The fix is to sign in again and reinstall.
+one included. The same happens after ten reboots without a network. Without a Sozo account, saved positions
+and My List live only on the TV, so expect to lose them too. The fix is to renew the session and reinstall.
 
 ## Rooted TVs
 
@@ -226,7 +227,7 @@ hls.js, which cannot send those headers when the relay is down. Off webOS they f
 
 `POST /<token>/f` fetches one page or API answer for a source script. It takes `GET`, `HEAD` and `POST` to http and
 https addresses only. Loopback, home network and other private addresses are refused, by name, by number and after a
-redirect. `Authorization`, `X-Sozo-*` and connection headers are dropped, and the app has no account to name anyway.
+redirect. `Authorization`, `X-Sozo-*` and connection headers are dropped, and nothing of the account is given to a script.
 A request may take 25 seconds and 256 KB, and an answer 6 MB unpacked. The scripts get no cookie store and no way
 past a Cloudflare check, so sources that need either are left out.
 
@@ -263,6 +264,43 @@ animesdigital and animeworld are new in the backend and were not checked.
 
 Adult providers are never listed or opened, and the `X-Sozo-Adult` header is never sent.
 
+## Account
+
+Settings → Account → Sign in shows a QR code and eight letters. The phone opens the link, or
+`sozo.azamov.me/link` is opened by hand, and the TV is allowed there. It is the route the Android TV and Apple TV
+apps use (`POST /auth/device/code`, `/token`, `/refresh` and `/logout`), so the backend needed no change. The app
+runs from `file://`, and the API answers any origin: a browser test signs in and syncs against a local server that
+answers preflights as the backend's `cors()` does. A real preflight to production was not tried.
+
+- **Profiles.** With more than one, "Who is watching?" asks. A profile without a PIN opens by itself the next time,
+  and one with a PIN asks each time the app starts. Profiles are made and changed on the phone.
+- **Continue watching and My List** are the account's while a profile is open, both ways. The TV sends a change
+  about two seconds after it is made, a playing position every three minutes and on leaving the player, and reads
+  the account at the start, after each change and when the app comes back to the front. Changes made without the
+  internet are kept and sent later.
+- **What was on the TV before signing in** joins the first profile that is opened, once. The newer position wins,
+  and nothing is listed twice. A child's profile does not take it.
+- **Not shown:** titles from sources this TV cannot play. My List says how many there are, and they stay in the account.
+- **Signing out** ends the session on the server and removes the account's titles from the TV. If something has not
+  been sent yet, the app says how much and asks again.
+- **Tokens** are kept in `localStorage`, which on webOS belongs to the app. They go to `apisozo.azamov.me/api/auth/`
+  and nowhere else, never into a URL or the console. The browser tests check that.
+
+`js/lib/account.js` holds the session, `library.js` one profile's lists, `sync.js` the exchange, and `session.js` ties
+them to the store. The rules for numbering episodes and for what counts as finished follow the phone app, because
+the account's rows are shared with it.
+
+## Subtitles and skipping
+
+**Find online** in the subtitle panel looks for the title on Cinemeta (`v3-cinemeta.strem.io`), which gives its IMDb
+id, and asks the Sozo API for the subtitles filed under it, as the Android TV app does. Cinemeta is told the title
+and nothing else, and only when the viewer asks or the previous episode had such subtitles. The year must match as
+well, except that a later season may carry its own year. In a sample of 48 titles from eight sources on 2026-12-31 it
+found subtitles for 29: most from vidapi, cinestream and the anime sources, but 2 of 12 from uzbeklar and idub, whose
+titles are in Uzbek.
+
+**Skip intro**, recap and credits appear where the source marks those parts. Today that is anilibria.
+
 ## Limits
 
 - **18+ filtering is not a guarantee.** The app excludes sources, turns off search and related titles on
@@ -275,10 +313,12 @@ Adult providers are never listed or opened, and the `X-Sozo-Adult` header is nev
 - **Network.** Sources were measured from one connection in Tashkent, and may behave differently elsewhere.
 - **Playback.** No DASH, DRM, torrents, downloads or dub switching, and mkv only from cinestream. With native
   HLS the TV picks the variant, so the only quality choice is the source list.
-- **Accounts.** No login, sync or profiles. Resume and My List are stored only on the TV.
+- **Accounts.** Other lists of the phone app, such as Watch later, comments and notifications are not on this TV.
+  The account keeps at most 100 history rows and 200 My List titles.
 - **Images.** Some posters do not load, such as animevost's, whose host has an expired certificate. Each
   card keeps a titled placeholder.
-- **Languages.** English, Uzbek and Russian.
+- **Languages.** English, Uzbek and Russian. Reasons the sources are known to give are translated, and others are
+  quoted as the source wrote them.
 
 ## Tests
 
@@ -302,7 +342,10 @@ The live source test runs the sources that open on the TV with an LG user agent 
 Run it before adding an id to `js/lib/providers.js`.
 
 The ES5 and CSS checks are static, so they catch syntax and known missing APIs but do not prove the app runs
-on Chromium 53. Nothing here is known to have run on Chromium 53.
+on Chromium 53. On 2026-12-31 it was also run by hand in Chromium 53.0.2785.0 for macOS, against a stub API: Home,
+signing in, a profile with a PIN, My List and history both ways, a webm clip, Skip intro, subtitles found online and
+signing out worked, with no page errors and nothing outside the safe area. That is the engine of webOS 4 on a computer,
+not a TV: it says nothing about LG's media pipeline, its speed or its certificates.
 
 ## Before calling this verified on a TV
 
@@ -312,5 +355,6 @@ on Chromium 53. Nothing here is known to have run on Chromium 53.
   missing from the source list, the service or the Worker did not start.
 - On webOS 4, check that vidapi is not listed and that the eleven others open.
 - Play sportstv and the six relayed sources on webOS older than 10.3, cinestream's mkv especially.
+- Sign in with a phone, watch something on each side, and check that it appears on the other. Sign out.
 - Use the Magic Remote pointer, the arrows, OK and Back, including held keys.
 - Check that the screensaver stays off during playback and how `ended` behaves.
