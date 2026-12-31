@@ -214,6 +214,8 @@
     <!-- "Setting up NetMirror (2/4) · 7/19" — repos done, then plugins within this repo. -->
     <string name="sources_setup_repo_progress">Setting up %1$s (%2$d/%3$d) · %4$d/%5$d</string>
     <string name="sources_active">Active source: %1$s</string>
+    <string name="episodes_source">Source: %1$s</string>
+    <string name="episodes_none">This title has no episodes yet.</string>
     <string name="sources_empty">No providers available.</string>
     <string name="sources_no_match">No providers match “%1$s”.</string>
     <string name="sources_load_failed">Couldn\'t load providers: %1$s</string>

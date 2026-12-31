@@ -161,6 +161,8 @@
     <string name="sources_setup_repo">Preparando %1$s (%2$d/%3$d)…</string>
     <string name="sources_setup_repo_progress">Preparando %1$s (%2$d/%3$d) · %4$d/%5$d</string>
     <string name="sources_active">Fonte ativa: %1$s</string>
+    <string name="episodes_source">Fonte: %1$s</string>
+    <string name="episodes_none">Este título ainda não tem episódios.</string>
     <string name="sources_empty">Nenhum provedor disponível.</string>
     <string name="sources_no_match">Nenhum provedor corresponde a “%1$s”.</string>
     <string name="sources_load_failed">Não foi possível carregar os provedores: %1$s</string>

@@ -161,6 +161,8 @@
     <string name="sources_setup_repo">%1$s wird eingerichtet (%2$d/%3$d) …</string>
     <string name="sources_setup_repo_progress">%1$s wird eingerichtet (%2$d/%3$d) · %4$d/%5$d</string>
     <string name="sources_active">Aktive Quelle: %1$s</string>
+    <string name="episodes_source">Quelle: %1$s</string>
+    <string name="episodes_none">Für diesen Titel gibt es noch keine Folgen.</string>
     <string name="sources_empty">Keine Anbieter verfügbar.</string>
     <string name="sources_no_match">Keine Anbieter passen zu „%1$s“.</string>
     <string name="sources_load_failed">Anbieter ließen sich nicht laden: %1$s</string>
