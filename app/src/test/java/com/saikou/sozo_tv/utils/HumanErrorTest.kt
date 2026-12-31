@@ -1,6 +1,7 @@
 package com.saikou.sozo_tv.utils
 
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.engine.server.ApisozoException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,14 +28,29 @@ class HumanErrorTest {
 
     @Test
     fun `our server's own trouble is not shown in English`() {
-        assertEquals(R.string.error_generic, answer(500, """{"message":"Internal server error"}"""))
-        assertEquals(R.string.error_generic, answer(521, "<html></html>"))
+        assertNull(answer(500, """{"message":"Internal server error"}"""))
+        assertNull(SourceReason.of(ApisozoException.of(500, """{"message":"Internal server error"}""")))
+        assertNull(answer(521, "<html></html>"))
     }
 
     @Test
-    fun `what a source has to say is kept`() {
-        assertNull(answer(502, """{"message":"Closed in your country.","code":"SOURCE_REGION_LOCKED"}"""))
-        assertNull(errorWords(IllegalStateException("No source selected.")))
+    fun `a reason we know has our words, one we do not is left to be quoted`() {
+        assertEquals(R.string.reason_country, answer(502, """{"message":"x","code":"SOURCE_REGION_LOCKED"}"""))
+        assertEquals(
+            R.string.reason_no_title,
+            errorWords(RuntimeException("This title is not on this source yet. Try another source.")),
+        )
+        assertNull(errorWords(IllegalStateException("This archive sleeps until the evening.")))
         assertNull(errorWords(null))
+    }
+
+    @Test
+    fun `every known reason has words of its own`() {
+        assertEquals(SourceReason.Known.entries.size, SourceReason.Known.entries.map { it.words }.toSet().size)
+    }
+
+    @Test
+    fun `a failure the app words itself keeps them`() {
+        assertEquals(R.string.empty_no_source, errorWords(AppFailure(R.string.empty_no_source, "no source selected")))
     }
 }

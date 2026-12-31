@@ -97,6 +97,7 @@ import com.saikou.sozo_tv.parser.models.ShowResponse
 import com.saikou.sozo_tv.presentation.screens.play.dialog.PlayerSettingsPopup
 import com.saikou.sozo_tv.presentation.screens.play.dialog.SubtitleChooserDialog
 import com.saikou.sozo_tv.presentation.viewmodel.PlayAnimeViewModel
+import com.saikou.sozo_tv.utils.AppFailure
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.Resource
 import com.saikou.sozo_tv.utils.VttSpriteThumbnailLoader
@@ -105,6 +106,7 @@ import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.humanError
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.visible
+import com.saikou.sozo_tv.utils.words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -556,10 +558,11 @@ class SeriesPlayerScreen : Fragment() {
     private fun failureText(error: Throwable): String {
         val reason = SourceReason.of(error)
         return when {
-            reason is SourceReason.Reason.Said -> reason.text
-            reason is SourceReason.Reason.SiteDown -> requireContext().humanError(error)
+            error is AppFailure -> requireContext().humanError(error)
+            // Without a network a resolver finds nothing either.
             !isOnline() -> getString(R.string.error_no_internet)
-            reason is SourceReason.Reason.NoVideo -> getString(R.string.player_error_no_video)
+            reason is SourceReason.Known -> getString(reason.words)
+            reason is SourceReason.Said -> reason.text
             else -> getString(R.string.player_error_load_episode)
         }
     }
@@ -1553,7 +1556,7 @@ class SeriesPlayerScreen : Fragment() {
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                showToast(error.message ?: getString(R.string.player_error_source))
+                showToast(requireContext().humanError(error))
             }
         }
     }

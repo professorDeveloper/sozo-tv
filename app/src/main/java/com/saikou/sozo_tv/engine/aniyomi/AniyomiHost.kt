@@ -1,5 +1,7 @@
 package com.saikou.sozo_tv.engine.aniyomi
 
+import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.utils.AppFailure
 import com.saikou.sozo_tv.utils.SOZO_USER_AGENT
 import android.content.Context
 import android.util.Log
@@ -205,7 +207,7 @@ class AniyomiHost(private val context: Context) {
     }
 
     suspend fun searchJson(id: String, query: String): String {
-        val src = sourceFor(id) ?: error("Aniyomi source '$id' is unavailable")
+        val src = sourceFor(id) ?: throw AppFailure(R.string.error_source_missing, "Aniyomi source '$id' is unavailable")
         val page = src.getSearchAnime(1, query, AnimeFilterList())
         val items = JSONArray()
         for (anime in page.animes) items.put(cardJson(anime, id))
@@ -292,8 +294,8 @@ class AniyomiHost(private val context: Context) {
     }
 
     suspend fun loadLinksJson(id: String, data: String): String {
-        val meta = meta(id) ?: error("Aniyomi source '$id' is unavailable")
-        val src = sourceFor(id) ?: error("Aniyomi source '$id' could not load")
+        val meta = meta(id) ?: throw AppFailure(R.string.error_source_missing, "Aniyomi source '$id' is unavailable")
+        val src = sourceFor(id) ?: throw AppFailure(R.string.error_source_missing, "Aniyomi source '$id' could not load")
         val videoSources = JSONArray()
         val subs = JSONArray()
         val seen = HashSet<String>()

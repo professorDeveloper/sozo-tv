@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.data.repository
 
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtDetail
 import com.saikou.sozo_tv.data.extensions.ExtensionContentRegistry
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
@@ -11,6 +12,7 @@ import com.saikou.sozo_tv.domain.model.CastDetailModel
 import com.saikou.sozo_tv.domain.model.DetailModel
 import com.saikou.sozo_tv.domain.model.MainModel
 import com.saikou.sozo_tv.domain.repository.DetailRepository
+import com.saikou.sozo_tv.utils.AppFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,11 +52,6 @@ class DetailRepositoryImpl(
      */
     private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Thrown when the id itself cannot be traced back to a source page. */
-    private class UnknownContent : IllegalStateException(
-        "This title is no longer registered — go back and open it again."
-    )
-
     private suspend fun loadDetail(id: Int): ExtDetail? {
         cache[id]?.let { return it }
         val job = inFlight.computeIfAbsent(id) {
@@ -63,7 +60,7 @@ class DetailRepositoryImpl(
                 // an id the registry has forgotten, and a source that could not
                 // produce the page. Only the first is recoverable by going back.
                 val entry = ExtensionContentRegistry.resolve(id)
-                    ?: throw UnknownContent()
+                    ?: throw AppFailure(R.string.error_title_forgotten, "the title is not registered")
                 val detail = engine.load(entry.provider, entry.url)
                     ?: return@async null
                 cache[id] = detail
@@ -113,9 +110,7 @@ class DetailRepositoryImpl(
         return try {
             val detail = loadDetail(id)
                 ?: return Result.failure(
-                    IllegalStateException(
-                        "This source could not load the title. It may be slow right now — try again, or pick another source."
-                    )
+                    AppFailure(R.string.error_title_load, "the source returned no details")
                 )
             Result.success(detail.toDetailModel(id))
         } catch (e: CancellationException) {

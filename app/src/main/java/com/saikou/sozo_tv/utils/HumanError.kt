@@ -3,11 +3,21 @@ package com.saikou.sozo_tv.utils
 import android.content.Context
 import androidx.annotation.StringRes
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.domain.player.SourceReason
+import com.saikou.sozo_tv.domain.player.SourceReason.Known
 import com.saikou.sozo_tv.engine.server.ApisozoException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+
+/** A failure the app words itself: [words] is for the viewer, [message] for the log. */
+class AppFailure(
+    @StringRes val words: Int,
+    message: String,
+    vararg val args: Any,
+    cause: Throwable? = null,
+) : IllegalStateException(message, cause)
 
 /**
  * A failure, said in a way somebody can act on.
@@ -20,28 +30,43 @@ import javax.net.ssl.SSLException
  *
  * The cause still reaches the log; only the wording changes here.
  */
-fun Context.humanError(t: Throwable?): String =
-    errorWords(t)?.let(::getString) ?: humanError(t?.message)
-
-/** The app's own words for [t], or null when its message is all there is to say. */
-@StringRes
-internal fun errorWords(t: Throwable?): Int? = when (t) {
-    is ApisozoException -> when {
-        t.sourceDown -> if (t.code == "UPSTREAM_TIMEOUT") R.string.error_timeout else R.string.error_source_down
-        t.status == null -> errorWords(t.cause) ?: R.string.error_network
-        t.status >= 500 && t.code?.startsWith("SOURCE_") != true -> R.string.error_generic
-        else -> null
-    }
-    is UnknownHostException -> R.string.error_no_internet
-    is SocketTimeoutException -> R.string.error_timeout
-    is SSLException -> R.string.error_secure_connection
-    is IOException -> R.string.error_network
-    else -> null
+fun Context.humanError(t: Throwable?): String {
+    if (t is AppFailure) return errorWords(t.cause)?.let(::getString) ?: getString(t.words, *t.args)
+    errorWords(t)?.let { return getString(it) }
+    val said = SourceReason.of(t) as? SourceReason.Said ?: return getString(R.string.error_generic)
+    return getString(R.string.source_says, said.text)
 }
 
-/** The same, for a message that already arrived as a string and may be blank. */
-fun Context.humanError(message: String?): String =
-    message?.takeIf { it.isNotBlank() && it.length < 120 } ?: getString(R.string.error_generic)
+fun Context.humanError(error: UiState.Error): String = humanError(error.cause)
 
-fun Context.humanError(error: UiState.Error): String =
-    if (error.cause != null) humanError(error.cause) else humanError(error.message)
+/** The app's own words for [t], or null when it has none. */
+@StringRes
+internal fun errorWords(t: Throwable?): Int? = when {
+    t is AppFailure -> t.words.takeIf { t.args.isEmpty() }
+    t is ApisozoException && t.status == null && t.code == null ->
+        errorWords(t.cause) ?: R.string.error_network
+    t is UnknownHostException -> R.string.error_no_internet
+    t is SocketTimeoutException -> R.string.error_timeout
+    t is SSLException -> R.string.error_secure_connection
+    t is IOException -> R.string.error_network
+    else -> (SourceReason.of(t) as? Known)?.words
+}
+
+@get:StringRes
+val Known.words: Int
+    get() = when (this) {
+        Known.NO_VIDEO -> R.string.player_error_no_video
+        Known.NO_TITLE -> R.string.reason_no_title
+        Known.IS_SERIES -> R.string.reason_is_series
+        Known.MOVED_TO_APP -> R.string.unplayable_moved_to_app
+        Known.PROTECTED -> R.string.reason_protected
+        Known.COUNTRY -> R.string.reason_country
+        Known.AGE_CHECK -> R.string.reason_age_check
+        Known.REFUSED -> R.string.reason_refused
+        Known.BUSY -> R.string.reason_busy
+        Known.LINK_EXPIRED -> R.string.player_error_source
+        Known.SITE_DOWN -> R.string.error_source_down
+        Known.TIMED_OUT -> R.string.error_timeout
+        Known.SWITCHED_OFF -> R.string.reason_switched_off
+        Known.NOT_ON_TV -> R.string.reason_not_on_tv
+    }

@@ -120,7 +120,7 @@ class HomeScreen : Fragment() {
             LocalData.setonClickedlistenerItemBanner {
                 if (homeViewModel.preferenceManager.isModeAnimeEnabled()) {
                     if (it.contentItem.mal_id != -1) {
-                        WaitDialog.show(requireActivity(), "Loading...")
+                        WaitDialog.show(requireActivity(), getString(R.string.player_loading))
                         homeViewModel.getMalId(it.contentItem.mal_id)
                     } else {
                         WaitDialog.dismiss(requireActivity())
@@ -198,7 +198,7 @@ class HomeScreen : Fragment() {
                     homeViewModel.aniId.postValue(Resource.Idle)
                     Toast.makeText(
                         requireContext(),
-                        "Couldn't open this title. Please try again.",
+                        R.string.title_open_failed,
                         Toast.LENGTH_SHORT
                     ).show()
                 }
