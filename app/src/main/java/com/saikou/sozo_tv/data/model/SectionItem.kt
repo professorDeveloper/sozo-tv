@@ -1,3 +1,5 @@
 package com.saikou.sozo_tv.data.model
 
-data class SectionItem(val sectionTitle: String, val sectionImg: Int)
+import androidx.annotation.StringRes
+
+data class SectionItem(@StringRes val sectionTitle: Int, val sectionImg: Int)

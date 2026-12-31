@@ -478,4 +478,6 @@
     <string name="profile_load_failed">No se pudieron cargar los perfiles</string>
     <string name="profile_name_required">Escribe un nombre de perfil</string>
     <string name="profile_delete_confirm">¿Eliminar este perfil y su historial de TV?</string>
+    <string name="theme_winter">Invierno</string>
+    <string name="subtitle_style_custom">PROPIO</string>
 </resources>

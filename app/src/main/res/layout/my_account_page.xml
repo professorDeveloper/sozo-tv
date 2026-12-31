@@ -738,7 +738,7 @@
                             android:layout_height="56dp"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="On"
+                            android:text="@string/on"
                             android:textColor="@color/netflix_text_primary" />
                     </LinearLayout>
 
@@ -773,7 +773,7 @@
                             android:layout_height="56dp"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="On"
+                            android:text="@string/on"
                             android:textColor="@color/netflix_text_primary" />
                     </LinearLayout>
 

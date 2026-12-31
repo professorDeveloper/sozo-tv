@@ -463,4 +463,6 @@
     <string name="unplayable_other">There is nothing to play here right now. Another source may still have it.</string>
     <string name="account_delete_hint">To delete your account, open Sozo on your phone: Profile, then Delete account.</string>
     <string name="detail_episodes">Episodes: %1$d</string>
+    <string name="theme_winter">Winter</string>
+    <string name="subtitle_style_custom">CUSTOM</string>
 </resources>

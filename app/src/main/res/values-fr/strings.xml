@@ -478,4 +478,6 @@
     <string name="profile_load_failed">Impossible de charger les profils</string>
     <string name="profile_name_required">Saisis un nom de profil</string>
     <string name="profile_delete_confirm">Supprimer ce profil et son historique TV ?</string>
+    <string name="theme_winter">Hiver</string>
+    <string name="subtitle_style_custom">PERSO</string>
 </resources>

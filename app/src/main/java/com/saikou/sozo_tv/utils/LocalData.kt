@@ -1,7 +1,6 @@
 package com.saikou.sozo_tv.utils
 
 import com.saikou.sozo_tv.R
-import com.saikou.sozo_tv.app.MyApp
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.local.pref.PreferenceManager
 import com.saikou.sozo_tv.data.model.Channel
@@ -257,12 +256,12 @@ object LocalData {
     }
 
     val sectionList = arrayListOf(
-        SectionItem(MyApp.context.getString(R.string.my_info), R.drawable.ic_users),
-        SectionItem(MyApp.context.getString(R.string.sources), R.drawable.ic_round_star_24),
-        SectionItem(MyApp.context.getString(R.string.my_history), R.drawable.ic_time_history),
-        SectionItem(MyApp.context.getString(R.string.my_list), R.drawable.ic_bookmark),
-        SectionItem(MyApp.context.getString(R.string.message_page), R.drawable.ic_chat),
-        SectionItem(MyApp.context.getString(R.string.anilist), R.drawable.ic_anilist_badge),
+        SectionItem(R.string.my_info, R.drawable.ic_users),
+        SectionItem(R.string.sources, R.drawable.ic_round_star_24),
+        SectionItem(R.string.my_history, R.drawable.ic_time_history),
+        SectionItem(R.string.my_list, R.drawable.ic_bookmark),
+        SectionItem(R.string.message_page, R.drawable.ic_chat),
+        SectionItem(R.string.anilist, R.drawable.ic_anilist_badge),
     )
     var listenerItemCategory: ((isAbout: CategoryDetails) -> Unit)? = null
     fun setonClickedListenerItemCategory(listener: (isAbout: CategoryDetails) -> Unit) {

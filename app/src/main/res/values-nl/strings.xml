@@ -472,4 +472,6 @@
     <string name="profile_load_failed">Profielen konden niet worden geladen</string>
     <string name="profile_name_required">Voer een profielnaam in</string>
     <string name="profile_delete_confirm">Dit profiel en de tv-geschiedenis verwijderen?</string>
+    <string name="theme_winter">Winter</string>
+    <string name="subtitle_style_custom">EIGEN</string>
 </resources>

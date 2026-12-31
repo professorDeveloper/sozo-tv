@@ -472,4 +472,6 @@
     <string name="profile_load_failed">Profil tidak bisa dimuat</string>
     <string name="profile_name_required">Masukkan nama profil</string>
     <string name="profile_delete_confirm">Hapus profil ini beserta riwayat TV-nya?</string>
+    <string name="theme_winter">Musim dingin</string>
+    <string name="subtitle_style_custom">KUSTOM</string>
 </resources>

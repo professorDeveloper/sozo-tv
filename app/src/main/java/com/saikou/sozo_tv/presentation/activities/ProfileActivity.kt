@@ -14,7 +14,6 @@ import androidx.navigation.NavOptions
 import androidx.navigation.findNavController
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.adapters.ProfileAdapter
-import com.saikou.sozo_tv.app.MyApp
 import com.saikou.sozo_tv.data.repository.DeviceAuthRepository
 import com.saikou.sozo_tv.data.model.SectionItem
 import com.saikou.sozo_tv.data.model.anilist.Profile
@@ -154,7 +153,7 @@ class ProfileActivity : AppCompatActivity(), MyAccountPage.AuthNavigator {
         // rebuilt after a sign-out the Exit row would otherwise linger and do nothing.
         newSectionList.removeAll { it.sectionImg == R.drawable.ic_exit }
         if (isSignedIn) newSectionList.add(
-            SectionItem(MyApp.context.getString(R.string.exit), R.drawable.ic_exit)
+            SectionItem(R.string.exit, R.drawable.ic_exit)
         )
         profileAdapter = ProfileAdapter(
             accounts = accountList,

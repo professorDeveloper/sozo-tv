@@ -485,4 +485,6 @@
     <string name="tv_player_hint">Сторонние приложения могут не поддерживать защищённые источники и некоторые функции управления.</string>
     <string name="tv_player_internal">Встроенный плеер</string>
     <string name="tv_player_external">Стороннее приложение</string>
+    <string name="theme_winter">Зима</string>
+    <string name="subtitle_style_custom">СВОЙ</string>
 </resources>

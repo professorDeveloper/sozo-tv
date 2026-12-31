@@ -472,4 +472,6 @@
     <string name="profile_load_failed">Profiller yüklenemedi</string>
     <string name="profile_name_required">Bir profil adı gir</string>
     <string name="profile_delete_confirm">Bu profil ve TV geçmişi silinsin mi?</string>
+    <string name="theme_winter">Kış</string>
+    <string name="subtitle_style_custom">ÖZEL</string>
 </resources>
