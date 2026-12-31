@@ -41,6 +41,13 @@ class CloudStreamStubContractTest {
     }
 
 
+    @Test
+    fun `the player screen can be asked for`() {
+        assertTrue(androidx.fragment.app.Fragment::class.java.isAssignableFrom(
+            clazz("com.lagradost.cloudstream3.ui.player.GeneratorPlayer"),
+        ))
+    }
+
     private fun clazz(name: String): Class<*> =
         try {
             Class.forName(name)

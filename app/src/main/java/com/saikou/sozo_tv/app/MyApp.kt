@@ -13,6 +13,7 @@ import com.lagradost.cloudstream3.CloudStreamApp
 import com.saikou.sozo_tv.di.NetworkModule
 import com.saikou.sozo_tv.di.firebaseModule
 import com.saikou.sozo_tv.di.koinModule
+import com.saikou.sozo_tv.engine.cloudstream.PluginCrashGuard
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import com.saikou.sozo_tv.data.repository.AnilistRepository
@@ -43,6 +44,7 @@ class MyApp : Application() {
         AndroidThreeTen.init(this)
         FirebaseApp.initializeApp(this)
         BugsnagPerformance.start(this)
+        PluginCrashGuard.install()
         CloudStreamApp.attach(this)
         com.lagradost.api.setContext(java.lang.ref.WeakReference(this))
         trackForegroundActivity()
