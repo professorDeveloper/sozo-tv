@@ -121,6 +121,10 @@ fun ExtDetail.toDetailModel(id: Int): DetailModel = DetailModel(
     mediaSource = MediaSource.ORIGINAL,
     isAdult = false,
     isSeries = isSerial,
+    playable = playable,
+    playableReason = playableReason,
+    provider = provider,
+    contentUrl = contentUrl,
 )
 
 /** Pick the default/best [ExtVideoSource] and wrap it for the player. */

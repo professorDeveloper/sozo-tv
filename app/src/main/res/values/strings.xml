@@ -23,7 +23,7 @@
     <string name="main_menu_home">Main</string>
     <string name="back">Back</string>
     <string name="back_to_main">Back to Main</string>
-    <string name="main_menu_filter">Filter Anime</string>
+    <string name="main_menu_filter">Genres</string>
     <string name="main_menu_tvgarden">Tv Garden</string>
     <string name="xatolik">Something went wrong. Please try again.</string>
     <string name="retry_loading_button">Retry</string>
@@ -62,6 +62,8 @@
     <string name="live_tv">LIVE TV</string>
     <string name="retry">Retry</string>
     <string name="episode_n">Episode %1$d</string>
+    <string name="season_n">Season %1$d</string>
+    <string name="season_episode_n">S%1$d · E%2$d</string>
     <string name="now_playing">Now playing</string>
     <string name="detail_load_failed">Could not load the details. Please try again.</string>
     <string name="guest">Guest</string>
@@ -127,10 +129,13 @@
     <string name="anilist_library_empty">Your AniList list is empty.</string>
     <string name="anilist_status_empty">Nothing in “%1$s”.</string>
     <string name="player_switching_source">This device cannot play that format — trying another source…</string>
+    <string name="player_trying_next_link">That link stopped working — trying another one…</string>
+    <string name="player_refreshing_link">Getting a fresh link…</string>
     <string name="player_error_codec">This TV can\'t play this video format. Pick another quality or server.</string>
     <string name="player_error_network">Connection lost. Check your network and try again.</string>
     <string name="player_error_source">That link has expired. Try again, or pick a different server.</string>
     <string name="player_error_generic">Playback failed. Try another server or quality.</string>
+    <string name="player_error_no_video">This source has no video here. Try another server or source.</string>
     <string name="account_meta_watched">watched</string>
     <string name="account_meta_saved">saved</string>
     <string name="account_meta_unread">unread</string>
@@ -148,6 +153,7 @@
     <string name="error_no_internet">No internet connection.</string>
     <string name="error_timeout">The server took too long to answer.</string>
     <string name="error_secure_connection">Secure connection failed.</string>
+    <string name="error_source_down">The site behind this source isn\'t answering. Try again, or pick another source.</string>
     <string name="empty_no_characters">No saved characters yet</string>
     <string name="empty_no_channels">No saved channels yet</string>
     <string name="empty_no_results">No results found</string>
@@ -168,8 +174,6 @@
     <string name="player_speed_title">Speed</string>
     <string name="player_speed_normal">Normal</string>
     <string name="player_subtitle_title">Subtitles</string>
-    <string name="player_subtitle_subtitle">Subtitle tracks inside the stream.</string>
-    <string name="player_subtitle_off_hint">No subtitles</string>
     <string name="player_quality_title">Video quality</string>
     <string name="player_quality_subtitle">Pick a resolution, or let the player follow your connection.</string>
     <string name="quality_auto">Auto</string>
@@ -212,6 +216,11 @@
     <!-- "Setting up NetMirror (2/4) · 7/19" — repos done, then plugins within this repo. -->
     <string name="sources_setup_repo_progress">Setting up %1$s (%2$d/%3$d) · %4$d/%5$d</string>
     <string name="sources_active">Active source: %1$s</string>
+    <string name="episodes_source">Source: %1$s</string>
+    <string name="episodes_none">This title has no episodes yet.</string>
+    <string name="source_settings_unavailable">Settings for %1$s can\'t be opened on the TV. It works with its default settings.</string>
+    <string name="source_settings_none">This source has no settings.</string>
+    <string name="source_settings_failed">Couldn\'t load the settings of this source.</string>
     <string name="sources_empty">No providers available.</string>
     <string name="sources_no_match">No providers match “%1$s”.</string>
     <string name="sources_load_failed">Couldn\'t load providers: %1$s</string>
@@ -244,7 +253,7 @@
     <string name="player_hint_seek">Seek</string>
     <string name="player_episode_meta">Episode %1$d</string>
     <string name="player_episode_meta_quality">Episode %1$d · %2$dp</string>
-    <string name="player_error_load_episode">Could not load this episode. Check your connection and try again.</string>
+    <string name="player_error_load_episode">Could not load the video. Check your connection and try again.</string>
     <string name="player_up_next_episode">Episode %1$d</string>
     <string name="meta_separator">•</string>
     <string name="history_continue_watching">Continue watching</string>
@@ -271,6 +280,7 @@
     <string name="subtitle_origin_source">From this server</string>
     <string name="subtitle_origin_downloaded">Downloaded</string>
     <string name="subtitle_origin_ai">AI translated</string>
+    <string name="subtitle_origin_builtin">Inside the video</string>
     <string name="player_error_live_stream">This channel isn\'t broadcasting right now. Try again in a moment.</string>
     <string name="player_error_live_generic">This channel isn\'t playing right now. Try again, or pick another channel.</string>
 
@@ -399,8 +409,6 @@
     <string name="garden_custom_list">Custom List</string>
     <string name="splash_setting_up_sources">Setting up sources…</string>
     <string name="no_stream_available">No stream available</string>
-    <string name="filter_anime">Filter Anime</string>
-    <string name="filter_movie">Filter Movie</string>
     <string name="media_is_loading">Media is loading..</string>
     <string name="episodes_are_loading">Episodes are loading..</string>
     <string name="character_age">Age: %1$s</string>
@@ -434,4 +442,27 @@
     <string name="content_controls_summary">Home Channels: %1$s \u2022 Adult: %2$s</string>
     <string name="language_section_title">Language</string>
     <string name="language_section_hint">The language Sozo speaks on this television</string>
+    <string name="my_list">My List</string>
+    <string name="list_watching">Watching</string>
+    <string name="list_watch_later">Watch later</string>
+    <string name="list_watched">Watched</string>
+    <string name="list_dropped">Dropped</string>
+    <string name="list_add_title">Add to list</string>
+    <string name="list_empty">Nothing in this list yet. Add titles from their page.</string>
+    <string name="list_empty_signed_out">Nothing here yet. Sign in to see what you saved on your phone.</string>
+    <string name="list_unreachable">Your account can’t be reached right now. This is the copy on this TV.</string>
+    <string name="my_list_add">Add to My List</string>
+    <string name="my_list_remove">Remove from My List</string>
+    <string name="detail_still_loading">Still loading. This source is slow to answer.</string>
+    <string name="detail_cancel">Cancel</string>
+    <string name="detail_find_elsewhere">Find other sources</string>
+    <string name="detail_trailer">Trailer</string>
+    <string name="unplayable_title">This source can’t play this title</string>
+    <string name="unplayable_moved_to_app">This source has moved this title into its own app, so there is nothing left here to play. Another source may still have it.</string>
+    <string name="unplayable_no_player">This source lists this title but has no player for it. Another source may still have it.</string>
+    <string name="unplayable_other">There is nothing to play here right now. Another source may still have it.</string>
+    <string name="account_delete_hint">To delete your account, open Sozo on your phone: Profile, then Delete account.</string>
+    <string name="detail_episodes">Episodes: %1$d</string>
+    <string name="theme_winter">Winter</string>
+    <string name="subtitle_style_custom">CUSTOM</string>
 </resources>

@@ -19,22 +19,22 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.adapters.CastAdapter
-import com.saikou.sozo_tv.data.local.pref.PreferenceManager
+import com.saikou.sozo_tv.data.remote.lists.UserListKind
 import com.saikou.sozo_tv.databinding.ItemPlayCastBinding
 import com.saikou.sozo_tv.databinding.ItemPlayDetailsHeaderBinding
 import com.saikou.sozo_tv.databinding.ItemPlayDetailsSectionBinding
 import com.saikou.sozo_tv.databinding.ItemPlayRecommendedBinding
+import com.saikou.sozo_tv.domain.detail.Unplayable
 import com.saikou.sozo_tv.domain.model.Cast
 import com.saikou.sozo_tv.domain.model.DetailCategory
 import com.saikou.sozo_tv.domain.model.MainModel
+import com.saikou.sozo_tv.presentation.screens.bookmark.label
 import com.saikou.sozo_tv.presentation.screens.category.CategoriesPageAdapter
 import com.saikou.sozo_tv.presentation.screens.home.HomeAdapter
 import com.saikou.sozo_tv.presentation.screens.home.vh.ViewHolderFactory
 import com.saikou.sozo_tv.utils.LocalData
-import com.saikou.sozo_tv.utils.LocalData.bookmark
 import com.saikou.sozo_tv.utils.LocalData.castList
 import com.saikou.sozo_tv.utils.LocalData.recommendedMovies
-import com.saikou.sozo_tv.utils.LocalData.trailer
 import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.toYear
@@ -51,8 +51,8 @@ class MovieDetailsAdapter(
         fun onCancelButtonClicked()
         fun onCastItemClicked(item: Cast)
         fun onBookMarkClicked(itme: DetailCategory, bookmark: Boolean)
-        fun onSoundButtonClicked(isOn: Boolean)
-        fun onPauseButtonClicked(isPlay: Boolean)
+        fun onListsClicked()
+        fun onFindElsewhereClicked(item: DetailCategory)
         fun onWatchButtonClicked(
             item: DetailCategory,
             id: Int,
@@ -65,17 +65,32 @@ class MovieDetailsAdapter(
         fun onTrailerButtonClicked(item: DetailCategory)
     }
 
+    /** What the header shows besides the title's own details. */
+    data class HeaderState(
+        val saved: Boolean = false,
+        val status: UserListKind? = null,
+        val trailerId: String? = null,
+    )
+
     companion object {
         const val DETAILS_ITEM_HEADER = 11
         const val DETAILS_ITEM_SECTION = 12
         const val DETAILS_ITEM_THIRD = 13
         const val DETAILS_ITEM_FOUR = 14
         private const val MAX_GENRE_CHIPS = 3
+        private const val DESCRIPTION_LINES = 4
     }
 
     // Adapter-scoped: a per-ViewHolder flag was reset whenever notifyItemChanged handed the header
     // a fresh holder, which pulled focus back to Watch on every bookmark toggle.
     private var initialFocusDone = false
+
+    var header = HeaderState()
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyRow(0)
+        }
 
     /** Call when the screen's view is (re)created, so returning from a child screen re-lands focus. */
     fun resetInitialFocus() {
@@ -125,7 +140,7 @@ class MovieDetailsAdapter(
                 if (item is DetailCategory && item.viewType == DETAILS_ITEM_HEADER) {
                     val claimInitialFocus = !initialFocusDone
                     initialFocusDone = true
-                    holder.bind(item, detailsButtonListener, claimInitialFocus)
+                    holder.bind(item, header, detailsButtonListener, claimInitialFocus)
                 }
             }
 
@@ -306,23 +321,39 @@ class MovieDetailsAdapter(
 
     class ItemPlayDetailsHeaderViewHolder(private val binding: ItemPlayDetailsHeaderBinding) :
         RecyclerView.ViewHolder(binding.root) {
-        private var isOn = false
-        private var isPlay = true
-
         @SuppressLint("SetTextI18n")
         fun bind(
             item: DetailCategory,
+            state: HeaderState,
             interfaceListener: DetailsInterface,
             claimInitialFocus: Boolean
         ) {
-            val preferenceManager = PreferenceManager()
+            val context = binding.root.context
             binding.backBtn.setOnClickListener {
                 interfaceListener.onCancelButtonClicked()
             }
             binding.bookmark.setOnClickListener {
-                interfaceListener.onBookMarkClicked(item, bookmark)
+                interfaceListener.onBookMarkClicked(item, state.saved)
             }
-            binding.icBookmark.setImageResource(if (bookmark) R.drawable.ic_bookmark_fill else R.drawable.ic_bookmark)
+            binding.icBookmark.setImageResource(if (state.saved) R.drawable.ic_bookmark_fill else R.drawable.ic_bookmark)
+            binding.bookmark.contentDescription =
+                context.getString(if (state.saved) R.string.my_list_remove else R.string.my_list_add)
+
+            binding.listsButton.setOnClickListener { interfaceListener.onListsClicked() }
+            binding.listsButton.contentDescription =
+                state.status?.let { context.getString(it.label) } ?: context.getString(R.string.list_add_title)
+            binding.listsLabel.isVisible = state.status != null
+            state.status?.let { binding.listsLabel.setText(it.label) }
+
+            binding.trailerButton.isVisible = state.trailerId != null
+            binding.trailerButton.setOnClickListener { interfaceListener.onTrailerButtonClicked(item) }
+
+            val unplayable = Unplayable.from(item.content.playable, item.content.playableReason)
+            binding.watchButton.isVisible = unplayable == null
+            binding.findElsewhereButton.isVisible = unplayable != null
+            binding.findElsewhereButton.setOnClickListener { interfaceListener.onFindElsewhereClicked(item) }
+            binding.unplayableNotice.isVisible = unplayable != null
+            unplayable?.let { binding.unplayableReason.setText(it.reason) }
 
             binding.watchButton.setOnClickListener {
                 item.content.id.let {
@@ -336,28 +367,6 @@ class MovieDetailsAdapter(
                         )
                     }
                 }
-            }
-            // No trailer means no player behind these two, so they toggled their own
-            // icons and controlled nothing. On a TV that is worse than a no-op: they
-            // sit in the D-pad path and swallow a focus stop on the way to Watch.
-            val hasTrailer = trailer.isNotBlank()
-            binding.buttonSound.isVisible = hasTrailer
-            binding.buttonPlay.isVisible = hasTrailer
-
-            binding.buttonSound.setOnClickListener {
-                if (!isOn) binding.iconSound.setImageResource(R.drawable.ic_sound) else binding.iconSound.setImageResource(
-                    R.drawable.ic_no_sound
-                )
-                isOn = !isOn
-                interfaceListener.onSoundButtonClicked(isOn)
-            }
-
-            binding.buttonPlay.setOnClickListener {
-                if (!isPlay) binding.iconPlay.setImageResource(R.drawable.ic_play) else binding.iconPlay.setImageResource(
-                    R.drawable.ic_play_for_button
-                )
-                isPlay = !isPlay
-                interfaceListener.onPauseButtonClicked(isPlay)
             }
             val density = binding.root.resources.displayMetrics.density
             fun dp(value: Int) = (value * density).toInt()
@@ -394,10 +403,16 @@ class MovieDetailsAdapter(
             // genres would simply be clipped off the end.
             genres.take(MAX_GENRE_CHIPS).forEach { container.addView(chip(it)) }
             // Episode count — only when known.
-            item.content.episodes?.let { if (it > 0) container.addView(chip("Episodes: $it")) }
+            item.content.episodes?.let {
+                if (it > 1 || (it == 1 && item.content.isSeries)) {
+                    container.addView(chip(container.context.getString(R.string.detail_episodes, it)))
+                }
+            }
             container.isVisible = container.childCount > 0
 
             binding.filmTitleTv.text = item.content.title
+            // The notice needs the room: a header taller than the screen loses its buttons.
+            binding.filmDescriptionTv.setLines(if (unplayable == null) DESCRIPTION_LINES else 2)
             binding.filmDescriptionTv.text = item.content.description
             binding.filmDescriptionTv.isVisible = !item.content.description.isNullOrBlank()
 
@@ -405,8 +420,10 @@ class MovieDetailsAdapter(
             // pick backBtn as the first focusable descendant). One-shot so bookmark toggles
             // (notifyItemChanged(0)) don't steal focus back to Watch every time.
             if (claimInitialFocus) {
-                binding.watchButton.post {
-                    if (!binding.root.hasFocus()) binding.watchButton.requestFocus()
+                val first = if (unplayable == null) binding.watchButton else binding.findElsewhereButton
+                first.post {
+                    // The grid hands its focus to Back as soon as the row is laid out.
+                    if (!binding.root.hasFocus() || binding.backBtn.hasFocus()) first.requestFocus()
                 }
             }
         }
@@ -483,16 +500,6 @@ class MovieDetailsAdapter(
         castList.clear()
         castList.addAll(cast)
         notifyRow(2)
-    }
-
-    fun updateTrailer(it: String) {
-        trailer = it
-        notifyRow(0)
-    }
-
-    fun updateBookmark(it: Boolean?) {
-        bookmark = it ?: false
-        notifyRow(0)
     }
 
     // Cast / recommendations can resolve before the detail itself, i.e. before the rows exist.

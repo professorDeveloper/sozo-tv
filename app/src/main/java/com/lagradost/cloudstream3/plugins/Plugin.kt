@@ -22,6 +22,15 @@ import android.content.res.Resources
  * fail to load — acceptable for v1 (vendor VideoClickAction later if needed).
  */
 abstract class Plugin : BasePlugin() {
+    companion object {
+        /**
+         * Upstream is built with the Compose compiler, which adds this field to every class. A
+         * plugin built the same way reads it while its own class initialises, so without it the
+         * plugin never loads: a third of the default repos did not.
+         */
+        const val `$stable`: Int = 8
+    }
+
     /** Called when the plugin is loaded. Default delegates to the no-arg load(). */
     @Throws(Throwable::class)
     open fun load(context: Context) {

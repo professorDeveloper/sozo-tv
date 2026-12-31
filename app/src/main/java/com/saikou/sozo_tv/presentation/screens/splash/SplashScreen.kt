@@ -213,7 +213,7 @@ class SplashScreen : Fragment() {
             // one within a second, while the CloudStream/Aniyomi repos are still downloading —
             // and if the app was closed before they finished, this early return used to mean
             // they never got a second chance. Resume the install behind Home instead.
-            if (!engine.defaultsInstalled()) engine.installDefaultsAsync()
+            if (!engine.defaultsInstalled()) engine.installDefaultsAsync() else engine.retryMissingAsync()
             navigateToMain()
             return
         }

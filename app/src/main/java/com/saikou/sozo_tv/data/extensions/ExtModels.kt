@@ -2,6 +2,7 @@ package com.saikou.sozo_tv.data.extensions
 
 import android.util.Log
 import com.saikou.sozo_tv.domain.player.SubtitleCipher
+import com.saikou.sozo_tv.engine.server.ApisozoException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,6 +35,8 @@ data class ExtProvider(
     val browseOnlyReason: String? = null,
     val extractorName: String? = null,
     val extractorScope: String? = null,
+    /** What a server source carries: "anime", "movies", "tmdb" or "other". */
+    val category: String? = null,
 ) {
     val isAniyomi get() = id.startsWith("an:")
     val isServer get() = mode == "server"
@@ -113,6 +116,12 @@ data class ExtDetail(
     val episodes: List<ExtEpisode>,
     val anilistId: Int? = null,
     val malId: Int? = null,
+    /** False when the source said outright that it has nothing to play here. */
+    val playable: Boolean = true,
+    /** A code such as "SOURCE_NO_PLAYER" to word for the viewer, or the source's own sentence. */
+    val playableReason: String? = null,
+    /** Set when the title loaded but the call for its episodes failed. */
+    val episodesError: Exception? = null,
 )
 
 data class ExtVideoSource(
@@ -227,6 +236,7 @@ internal object ExtParser {
                 browseOnlyReason = o.strOrNull("browseOnlyReason"),
                 extractorName = extractor?.strOrNull("name"),
                 extractorScope = extractor?.strOrNull("scope"),
+                category = o.strOrNull("category"),
             )
         }
     }
@@ -347,6 +357,11 @@ internal object ExtParser {
             cast = cast,
             related = cards(o.optJSONArray("related")),
             episodes = eps,
+            playable = o.optBoolean("playable", true),
+            playableReason = o.strOrNull("playableReason"),
+            episodesError = o.optJSONObject("episodesError")?.let {
+                ApisozoException(it.intOrNull("status"), it.strOrNull("code"), it.optString("message"))
+            },
         )
     }
 

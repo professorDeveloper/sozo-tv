@@ -1,6 +1,5 @@
 package com.saikou.sozo_tv.presentation.screens.episodes
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
@@ -13,20 +12,31 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AnimationUtils
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import androidx.navigation.navOptions
+import androidx.recyclerview.widget.RecyclerView
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.adapters.EpisodeTabAdapter
 import com.saikou.sozo_tv.adapters.SeriesPageAdapter
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
+import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.local.pref.PreferenceManager
 import com.saikou.sozo_tv.databinding.EpisodeScreenBinding
+import com.saikou.sozo_tv.domain.detail.Unplayable
+import com.saikou.sozo_tv.domain.player.EpisodeSpot
+import com.saikou.sozo_tv.domain.player.HistoryShelf
 import com.saikou.sozo_tv.parser.models.Data
 import com.saikou.sozo_tv.parser.models.Part
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import com.saikou.sozo_tv.parser.models.ShowResponse
 import com.saikou.sozo_tv.presentation.activities.ProfileActivity
+import com.saikou.sozo_tv.presentation.screens.detail.reason
 import com.saikou.sozo_tv.presentation.viewmodel.EpisodeViewModel
 import com.saikou.sozo_tv.utils.autoFitColumns
 import com.saikou.sozo_tv.utils.LocalData
@@ -36,6 +46,7 @@ import com.saikou.sozo_tv.utils.Resource
 import com.saikou.sozo_tv.utils.humanError
 import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.visible
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -45,25 +56,38 @@ class EpisodeScreen : Fragment() {
     private val viewModel: EpisodeViewModel by viewModel()
     private val engine: ExtensionEngine by inject()
     private val args: EpisodeScreenArgs by navArgs()
-    private lateinit var adapter: SeriesPageAdapter
-    private lateinit var categoriesAdapter: EpisodeTabAdapter
-    private lateinit var currentMediaId: String
-    private var selectedPosition = 0
+    private val adapter = SeriesPageAdapter()
+    private val categoriesAdapter = EpisodeTabAdapter()
     private var currentMedia: ShowResponse? = null
-    private var requestedPage = -1
-    private var episodeObserverBound = false
+    private var mediaObserved = false
+
+    /** The episode opened from here last. Outlives the view, which the player takes the place of. */
+    private var opened: EpisodeSpot? = null
+    private var openedAt = 0L
+
+    /** Where the viewer is to be put once the rows are in, and whether that has happened. */
+    private var landing: EpisodeSpot? = null
+    private var landingKnown = false
+    private var landedAt = RecyclerView.NO_POSITION
+
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
         _binding = EpisodeScreenBinding.inflate(inflater, container, false)
-        // The fragment outlives its view (player round-trip), but the observers are bound to the
-        // view lifecycle — so the "already wired / already loaded" latches have to reset with it.
-        episodeObserverBound = false
-        requestedPage = -1
+        mediaObserved = false
+        landing = null
+        landingKnown = false
+        landedAt = RecyclerView.NO_POSITION
         return binding.root
     }
 
-    @SuppressLint("SetTextI18n")
+    override fun onDestroyView() {
+        binding.topContainer.adapter = null
+        binding.tabRv.adapter = null
+        _binding = null
+        super.onDestroyView()
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         binding.backBtn.setOnClickListener {
@@ -93,26 +117,52 @@ class EpisodeScreen : Fragment() {
                 intent.putExtra(ProfileActivity.EXTRA_OPEN_SETTINGS, true)
                 requireActivity().startActivity(intent)
             }
+            binding.placeHolder.placeHolderBtn.requestFocus()
         } else {
-            initializeAnimeSource(currentSource)
+            showSourceName(currentSource)
+            bindLists()
+            observeMedia()
         }
     }
 
-    private fun initializeAnimeSource(currentSource: String) {
-        // Show the real provider name (e.g. "AnimeOnsen"), not the "extension" sentinel
-        // that is persisted under LocalData.SOURCE to route through the ExtensionParser.
-        val displayName = engine.getActiveProviderName()?.takeIf { it.isNotBlank() } ?: currentSource
-        val sourceText = "Current Selected Source: $displayName"
-        binding.textView6.text = sourceText.highlightPart(
-            displayName, ContextCompat.getColor(requireContext(), R.color.orange)
-        )
+    /** The title's own source, which need not be the one that is active now. */
+    private fun showSourceName(fallback: String) {
+        val provider = viewModel.providerOf(args.mediaId) ?: engine.getActiveProvider()
+        binding.textView6.text = null
+        viewLifecycleOwner.lifecycleScope.launch {
+            val name = provider?.let { engine.providerName(it) } ?: fallback
+            binding.textView6.text = getString(R.string.episodes_source, name)
+                .highlightPart(name, ContextCompat.getColor(requireContext(), R.color.orange))
+        }
+    }
 
-        viewModel.loadMedia(args.mediaId, args.episodeTitle)
+    private fun bindLists() {
+        adapter.setOnItemClickedListener { episode, index -> openEpisode(episode, index) }
+        categoriesAdapter.setFocusedItemListener { _, index ->
+            opened = null
+            showPart(index, landOn = null)
+        }
+        // Five columns was fixed, so on a 1080p panel the row ended well short
+        // of the right edge. The count follows the width now, the same way the
+        // AniList grid already does.
+        binding.topContainer.autoFitColumns(itemWidthDp = 210, min = 3, max = 7)
+        binding.topContainer.adapter = adapter
+        binding.tabRv.adapter = categoriesAdapter
+        // "Wrong Title?" search removed — the exact selected media is loaded directly.
+        binding.wrongTitleContainer.gone()
+    }
+
+    private fun observeMedia() {
+        // Back from the player the title is already here, and so are its episodes.
+        if (viewModel.dataFound.value == null) viewModel.loadMedia(args.mediaId, args.episodeTitle)
         viewModel.dataFound.observe(viewLifecycleOwner) { dataFound ->
             when (dataFound) {
                 is Resource.Error -> {
                     binding.loadingLayout.gone()
-                    showEpisodeError(dataFound.throwable) {
+                    val message = if (dataFound.throwable is NoSuchElementException) {
+                        getString(R.string.empty_not_found)
+                    } else requireContext().humanError(dataFound.throwable)
+                    showEpisodeError(message) {
                         viewModel.loadMedia(args.mediaId, args.episodeTitle)
                     }
                 }
@@ -126,36 +176,17 @@ class EpisodeScreen : Fragment() {
                 }
 
                 is Resource.Success -> {
-                    val mediaText = "Selected Media: ${dataFound.data.name}"
-                    binding.textView7.gone()
-                    val anim = AnimationUtils.loadAnimation(requireContext(), R.anim.fade_in)
-                    binding.textView7.text = mediaText.highlightPart(
-                        dataFound.data.name, ContextCompat.getColor(requireContext(), R.color.red80)
+                    val name = dataFound.data.name
+                    binding.textView7.text = name.highlightPart(
+                        name, ContextCompat.getColor(requireContext(), R.color.red80)
                     )
                     binding.textView7.visible()
-                    binding.textView7.startAnimation(anim)
-                    currentMediaId = dataFound.data.link
+                    binding.textView7.startAnimation(
+                        AnimationUtils.loadAnimation(requireContext(), R.anim.fade_in)
+                    )
                     currentMedia = dataFound.data
-                    if (!::adapter.isInitialized) {
-                        adapter = SeriesPageAdapter(localEpisode = viewModel.epListFromLocal)
-                        adapter.setOnItemClickedListener { episode, index ->
-                            openEpisode(episode, index)
-                        }
-                    }
-                    // "Wrong Title?" search removed — the exact selected media is loaded directly.
-                    binding.wrongTitleContainer.gone()
-
-                    if (binding.topContainer.adapter !== adapter) {
-        // Five columns was fixed, so on a 1080p panel the row ended well short
-        // of the right edge. The count follows the width now, the same way the
-        // AniList grid already does.
-        binding.topContainer.autoFitColumns(itemWidthDp = 210, min = 3, max = 7)
-                        binding.topContainer.adapter = adapter
-                    }
                     binding.placeHolder.root.gone()
-                    binding.loadingLayout.gone()
-                    observeEpisodes()
-                    loadPage(selectedPosition)
+                    observeEpisodes(dataFound.data)
                 }
 
                 else -> {}
@@ -163,8 +194,11 @@ class EpisodeScreen : Fragment() {
         }
     }
 
-    private fun openEpisode(episode: Data, index: Int) {
+    /** With [leave] this page goes away, so Back in the player leads to the title. */
+    private fun openEpisode(episode: Data, index: Int, leave: Boolean = false) {
         val media = currentMedia ?: return
+        opened = EpisodeSpot(viewModel.part, episode.session, index)
+        openedAt = System.currentTimeMillis()
         findNavController().navigate(
             EpisodeScreenDirections.actionEpisodeScreenToSeriesPlayerScreen(
                 id = episode.session ?: "",
@@ -172,45 +206,38 @@ class EpisodeScreen : Fragment() {
                 name = media.name,
                 currentEpisode = (episode.episode ?: 0).toString(),
                 image = episode.snapshot ?: LocalData.anime404,
-                seriesMainId = currentMediaId,
-                currentPage = selectedPosition + 1,
+                seriesMainId = media.link,
+                currentPage = viewModel.part + 1,
                 currentIndex = index
-            )
+            ),
+            if (leave) navOptions { popUpTo(R.id.episodeScreen) { inclusive = true } } else null
         )
     }
 
-    private fun loadPage(position: Int) {
+    /** Shows the block of episodes at [part] and leaves the viewer on [landOn], or at its start. */
+    private fun showPart(part: Int, landOn: EpisodeSpot?) {
         val media = currentMedia ?: return
-        if (requestedPage == position) return
-        requestedPage = position
-        selectedPosition = position
-        viewModel.loadEpisodeByPage(position + 1, currentMediaId, media)
+        landing = landOn
+        landedAt = RecyclerView.NO_POSITION
+        viewModel.loadPart(part, media)
     }
 
-    @SuppressLint("SetTextI18n")
-    private fun observeEpisodes() {
-        // Registered once: this used to be wired up inside the dataFound observer, so every
-        // re-emission stacked another observer and re-delivered the same page repeatedly.
-        if (episodeObserverBound) return
-        episodeObserverBound = true
+    private fun observeEpisodes(media: ShowResponse) {
+        if (mediaObserved) return
+        mediaObserved = true
         viewModel.episodeData.observe(viewLifecycleOwner) { result ->
             when (result) {
                 is Resource.Error -> {
-                    // Clear the latch so re-selecting the same part retries instead of no-opping.
-                    val failedPage = requestedPage
-                    requestedPage = -1
                     binding.loadingLayout.gone()
-                    showEpisodeError(result.throwable) {
-                        if (failedPage >= 0) loadPage(failedPage)
-                    }
+                    showEpisodeError(requireContext().humanError(result.throwable), ::retryPart)
                 }
 
                 Resource.Loading -> {
                     binding.placeHolder.root.gone()
                     binding.loadingText.text = getString(R.string.episodes_are_loading)
-                    // Only take the screen over while there is nothing to show. Hiding a populated
-                    // grid on every page switch threw D-pad focus back out of the list.
-                    if (adapter.itemCount == 0) {
+                    // The grid stays while the viewer is on the tabs above it. Anywhere else it
+                    // would be one part swapped for another under them.
+                    if (!binding.tabRv.hasFocus() || !binding.topContainer.isVisible) {
                         binding.loadingLayout.visible()
                         binding.topContainer.gone()
                     }
@@ -218,21 +245,71 @@ class EpisodeScreen : Fragment() {
 
                 is Resource.Success -> {
                     binding.loadingLayout.gone()
-                    binding.placeHolder.root.gone()
-                    val lastPage = result.data.last_page ?: return@observe
-                    val episodes = result.data.data ?: return@observe
-                    binding.topContainer.visible()
-                    adapter.updateEpisodeItems(episodes)
-                    if (lastPage <= 1) {
-                        binding.tabRv.gone()
-                    } else {
-                        bindPartTabs(lastPage, result.data.total ?: 0)
+                    val episodes = result.data.data.orEmpty()
+                    if (viewModel.isLoneFilm(media, result.data)) {
+                        openEpisode(episodes.single(), 0, leave = true)
+                        return@observe
                     }
+                    val lastPage = result.data.last_page ?: 1
+                    if (lastPage <= 1) binding.tabRv.gone()
+                    else bindPartTabs(lastPage, result.data.total)
+                    if (episodes.isEmpty()) {
+                        val why = Unplayable.from(result.data.playable, result.data.playableReason)
+                        showEpisodeError(getString(why?.reason ?: R.string.episodes_none), ::retryPart)
+                        return@observe
+                    }
+                    binding.placeHolder.root.gone()
+                    binding.topContainer.visible()
+                    adapter.submitList(episodes, ::land)
                 }
 
                 else -> {}
             }
         }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.history().collect { rows -> followHistory(rows, media.link) }
+            }
+        }
+    }
+
+    private fun retryPart() = showPart(viewModel.part.coerceAtLeast(0), landing)
+
+    /**
+     * The history says which episode the viewer belongs on, and how far each one was watched.
+     * The player saves its last position while this screen is already back, so it is followed
+     * rather than read once — but only for as long as the viewer has not moved.
+     */
+    private fun followHistory(rows: List<WatchHistoryEntity>, link: String) {
+        adapter.setProgress(rows.associate { it.session to (it.lastPosition to it.totalDuration) })
+        val spot = EpisodeSpot.of(HistoryShelf.lastWatched(rows, link), opened, openedAt)
+        val first = !landingKnown
+        landingKnown = true
+        val moved = landedAt != RecyclerView.NO_POSITION && binding.topContainer.selectedPosition != landedAt
+        when {
+            !first && (spot == landing || opened == null || moved || binding.tabRv.hasFocus()) -> return
+            viewModel.part < 0 || (spot != null && spot.part != viewModel.part) ->
+                showPart(spot?.part ?: 0, spot)
+            else -> {
+                landing = spot
+                landedAt = RecyclerView.NO_POSITION
+                land()
+            }
+        }
+    }
+
+    /** Puts the viewer on the episode they belong on, once both it and the rows are known. */
+    private fun land() {
+        val b = _binding ?: return
+        val episodes = adapter.episodes
+        if (!landingKnown || landedAt != RecyclerView.NO_POSITION || episodes.isEmpty() ||
+            viewModel.episodeData.value !is Resource.Success
+        ) return
+        val index = landing?.indexIn(episodes) ?: 0
+        landedAt = index
+        b.topContainer.setSelectedPosition(index)
+        if (b.tabRv.hasFocus()) return
+        b.topContainer.post { _binding?.topContainer?.requestFocus() }
     }
 
     /**
@@ -251,20 +328,12 @@ class EpisodeScreen : Fragment() {
             partList.add(Part("$first-$last", i))
         }
         binding.tabRv.visible()
-        if (!::categoriesAdapter.isInitialized) {
-            categoriesAdapter = EpisodeTabAdapter()
-            categoriesAdapter.setFocusedItemListener { _, i -> loadPage(i) }
-        }
-        if (binding.tabRv.adapter !== categoriesAdapter) {
-            binding.tabRv.adapter = categoriesAdapter
-        }
-
         if (categoriesAdapter.itemCount != partList.size) {
             categoriesAdapter.submitList(partList)
         }
-        categoriesAdapter.setSelectedPosition(selectedPosition)
+        categoriesAdapter.setSelectedPosition(viewModel.part)
         if (!binding.tabRv.hasFocus()) {
-            binding.tabRv.scrollToPosition(selectedPosition)
+            binding.tabRv.setSelectedPosition(viewModel.part)
         }
     }
 
@@ -315,11 +384,12 @@ class EpisodeScreen : Fragment() {
      * was Back — and the placeholder button still carried whatever listener the
      * no-source path last attached to it.
      */
-    private fun showEpisodeError(cause: Throwable?, retry: () -> Unit) {
+    private fun showEpisodeError(message: String, retry: () -> Unit) {
         val b = _binding ?: return
+        b.topContainer.gone()
         b.placeHolder.root.visible()
         b.placeHolder.placeHolderImg.setImageResource(R.drawable.ic_network_error)
-        b.placeHolder.placeholderTxt.text = requireContext().humanError(cause)
+        b.placeHolder.placeholderTxt.text = message
         b.placeHolder.placeHolderBtn.visible()
         b.placeHolder.customButton.text = getString(R.string.retry)
         b.placeHolder.placeHolderBtn.setOnClickListener {

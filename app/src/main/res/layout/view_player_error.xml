@@ -40,8 +40,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:ellipsize="end"
             android:gravity="center"
             android:lineSpacingExtra="2dp"
+            android:maxLines="3"
             android:textColor="@color/netflix_gray"
             android:textSize="@dimen/tv_text_body"
             tools:text="Connection lost. Check your network and try again." />

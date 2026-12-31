@@ -57,7 +57,7 @@ FORMAT = re.compile(r'%(?:\d+\$)?[.\d]*[a-zA-Z]')
 def load(directory):
     """name -> the text that carries the format specifiers."""
     out = {}
-    for path in sorted(directory.glob('strings*.xml')):
+    for path in sorted(directory.glob('*.xml')):
         root = ET.parse(path).getroot()
         for node in root.findall('string'):
             out[node.get('name')] = ''.join(node.itertext())

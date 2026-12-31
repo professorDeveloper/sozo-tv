@@ -61,6 +61,10 @@ class Event<T> {
     operator fun plusAssign(listener: (T) -> Unit) {
         listeners += listener
     }
+
+    operator fun minusAssign(listener: (T) -> Unit) {
+        listeners -= listener
+    }
 }
 
 /**

@@ -53,16 +53,20 @@
                     android:id="@+id/textView6"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
                     android:fontFamily="@font/days"
-                    android:text="@string/sources"
+                    android:maxLines="1"
                     android:textColor="#FFFFFF"
-                    android:textSize="@dimen/tv_text_subtitle" />
+                    android:textSize="@dimen/tv_text_subtitle"
+                    tools:text="@string/sources" />
 
                 <TextView
                     android:id="@+id/textView7"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
                     android:fontFamily="@font/days"
+                    android:maxLines="1"
                     android:textColor="#FFFFFF"
                     android:textSize="@dimen/tv_text_body"
                     tools:text="@string/sources" />
@@ -111,6 +115,7 @@
             android:orientation="horizontal"
             android:paddingVertical="4dp"
             android:paddingStart="8dp"
+            android:saveEnabled="false"
             android:visibility="gone"
             app:focusOutEnd="true"
             app:focusOutFront="true"
@@ -134,6 +139,7 @@
             android:paddingHorizontal="8dp"
             android:paddingTop="8dp"
             android:paddingBottom="8dp"
+            android:saveEnabled="false"
             android:visibility="visible"
             app:focusOutFront="true"
             app:numberOfColumns="5"

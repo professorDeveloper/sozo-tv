@@ -17,6 +17,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -79,6 +80,13 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
     fun getActiveProviderName(): String? {
         prefs.getString(KEY_PROVIDER_NAME, null)?.ifEmpty { null }?.let { return it }
         return getActiveProvider()?.let { deriveName(it) }
+    }
+
+    /** What the viewer knows [id] as, active or not. */
+    suspend fun providerName(id: String): String {
+        if (id == getActiveProvider()) getActiveProviderName()?.let { return it }
+        val listed = runCatching { providers(groupForProvider(id)) }.getOrDefault(emptyList())
+        return listed.firstOrNull { it.id == id }?.name?.ifBlank { null } ?: deriveName(id)
     }
 
     private fun deriveName(id: String): String = id.substringAfter(':', id)
@@ -167,6 +175,14 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
                 .async { ensureDefaultsInstalled(progress = progress) }
                 .also { defaultsInstall = it }
         }
+
+    /** See [ExtBackend.retryMissing]. Waits until the viewer has had Home to themselves for a while. */
+    fun retryMissingAsync() {
+        installScope.launch {
+            delay(RETRY_AFTER_MS)
+            backendForGroup(ExtGroup.CLOUDSTREAM)?.run { ensureLoaded(); retryMissing() }
+        }
+    }
 
     /** True once a source has been picked — used to decide whether first-launch setup is needed. */
     fun hasActiveProvider(): Boolean = getActiveProvider() != null
@@ -408,6 +424,10 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         ExtParser.media(b.loadLinksJson(provider, mediaRef))
     }
 
+    /** What another device can resolve in place of [mediaRef]: a film's reference here is this TV's own. */
+    fun sharedReference(provider: String, mediaRef: String): String =
+        if (groupForProvider(provider) == ExtGroup.SERVER) serverHost.serverReference(provider, mediaRef) else mediaRef
+
     suspend fun aniyomiConfigurable(provider: String): ConfigurableAnimeSource? =
         withContext(Dispatchers.IO) {
             aniyomiRepos.ensureLoaded()
@@ -419,13 +439,14 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         private const val KEY_PROVIDER = "active_provider"
         private const val KEY_PROVIDER_NAME = "active_provider_name"
         private const val HOME_TIMEOUT_MS = 25_000L
+        private const val RETRY_AFTER_MS = 15_000L
 
         // 45s, not 20s: a long-running series is one page with a thousand
         // episodes on it, and parsing that on a TV box legitimately takes
         // longer than a season of twelve. One Piece and Slime failed on
         // AnimeKai for no reason other than this ceiling, while the same
         // titles loaded on the phone.
-        private const val DETAIL_TIMEOUT_MS = 45_000L
+        const val DETAIL_TIMEOUT_MS = 45_000L
 
         private const val MAX_GLOBAL_PROVIDERS = Int.MAX_VALUE
 

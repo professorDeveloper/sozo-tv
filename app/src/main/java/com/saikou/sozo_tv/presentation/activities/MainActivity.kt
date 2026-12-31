@@ -29,6 +29,8 @@ import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.remote.remote.RemoteCommand
 import com.saikou.sozo_tv.data.repository.RemoteControlManager
 import com.saikou.sozo_tv.data.repository.HouseholdProfileRepository
+import com.saikou.sozo_tv.data.repository.WatchHistorySyncRepository
+import com.saikou.sozo_tv.domain.lists.AccountSource
 import com.saikou.sozo_tv.presentation.profiles.ProfileAvatarResources
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
@@ -42,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private val remote: RemoteControlManager by inject()
     private val engine: ExtensionEngine by inject()
     private val householdProfiles: HouseholdProfileRepository by inject()
+    private val historySync: WatchHistorySyncRepository by inject()
     private var _binding: ActivityMainBinding? = null
     private var headerBinding: ContentHeaderMenuMainTvBinding? = null
     private val binding get() = _binding!!
@@ -55,6 +58,12 @@ class MainActivity : AppCompatActivity() {
         setupNavigation()
         setupBackBehaviour()
         observeRemote()
+    }
+
+    /** Continue Watching is on this screen, and the phone may have moved on since it was last here. */
+    override fun onStart() {
+        super.onStart()
+        historySync.syncAsync()
     }
 
     /**
@@ -130,7 +139,7 @@ class MainActivity : AppCompatActivity() {
     private fun openTitle(command: RemoteCommand) {
         val title = command.title?.takeIf { it.isNotBlank() }
         val url = command.contentUrl?.takeIf { it.isNotBlank() }
-        val provider = command.provider?.takeIf { it.isNotBlank() }?.let(::tvProviderId)
+        val provider = command.provider?.takeIf { it.isNotBlank() }?.let(AccountSource::onTv)
         if (url == null || provider == null) {
             title?.let(::openSearch)
             return
@@ -150,14 +159,6 @@ class MainActivity : AppCompatActivity() {
                 title?.let(::openSearch)
             }
         }
-    }
-
-    /** The phone's source ids: `cs:`/`an:` match ours; a bare id is a Sozo server source. */
-    private fun tvProviderId(phoneProvider: String): String = when {
-        phoneProvider.startsWith("cs:") || phoneProvider.startsWith("an:") ||
-            phoneProvider.startsWith("sv:") -> phoneProvider
-        phoneProvider.contains(':') -> phoneProvider
-        else -> "sv:$phoneProvider"
     }
 
     private fun navigateHome() {

@@ -213,7 +213,7 @@ class WatchPartyActivity : AppCompatActivity() {
                     torrentHash = stream.hash; url = stream.url; type = "http"
                 }
                 if (source.signer != null) url = withContext(Dispatchers.IO) { UrlSigner.signedOrSelf(source.signer, url, headers) }
-                if (source.useWebViewSniff || WebViewStreamExtractor.needsExtraction(url)) {
+                if (source.useWebViewSniff || WebViewStreamExtractor.needsExtraction(url, type)) {
                     val sniffed = WebViewStreamExtractor.extract(this@WatchPartyActivity, url, headers) ?: error("Could not open the embedded player")
                     url = sniffed.url; headers = sniffed.headers; type = sniffed.playType
                 }
@@ -285,7 +285,9 @@ class WatchPartyActivity : AppCompatActivity() {
     }
     private fun contentFromIntent(): JSONObject? {
         val provider = intent.getStringExtra("provider") ?: return null
-        val ref = intent.getStringExtra("mediaRef") ?: return null
+        val ref = intent.getStringExtra("mediaRef")?.let {
+            ExtensionEngine.shared.sharedReference(if (':' in provider) provider else "sv:$provider", it)
+        } ?: return null
         return JSONObject().put("provider", provider.removePrefix("sv:")).put("mediaRef", PartyIdentity.reference(ref, intent.getStringExtra("contentUrl"))).apply {
             listOf("contentUrl", "title", "thumbnail", "type").forEach { key -> intent.getStringExtra(key)?.let { put(key, it) } }
             listOf("episode", "season").forEach { key -> if (intent.hasExtra(key)) put(key, intent.getIntExtra(key, 1)) }

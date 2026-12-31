@@ -3,6 +3,7 @@ package com.saikou.sozo_tv.engine.cloudstream
 import android.content.Context
 import android.content.res.AssetManager
 import android.content.res.Resources
+import android.os.Process
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import com.saikou.sozo_tv.R
@@ -21,6 +22,7 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.plugins.PluginManager as CsPluginManager
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.extractorApis
 import com.lagradost.nicehttp.ignoreAllSSLErrors
 import dalvik.system.PathClassLoader
 import org.json.JSONArray
@@ -126,15 +128,6 @@ class PluginHost(private val appContext: Context) {
     }
 
     /**
-     * The context a plugin's `load()` receives. CloudStream's own PluginManager passes the
-     * foreground `AppCompatActivity`, and plugins such as Aniworld/Jellyfin/ShowBox cast the
-     * argument to it directly — handing them the Application throws ClassCastException. The
-     * app context is only a fallback for the window where no activity is resumed.
-     */
-    private fun pluginLoadContext(): Context =
-        MyApp.currentActivity as? AppCompatActivity ?: appContext
-
-    /**
      * Load a downloaded .cs3; returns the provider names it registered.
      *
      * Serialised, and deliberately so. Two things here are not thread-safe and
@@ -163,6 +156,7 @@ class PluginHost(private val appContext: Context) {
         return try {
             try { file.setReadOnly() } catch (_: Throwable) {}
             val loader = PathClassLoader(file.absolutePath, appContext.classLoader)
+            PluginCrashGuard.watch(loader)
             val manifest = readManifest(loader) ?: run {
                 Log.e(TAG, "no manifest.json in ${file.name}"); return emptyList()
             }
@@ -189,15 +183,31 @@ class PluginHost(private val appContext: Context) {
                     assets, appContext.resources.displayMetrics, appContext.resources.configuration
                 )
             }
-            if (instance is Plugin) instance.load(pluginLoadContext()) else instance.load()
+            // Without a screen first. Given one, whole repos open donation popups and hidden web
+            // pages in it, and those keep drawing over whatever the viewer is doing. The few that
+            // cast it to AppCompatActivity before registering anything get it on a second try.
+            fun load(host: Context) = runCatching {
+                if (instance is Plugin) instance.load(host) else instance.load()
+            }.exceptionOrNull()
+            fun added() = synchronized(APIHolder.allProviders) {
+                APIHolder.allProviders.map { it.name }
+            }.filter { it !in before }
+
+            var loadError = load(appContext)
+            val screen = MyApp.currentActivity as? AppCompatActivity
+            if (loadError != null && screen != null && added().isEmpty()) loadError = load(screen)
+            val added = added()
+            // Many register their source first and their settings after: a throw from the second
+            // half leaves a working source.
+            if (loadError != null) {
+                if (added.isEmpty()) throw loadError
+                Log.w(TAG, "${file.name}: load() threw after registering $added", loadError)
+            }
             loaded[internalName] = instance
             // So a plugin walking PluginManager.getPluginsOnline() to find its own .cs3 — the
             // usual reason to call it — gets a real answer.
             CsPluginManager.record(internalName, file.absolutePath)
 
-            val added = synchronized(APIHolder.allProviders) {
-                APIHolder.allProviders.map { it.name }
-            }.filter { it !in before }
             pluginProviders[internalName] = added
             added.forEach { name ->
                 val api = synchronized(APIHolder.allProviders) { APIHolder.allProviders.first { it.name == name } }
@@ -217,6 +227,53 @@ class PluginHost(private val appContext: Context) {
             Log.e(TAG, "failed to load ${file.name}: ${Log.getStackTraceString(t)}")
             emptyList()
         }
+        }
+    }
+
+    /**
+     * Run a plugin once to learn its providers, then let it go; it is loaded again on first use.
+     *
+     * The default repos carry over a hundred plugins. Kept, they held their classes and threads
+     * for the whole first session, on boxes with a gigabyte of memory. Null when it failed to load.
+     */
+    fun discover(file: File, internalName: String, iconUrl: String?, repo: String?, lang: String?, nsfw: Boolean): List<PluginIndex.Provider>? {
+        val inUse = loaded.containsKey(internalName)
+        val owners = synchronized(metas) { metas.toMap() }
+        val names = atBackgroundPriority { loadCs3(file, internalName, iconUrl, repo, lang, nsfw) }
+        if (internalName in failed) return null
+        // Two repos may carry one provider: the first to bring it keeps it.
+        val taken = names.filter { name -> owners[name]?.let { it.internalName != internalName } == true }
+        taken.forEach { name -> metas[name] = owners.getValue(name) }
+        val found = (names - taken.toSet()).mapNotNull { name ->
+            metas[name]?.let { PluginIndex.Provider(name, it.lang.orEmpty(), it.nsfw) }
+        }
+        if (!inUse) unload(internalName)
+        return found
+    }
+
+    private fun unload(internalName: String) = synchronized(loadLock) {
+        val plugin = loaded.remove(internalName) ?: return@synchronized
+        val source = plugin.filename
+        runCatching { plugin.beforeUnload() }
+        runCatching {
+            synchronized(APIHolder.allProviders) {
+                APIHolder.allProviders.filter { it.sourcePlugin == source }.forEach(APIHolder::removePluginMapping)
+                APIHolder.allProviders.removeAll { it.sourcePlugin == source }
+            }
+            extractorApis.removeAll { it.sourcePlugin == source }
+        }
+        pluginProviders.remove(internalName)
+        CsPluginManager.forget(internalName)
+    }
+
+    /** Plugins are found out about while somebody is already using the app. */
+    private inline fun <T> atBackgroundPriority(block: () -> T): T {
+        val before = Process.getThreadPriority(Process.myTid())
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        try {
+            return block()
+        } finally {
+            Process.setThreadPriority(before)
         }
     }
 
@@ -326,10 +383,6 @@ class PluginHost(private val appContext: Context) {
         }
         return arr.toString()
     }
-
-    fun providerMetadata(name: String): JSONObject = metas[name]?.let {
-        JSONObject().put("lang", it.lang).put("nsfw", it.nsfw)
-    } ?: JSONObject()
 
     /**
      * "Genres" for the home chip row = the provider's MainPageData categories.

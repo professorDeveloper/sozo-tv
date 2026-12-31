@@ -17,6 +17,9 @@ interface ExtBackend {
     fun removeRepo(url: String): String
     fun checkUpdates(progress: ((Int, Int) -> Unit)?): JSONObject
 
+    /** Try once more, after an app update, what the version before it could not run. */
+    fun retryMissing() = Unit
+
     /**
      * Plugins this engine could not load this session, as `{internalName: reason}`.
      *
@@ -76,6 +79,7 @@ class CloudStreamBackend(
     override fun addRepo(url: String, progress: ((Int, Int) -> Unit)?) = repos.addRepo(url, progress)
     override fun removeRepo(url: String) = repos.removeRepo(url)
     override fun checkUpdates(progress: ((Int, Int) -> Unit)?) = repos.checkUpdates(progress)
+    override fun retryMissing() = repos.retryMissing()
     override fun loadErrorsJson() = host.lastErrorsJson()
 
     override suspend fun getMainPageJson(provider: String, page: Int) =

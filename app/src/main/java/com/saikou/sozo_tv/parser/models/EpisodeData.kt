@@ -1,5 +1,7 @@
 package com.saikou.sozo_tv.parser.models
 
+import com.saikou.sozo_tv.domain.player.EpisodePlace
+
 data class EpisodeData(
     val current_page: Int?,
     val `data`: List<Data>?,
@@ -9,7 +11,10 @@ data class EpisodeData(
     val per_page: Int,
     val prev_page_url: String?,
     val to: Int,
-    val total: Int
+    val total: Int,
+    /** False when the source has nothing to play for this title; [playableReason] says why. */
+    val playable: Boolean = true,
+    val playableReason: String? = null,
 )
 
 
@@ -50,6 +55,11 @@ data class Data(
     val session: String? = null,
     val snapshot: String? = null,
     val title: String? = null,
+    /** 0 when the source does not say. */
     val season: Int = 0,
-    val serverId: String = ""
+    val serverId: String = "",
+    /** What the phone numbers this episode in its history. Only for server sources. */
+    val historyNumber: Int? = null,
+    /** Set only when the show has several seasons. Worked out from the whole list, not one page. */
+    val place: EpisodePlace? = null,
 )

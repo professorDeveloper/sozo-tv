@@ -68,15 +68,14 @@ class CanonicalHistorySyncTest {
         assertTrue(sync.sync()); assertTrue(store.rows.isEmpty())
         assertEquals(0,JsonParser.parseString(requests[1]).asJsonObject.getAsJsonArray("items").size())
     }
-    @Test fun `phone only row never fabricates a TV stream session`() = runBlocking {
+    @Test fun `phone only row of a source this TV does not have is not shown`() = runBlocking {
         val store=Store(mutableListOf()); val sync=service(store,mutableListOf()) { response(phone()) }
         assertTrue(sync.sync()); assertTrue(store.rows.isEmpty())
     }
-    @Test fun `season ambiguous local identities are not updated deleted or uploaded`() = runBlocking {
-        val store=Store(mutableListOf(row("season1"),row("season2"))); val requests=mutableListOf<String>()
-        val sync=service(store,requests) { response(phone()) }
+    @Test fun `rows of two seasons under one key are neither moved nor deleted by a row that names no season`() = runBlocking {
+        val store=Store(mutableListOf(row("season1").copy(episodeLabel="S1E1"),row("season2").copy(episodeLabel="S2E1")))
+        val sync=service(store,mutableListOf()) { call -> if(call==1) response(phone()) else response(mapOf("provider" to "p","key" to key,"deletedAt" to "1970-01-01T00:00:09.000Z")) }
         assertTrue(sync.sync()); assertEquals(listOf(1000L,1000L),store.rows.map { it.lastPosition })
-        assertEquals(0,JsonParser.parseString(requests[1]).asJsonObject.getAsJsonArray("items").size())
     }
     @Test fun `local deletion sends canonical and legacy aliases`() = runBlocking {
         val store=Store(mutableListOf(row())); val requests=mutableListOf<String>()

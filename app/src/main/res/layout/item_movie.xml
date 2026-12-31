@@ -27,7 +27,7 @@
             android:layout_height="match_parent"
             android:foreground="@drawable/fg_imageview_item_movie"
             android:scaleType="center"
-            android:src="@drawable/joker" />
+            tools:src="@drawable/joker" />
 
         <TextView
             android:id="@+id/status_film_new_tv"

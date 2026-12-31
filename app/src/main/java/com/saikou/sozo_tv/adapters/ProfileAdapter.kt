@@ -77,7 +77,7 @@ class ProfileAdapter(
             binding.root.isFocusable = true
             binding.root.isFocusableInTouchMode = true
             binding.root.setOnClickListener {
-                val item = SectionItem("", 1)
+                val item = SectionItem(0, 1)
                 onSectionClick?.invoke(item, ProfileActivity.HOME_BUTTON)
             }
         }
@@ -135,7 +135,7 @@ class ProfileAdapter(
         }
 
         fun bind(section: SectionItem) {
-            binding.sectionTxt.text = section.sectionTitle
+            binding.sectionTxt.setText(section.sectionTitle)
             binding.sectionImg.setImageResource(section.sectionImg)
             // The rail tints icons to follow focus. A brand badge must keep its
             // own colours, so it opts out.

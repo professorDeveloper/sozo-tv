@@ -5,11 +5,13 @@ import com.google.gson.GsonBuilder
 import com.saikou.sozo_tv.BuildConfig
 import com.saikou.sozo_tv.data.local.pref.DeviceSessionStore
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
+import com.saikou.sozo_tv.data.extensions.ExtGroup
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.remote.anilist.AnilistGraphQlClient
 import com.saikou.sozo_tv.data.remote.anilist.AnilistLinkClient
 import com.saikou.sozo_tv.data.remote.mal.MalApiClient
 import com.saikou.sozo_tv.data.remote.mal.MalLinkClient
+import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.data.repository.MalLinkStore
 import com.saikou.sozo_tv.data.repository.MalRepository
 import com.saikou.sozo_tv.data.repository.MalTracker
@@ -28,6 +30,7 @@ import com.saikou.sozo_tv.data.repository.AnilistTracker
 import com.saikou.sozo_tv.data.repository.DeviceAuthRepository
 import com.saikou.sozo_tv.data.remote.remote.RemoteControlClient
 import com.saikou.sozo_tv.data.repository.RemoteControlManager
+import com.saikou.sozo_tv.data.repository.OldBookmarks
 import com.saikou.sozo_tv.data.repository.UserListsRepository
 import com.saikou.sozo_tv.data.repository.WatchHistorySyncRepository
 import com.saikou.sozo_tv.data.remote.profiles.ProfilesClient
@@ -97,9 +100,8 @@ val NetworkModule = module {
         )
     }
 
-    // Curated lists (Watch Later / Watched) — the first authenticated API the TV
-    // calls. Shares the auth client (platform TLS, no body logging) because it
-    // sends a bearer token; the token is read per-request through
+    // My List and the title statuses. Shares the auth client (platform TLS, no body
+    // logging) because it sends a bearer token; the token is read per-request through
     // DeviceAuthRepository so refreshes are picked up mid-session.
     single {
         UserListsClient(
@@ -109,7 +111,16 @@ val NetworkModule = module {
             tokenProvider = { get<DeviceAuthRepository>().accessToken() },
         )
     }
-    single { UserListsRepository(context = androidContext(), client = get(), profileStore = get()) }
+    single { OldBookmarks(databases = get()) }
+    single {
+        UserListsRepository(
+            context = androidContext(),
+            client = get(),
+            profileStore = get(),
+            account = { get<DeviceAuthRepository>().session.value?.userId },
+            bookmarks = { namespace -> get<OldBookmarks>().load(namespace).portable },
+        )
+    }
 
     // The phone's remote. Same auth client and per-request token as the other
     // authenticated APIs, so a mid-session refresh is picked up on reconnect.
@@ -137,6 +148,16 @@ val NetworkModule = module {
             client = get(),
             local = get(),
             profileStore = get(),
+            serverSources = {
+                runCatching { get<ExtensionEngine>().providers(ExtGroup.SERVER) }.getOrNull()?.ifEmpty { null }
+            },
+        )
+    }
+    single {
+        HistoryEpisodes(
+            local = get(),
+            profile = get<ActiveProfileStore>()::namespace,
+            load = get<ExtensionEngine>()::load,
         )
     }
 

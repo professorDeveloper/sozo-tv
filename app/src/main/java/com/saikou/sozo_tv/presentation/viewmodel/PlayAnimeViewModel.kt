@@ -10,6 +10,8 @@ import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.model.SubTitle
 import com.saikou.sozo_tv.data.model.VodMovieResponse
 import com.saikou.sozo_tv.data.repository.WatchHistorySyncRepository
+import com.saikou.sozo_tv.domain.player.RecoveryLadder
+import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
 import com.saikou.sozo_tv.parser.models.EpisodeData
 import com.saikou.sozo_tv.parser.models.ShowResponse
@@ -21,6 +23,7 @@ import com.saikou.sozo_tv.utils.Resource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -68,9 +71,14 @@ class PlayAnimeViewModel(
     val videoOptions = ArrayList<VideoOption>()
     var currentSelectedVideoOptionIndex: Int = 0
 
+    val recovery = RecoveryLadder()
+
     var isWatched: Boolean = false
     val isWatchedLiveData = MutableLiveData<Boolean>()
     var getWatchedHistoryEntity: WatchHistoryEntity? = null
+
+    /** An episode's reference today, with the row it was saved in under an older one. */
+    var reissued: Pair<String, WatchHistoryEntity>? = null
 
     var parser = AnimeSources.getCurrent()
     private var activeAnimeSourceKey: String? = null
@@ -112,7 +120,7 @@ class PlayAnimeViewModel(
                     }
                     allEpisodeData.postValue(Resource.Success(data))
                 } else {
-                    allEpisodeData.postValue(Resource.Error(IllegalStateException("No episodes returned")))
+                    allEpisodeData.postValue(Resource.Error(NoSuchElementException("No episodes returned")))
                 }
             }.onFailure { e ->
                 allEpisodeData.postValue(Resource.Error(asException(e)))
@@ -170,8 +178,12 @@ class PlayAnimeViewModel(
     }
 
     fun persistHistory(history: WatchHistoryEntity) {
+        val replaced = reissued?.takeIf { it.first == history.session }?.second
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            runCatching { watchHistoryRepository.addHistory(history) }
+            runCatching {
+                watchHistoryRepository.addHistory(history)
+                replaced?.let { watchHistoryRepository.removeHistory(it.session) }
+            }
                 .onFailure { Log.e(TAG, "persistHistory failed: ${it.message}", it) }
         }
     }
@@ -212,25 +224,48 @@ class PlayAnimeViewModel(
     suspend fun syncHistoryNow(): Boolean =
         runCatching { historySync.sync() }.getOrDefault(false)
 
-    fun updateQualityByIndex(rememberChoice: Boolean = true) {
-        if (videoOptions.isEmpty()) return
+    /** [fallback] off: this link or none, for a pick made while another one is playing well. */
+    fun updateQualityByIndex(rememberChoice: Boolean = true, fallback: Boolean = true) {
+        val options = videoOptions.toList()
+        if (options.isEmpty()) return
 
+        openLink {
+            val sourceKey = activeAnimeSourceKey ?: SourceManager().getCurrentSourceKey()
+            val option = options[currentSelectedVideoOptionIndex.coerceIn(0, options.lastIndex)]
+            val vod = if (fallback) buildVodWithFallback(options, sourceKey) else buildVodFromOption(option, sourceKey)
+            // A server that would not open must not be the first one tried from now on.
+            if (rememberChoice && options.getOrNull(currentSelectedVideoOptionIndex) === option) {
+                playbackPreferences.edit().putString(sourceKey,
+                    com.saikou.sozo_tv.domain.player.SourceSelection.label(option)).apply()
+            }
+            vod
+        }
+    }
+
+    /** Asks the source again for the episode's links; the ones it gave before may have expired. */
+    fun refreshLinks(episodeId: String, mediaId: String, episodeNum: Int?) {
+        requestedEpisodeNumber = episodeNum
+        openLink {
+            com.saikou.sozo_tv.engine.player.UrlSigner.clearCache()
+            val sourceKey = activeAnimeSourceKey ?: SourceManager().getCurrentSourceKey()
+            val options = resolveOptions(episodeId, mediaId, episodeNum)
+            currentSelectedVideoOptionIndex = recovery.adopt(options, maxHeight())
+            buildVodWithFallback(options, sourceKey)
+        }
+    }
+
+    private fun openLink(build: suspend () -> VodMovieResponse) {
+        episodeJob?.cancel()
         qualityJob?.cancel()
         qualityJob = viewModelScope.launch(Dispatchers.IO) {
             currentQualityEpisode.postValue(Resource.Loading)
-            runCatching {
-                val sourceKey = activeAnimeSourceKey ?: SourceManager().getCurrentSourceKey()
-                val idx = currentSelectedVideoOptionIndex.coerceIn(0, videoOptions.lastIndex)
-                if (rememberChoice) playbackPreferences.edit().putString(sourceKey,
-                    com.saikou.sozo_tv.domain.player.SourceSelection.label(videoOptions[idx])).apply()
-                buildVodWithFallback(videoOptions, sourceKey)
-            }.onSuccess { vod ->
+            runCatching { build() }.onSuccess { vod ->
                 ensureActive()
                 seriesResponse = vod
-                currentQualityEpisode.postValue(Resource.Success(vod))
+                currentQualityEpisode.deliver(Resource.Success(vod))
             }.onFailure { e ->
                 ensureActive()
-                currentQualityEpisode.postValue(Resource.Error(asException(e)))
+                currentQualityEpisode.deliver(Resource.Error(asException(e)))
             }
         }
     }
@@ -244,19 +279,18 @@ class PlayAnimeViewModel(
         requestedEpisodeNumber = episodeNum
         episodeJob?.cancel()
         qualityJob?.cancel()
+        recovery.reset()
+        // Until the new ones arrive, a server picked here would open the last episode's video.
+        videoOptions.clear()
+        videoOptionsData.value = emptyList()
         episodeJob = viewModelScope.launch(Dispatchers.IO) {
             currentEpisodeData.postValue(Resource.Loading)
             runCatching {
-                isWatched = watchHistoryRepository.isWatched(episodeId)
-                if (isWatched) {
-                    getWatchedHistoryEntity =
-                        watchHistoryRepository.getWatchHistoryByVideoUrl(episodeId)
-                    currentSelectedVideoOptionIndex =
-                        getWatchedHistoryEntity?.currentQualityIndex ?: 0
-                } else {
-                    currentSelectedVideoOptionIndex = 0
-                    getWatchedHistoryEntity = null
-                }
+                val saved = watchHistoryRepository.getWatchHistoryByVideoUrl(episodeId)
+                    ?: reissued?.takeIf { it.first == episodeId }?.second?.copy(session = episodeId)
+                getWatchedHistoryEntity = saved
+                isWatched = saved != null
+                currentSelectedVideoOptionIndex = saved?.currentQualityIndex ?: 0
 
                 val sourceKey = if (!isHistory) SourceManager().getCurrentSourceKey()
                 else getWatchedHistoryEntity?.source ?: SourceManager().getCurrentSourceKey()
@@ -264,49 +298,59 @@ class PlayAnimeViewModel(
                 activeAnimeSourceKey = sourceKey
                 parser = AnimeSources.getSourceById(sourceKey)
 
-                val options = parser.getEpisodeVideo(
-                    id = mediaId,
-                    epId = episodeId,
-                    epNum = episodeNum ?: -1
-                )
-                if (options.isEmpty()) throw IllegalStateException("No video options found")
-
-                (parser as? ExtensionParser)?.contentKind(mediaId)?.let {
-                    contentIsSeries = it.isSeries
-                    contentIsAnime = it.isAnime
-                }
-                videoOptionsData.postValue(options)
-                videoOptions.clear()
-                videoOptions.addAll(options)
-
+                val options = resolveOptions(episodeId, mediaId, episodeNum)
                 currentSelectedVideoOptionIndex =
                     com.saikou.sozo_tv.domain.player.SourceSelection.initial(options,
                         playbackPreferences.getString(sourceKey, null), currentSelectedVideoOptionIndex,
-                        playbackPreferences.getString("preferred_resolution", "auto").let { if (it == "lowest") -1 else it?.toIntOrNull() })
+                        maxHeight())
 
                 buildVodWithFallback(options, sourceKey)
             }.onSuccess { vod ->
                 ensureActive()
                 seriesResponse = vod
-                currentEpisodeData.postValue(Resource.Success(vod))
+                currentEpisodeData.deliver(Resource.Success(vod))
             }.onFailure { e ->
                 ensureActive()
-                currentEpisodeData.postValue(Resource.Error(asException(e)))
+                currentEpisodeData.deliver(Resource.Error(asException(e)))
             }
         }
     }
 
+    /** A posted value still arrives after its job was cancelled, as the next episode's video. */
+    private suspend fun MutableLiveData<Resource<VodMovieResponse>>.deliver(result: Resource<VodMovieResponse>) =
+        withContext(Dispatchers.Main) { value = result }
+
+    private suspend fun resolveOptions(
+        episodeId: String, mediaId: String, episodeNum: Int?
+    ): List<VideoOption> {
+        val options = parser.getEpisodeVideo(
+            id = mediaId,
+            epId = episodeId,
+            epNum = episodeNum ?: -1
+        )
+        currentCoroutineContext().ensureActive()
+        if (options.isEmpty()) throw IllegalStateException("${SourceReason.NO_PLAYER}: the source named no link")
+
+        (parser as? ExtensionParser)?.contentKind(mediaId)?.let {
+            contentIsSeries = it.isSeries
+            contentIsAnime = it.isAnime
+        }
+        videoOptionsData.postValue(options)
+        videoOptions.clear()
+        videoOptions.addAll(options)
+        return options
+    }
+
+    private fun maxHeight(): Int? =
+        playbackPreferences.getString("preferred_resolution", "auto").let { if (it == "lowest") -1 else it?.toIntOrNull() }
+
     private suspend fun buildVodWithFallback(options: List<VideoOption>, sourceKey: String): VodMovieResponse {
-        val failed = mutableSetOf<String>()
         while (true) {
-            val option = options[currentSelectedVideoOptionIndex]
-            try { return buildVodFromOption(option, sourceKey) }
+            val index = currentSelectedVideoOptionIndex
+            try { return buildVodFromOption(options[index], sourceKey) }
             catch (error: Exception) {
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                failed.add(option.videoUrl)
-                val next = com.saikou.sozo_tv.domain.player.SourceSelection.next(options,
-                    currentSelectedVideoOptionIndex, failed, false) ?: throw error
-                currentSelectedVideoOptionIndex = next
+                currentCoroutineContext().ensureActive()
+                currentSelectedVideoOptionIndex = recovery.unresolved(options, index) ?: throw error
             }
         }
     }
@@ -337,7 +381,7 @@ class PlayAnimeViewModel(
         var mime = if (torrentSource) MimeTypes.VIDEO_MP4 else option.mimeTypes.ifEmpty { MimeTypes.APPLICATION_M3U8 }
 
         if (option.useWebViewSniff ||
-            com.saikou.sozo_tv.engine.player.WebViewStreamExtractor.needsExtraction(url)
+            com.saikou.sozo_tv.engine.player.WebViewStreamExtractor.needsExtraction(url, option.streamType)
         ) {
             if (signer != null) {
                 url = withContext(Dispatchers.IO) {
@@ -354,7 +398,7 @@ class PlayAnimeViewModel(
                 patterns = directive.patterns,
                 blockHosts = directive.blockHosts,
             )
-            if (sniffed == null) throw IllegalStateException("No playable stream was found in the embedded player")
+            if (sniffed == null) throw IllegalStateException("${SourceReason.NO_PLAYER}: no playable stream was found in the embedded player")
             run {
                 url = sniffed.url
                 headers = sniffed.headers

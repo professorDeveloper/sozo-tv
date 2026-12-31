@@ -96,6 +96,36 @@
             app:layout_constraintStart_toStartOf="@+id/guideline25"
             app:layout_constraintTop_toBottomOf="@id/categoryContainer" />
 
+        <LinearLayout
+            android:id="@+id/unplayableNotice"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:visibility="gone"
+            app:layout_constraintEnd_toStartOf="@+id/guideline27"
+            app:layout_constraintStart_toStartOf="@+id/guideline25"
+            app:layout_constraintTop_toBottomOf="@id/film_description_tv">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/rubik_regular"
+                android:text="@string/unplayable_title"
+                android:textColor="@color/netflix_white"
+                android:textSize="@dimen/tv_text_subtitle"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/unplayableReason"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/rubik_regular"
+                android:textColor="@color/netflix_gray"
+                android:textSize="@dimen/tv_text_body" />
+        </LinearLayout>
+
 
         <LinearLayout
 
@@ -104,9 +134,25 @@
             android:layout_marginBottom="20dp"
             android:orientation="horizontal"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@+id/guideline27"
+            app:layout_constraintEnd_toStartOf="@+id/guideline28"
             app:layout_constraintStart_toStartOf="@+id/guideline25"
             app:layout_constraintTop_toBottomOf="@id/barrier2">
+
+            <TextView
+                android:id="@+id/findElsewhereButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:fontFamily="@font/days"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingHorizontal="16dp"
+                android:text="@string/detail_find_elsewhere"
+                android:textColor="@color/login_button_text_color"
+                android:textSize="@dimen/tv_text_body"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/watch_button"
@@ -169,62 +215,63 @@
             </LinearLayout>
 
 
+            <LinearLayout
+                android:id="@+id/listsButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="7dp"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="7dp">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:layout_width="25dp"
+                    android:layout_height="25dp"
+                    android:duplicateParentState="true"
+                    app:srcCompat="@drawable/ic_more_list"
+                    app:tint="@color/login_button_text_color" />
+
+                <TextView
+                    android:id="@+id/listsLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="6dp"
+                    android:duplicateParentState="true"
+                    android:fontFamily="@font/days"
+                    android:maxLines="1"
+                    android:textColor="@color/login_button_text_color"
+                    android:textSize="@dimen/tv_text_body"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/trailerButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="7dp"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:fontFamily="@font/days"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingHorizontal="16dp"
+                android:text="@string/detail_trailer"
+                android:textColor="@color/login_button_text_color"
+                android:textSize="@dimen/tv_text_body"
+                android:visibility="gone" />
+
             <Space
                 android:id="@+id/space"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1" />
         </LinearLayout>
-
-
-        <androidx.cardview.widget.CardView
-            android:id="@+id/buttonSound"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            app:cardBackgroundColor="@color/color_cardview"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-
-            app:layout_constraintEnd_toStartOf="@+id/guideline28"
-            app:layout_constraintTop_toBottomOf="@id/barrier2">
-
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/icon_sound"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_gravity="center"
-                android:duplicateParentState="true"
-                app:srcCompat="@drawable/ic_no_sound"
-                app:tint="@color/login_button_text_color" />
-
-        </androidx.cardview.widget.CardView>
-
-        <androidx.cardview.widget.CardView
-            android:id="@+id/buttonPlay"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-
-            android:layout_marginEnd="15dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-
-            app:cardBackgroundColor="@color/color_cardview"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:layout_constraintEnd_toStartOf="@+id/buttonSound"
-            app:layout_constraintTop_toBottomOf="@id/barrier2">
-
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/icon_play"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_gravity="center"
-                android:duplicateParentState="true"
-                app:srcCompat="@drawable/ic_play"
-                app:tint="@color/login_button_text_color" />
-        </androidx.cardview.widget.CardView>
 
 
         <androidx.constraintlayout.widget.Guideline
@@ -240,7 +287,7 @@
             android:layout_height="wrap_content"
             app:barrierDirection="bottom"
             app:barrierMargin="40dp"
-            app:constraint_referenced_ids="film_description_tv" />
+            app:constraint_referenced_ids="film_description_tv,unplayableNotice" />
 
         <androidx.constraintlayout.widget.Barrier
             android:id="@+id/barrier1"

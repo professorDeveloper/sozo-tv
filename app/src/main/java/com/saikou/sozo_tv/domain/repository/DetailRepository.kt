@@ -16,4 +16,7 @@ interface DetailRepository {
     suspend fun loadMovieOrSeriesRelations(id: Int, isMovie: Boolean): Result<List<MainModel>>
     suspend fun characterDetail(id: Int): Result<CastDetailModel>
     suspend fun creditDetail(id: Int): Result<CastDetailModel>
+
+    /** Drops a load still running for [id], so that the next one starts from the beginning. */
+    fun cancelLoad(id: Int)
 }

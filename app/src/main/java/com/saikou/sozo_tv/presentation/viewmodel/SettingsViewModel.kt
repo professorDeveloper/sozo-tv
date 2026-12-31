@@ -12,11 +12,11 @@ import com.saikou.sozo_tv.data.repository.AnilistConnection
 import com.saikou.sozo_tv.data.repository.AnilistRepository
 import com.saikou.sozo_tv.data.remote.mal.MalConnection
 import com.saikou.sozo_tv.data.repository.MalRepository
+import com.saikou.sozo_tv.data.remote.lists.UserListKind
 import com.saikou.sozo_tv.data.repository.DeviceAuthRepository
 import com.saikou.sozo_tv.data.repository.WatchHistorySyncRepository
 import com.saikou.sozo_tv.data.repository.UserListsRepository
 import com.saikou.sozo_tv.data.repository.HouseholdProfileRepository
-import com.saikou.sozo_tv.domain.repository.MovieBookmarkRepository
 import com.saikou.sozo_tv.domain.repository.ProfileRepository
 import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
 import com.saikou.sozo_tv.domain.repository.SettingsRepository
@@ -35,7 +35,6 @@ class SettingsViewModel(
     private val anilist: AnilistRepository,
     private val mal: MalRepository,
     private val history: WatchHistoryRepository,
-    private val bookmarks: MovieBookmarkRepository,
     private val householdProfiles: HouseholdProfileRepository,
 ) : ViewModel() {
 
@@ -68,7 +67,7 @@ class SettingsViewModel(
             runCatching {
                 AccountStats(
                     watched = history.getAllHistory().size,
-                    saved = bookmarks.getAllBookmarks().size,
+                    saved = userLists.items(UserListKind.FAVORITES).size,
                 )
             }.onSuccess { accountStats.postValue(it) }
         }

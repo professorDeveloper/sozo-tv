@@ -2,9 +2,12 @@ package com.saikou.sozo_tv.presentation.screens.play
 
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import android.animation.ObjectAnimator
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,12 +44,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -73,18 +78,22 @@ import com.saikou.sozo_tv.data.repository.RemoteControlManager
 import com.saikou.sozo_tv.databinding.ContentControllerTvSeriesBinding
 import com.saikou.sozo_tv.databinding.SeriesPlayerScreenBinding
 import com.saikou.sozo_tv.domain.player.AutoAdvance
+import com.saikou.sozo_tv.domain.player.EpisodeLookup
 import com.saikou.sozo_tv.domain.player.NativeQualities
 import com.saikou.sozo_tv.domain.player.NativeTracks
+import com.saikou.sozo_tv.domain.player.PlaybackMark
 import com.saikou.sozo_tv.domain.player.PlayerErrorPolicy
-import com.saikou.sozo_tv.domain.player.SeasonNumber
+import com.saikou.sozo_tv.domain.player.RecoveryLadder
+import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.player.SubtitleChoice
+import com.saikou.sozo_tv.domain.player.SubtitleMenu
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
+import com.saikou.sozo_tv.engine.player.DelayedTextRenderer
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
 import com.saikou.sozo_tv.engine.player.StreamHttp
 import com.saikou.sozo_tv.engine.player.SubtitleSideloader
 import com.saikou.sozo_tv.parser.models.Data
 import com.saikou.sozo_tv.parser.models.ShowResponse
-import com.saikou.sozo_tv.presentation.activities.ProfileActivity
 import com.saikou.sozo_tv.presentation.screens.play.dialog.PlayerSettingsPopup
 import com.saikou.sozo_tv.presentation.screens.play.dialog.SubtitleChooserDialog
 import com.saikou.sozo_tv.presentation.viewmodel.PlayAnimeViewModel
@@ -93,6 +102,7 @@ import com.saikou.sozo_tv.utils.Resource
 import com.saikou.sozo_tv.utils.VttSpriteThumbnailLoader
 import com.saikou.sozo_tv.utils.finishDeferred
 import com.saikou.sozo_tv.utils.gone
+import com.saikou.sozo_tv.utils.humanError
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.visible
 import kotlinx.coroutines.Dispatchers
@@ -151,20 +161,33 @@ class SeriesPlayerScreen : Fragment() {
 
     private var selectedNativeQuality: NativeQualities.Variant? = null
     private var selectedAudio: NativeTracks.Option? = null
+    @Volatile
     private var selectedText: NativeTracks.Option? = null
+    private var carried: CarriedTracks? = null
     private var subtitlesEnabled = true
     private var extractorSubtitles: List<SubTitle> = emptyList()
     private var onlineSubtitles: List<SubTitle> = emptyList()
     private var extractorSubtitleLabel: String? = null
+    @Volatile
     private var subtitleOffsetMs = 0L
     private var subtitleOffsetJob: Job? = null
     private var subtitleFailure: String? = null
 
+    @Volatile
+    private var subtitleFileAttached = false
+
     private var playbackSpeed = 1.0f
     private var currentResizeIdx = 0
-    private var autoSwitches = 0
-    private val failedSourceUrls = mutableSetOf<String>()
     private var errorRetry: (() -> Unit)? = null
+
+    private val mark = PlaybackMark()
+    private var playWhenLoaded = false
+
+    /** The link on its way was asked for by the player, not picked by the viewer. */
+    private var recovering = false
+
+    /** The link still playing while the one the viewer picked is being opened. */
+    private var pickedFrom: Int? = null
 
     private var upNextShown = false
     private var upNextCancelled = false
@@ -327,7 +350,6 @@ class SeriesPlayerScreen : Fragment() {
             retry?.invoke()
         }
         e.errorSwitchSource.setOnClickListener {
-            hideError()
             val servers = VideoOptionGroups.servers(model.videoOptionsData.value.orEmpty())
             if (servers.size > 1) showServerDialog() else showQualityDialog()
         }
@@ -426,7 +448,7 @@ class SeriesPlayerScreen : Fragment() {
                 }
 
                 is Resource.Error -> showError(
-                    getString(R.string.player_error_load_episode),
+                    failureText(res.throwable),
                     canSwitch = false,
                 ) {
                     model.getAllEpisodeByPage(
@@ -441,10 +463,7 @@ class SeriesPlayerScreen : Fragment() {
 
         model.isWatchedLiveData.observe(viewLifecycleOwner) { history ->
             if (model.currentEpisodeData.value is Resource.Success) return@observe
-            model.getCurrentEpisodeVodAnime(
-                args.id, args.seriesMainId, history,
-                episodeNum = episodeList.getOrNull(model.currentEpIndex)?.episode ?: 0,
-            )
+            openRequestedEpisode(history)
         }
 
         model.videoOptionsData.observe(viewLifecycleOwner) { options ->
@@ -476,7 +495,7 @@ class SeriesPlayerScreen : Fragment() {
             when (res) {
                 Resource.Loading -> {
                     hideError()
-                    showLoading(getString(R.string.episode_is_loading, currentEpisodeNumber()))
+                    showLoading(loadingLabel())
                 }
 
                 is Resource.Success -> {
@@ -489,10 +508,10 @@ class SeriesPlayerScreen : Fragment() {
                     hideLoading()
                     val servers = VideoOptionGroups.servers(model.videoOptionsData.value.orEmpty())
                     showError(
-                        getString(R.string.player_error_load_episode),
+                        failureText(res.throwable),
                         canSwitch = servers.size > 1,
                         titleRes = R.string.player_error_title_load,
-                    ) { requestEpisode(model.currentEpIndex) }
+                    ) { retryEpisode() }
                 }
 
                 else -> Unit
@@ -501,26 +520,55 @@ class SeriesPlayerScreen : Fragment() {
 
         model.currentQualityEpisode.observe(viewLifecycleOwner) { res ->
             when (res) {
-                Resource.Loading -> showToast(switchingLabel())
+                Resource.Loading -> if (!recovering) showToast(switchingLabel())
 
                 is Resource.Success -> {
                     if (res === handledQuality) return@observe
                     handledQuality = res
-                    playQualityVideo(res.data)
+                    pickedFrom = null
+                    if (initialOpen || switchingEpisode) startPlayback(res.data)
+                    else playQualityVideo(res.data)
+                    recovering = false
                 }
 
                 is Resource.Error -> {
                     hideToast()
-                    val servers = VideoOptionGroups.servers(model.videoOptionsData.value.orEmpty())
+                    recovering = false
+                    val playing = pickedFrom?.takeIf { videoAlive() }
+                    pickedFrom = null
+                    if (playing != null) {
+                        model.currentSelectedVideoOptionIndex = playing
+                        showToast(getString(R.string.quality_switch_failed))
+                        return@observe
+                    }
+                    showBuffering(false)
                     showError(
-                        getString(R.string.quality_switch_failed),
-                        canSwitch = servers.size > 1,
-                    ) { restartCurrent() }
+                        failureText(res.throwable),
+                        canSwitch = model.videoOptionsData.value.orEmpty().size > 1,
+                    ) { retryEpisode() }
                 }
 
                 else -> Unit
             }
         }
+    }
+
+    private fun failureText(error: Throwable): String {
+        val reason = SourceReason.of(error)
+        return when {
+            reason is SourceReason.Reason.Said -> reason.text
+            reason is SourceReason.Reason.SiteDown -> requireContext().humanError(error)
+            !isOnline() -> getString(R.string.error_no_internet)
+            reason is SourceReason.Reason.NoVideo -> getString(R.string.player_error_no_video)
+            else -> getString(R.string.player_error_load_episode)
+        }
+    }
+
+    private fun isOnline(): Boolean {
+        val manager = context?.getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = manager.activeNetwork ?: return false
+        return manager.getNetworkCapabilities(network)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
     private fun switchingLabel(): String {
@@ -592,10 +640,30 @@ class SeriesPlayerScreen : Fragment() {
             .withEndAction { _binding?.playerToast?.isVisible = false }.start()
     }
 
-    private fun currentEpisodeNumber(): Int =
-        episodeList.getOrNull(model.currentEpIndex)?.episode?.takeIf { it > 0 }
+    /** 0 for a saved episode the source no longer lists and whose row does not say. */
+    private fun currentEpisodeNumber(): Int {
+        if (model.currentEpIndex < 0) {
+            return EpisodeLookup.savedNumber(model.getWatchedHistoryEntity?.title) ?: 0
+        }
+        return episodeList.getOrNull(model.currentEpIndex)?.episode?.takeIf { it > 0 }
             ?: ((model.currentPart.coerceAtLeast(1) - 1) * ExtensionParser.EPISODE_PAGE_SIZE +
                 model.currentEpIndex + 1)
+    }
+
+    /** "S2 · E1" for a show with seasons, where a bare number would not say which episode. */
+    private fun seasonLabel(index: Int): String? = EpisodeLookup.seasonPlace(episodeList, index)
+        ?.let { getString(R.string.season_episode_n, it.season, it.episode) }
+
+    private fun loadingLabel(): String {
+        seasonLabel(model.currentEpIndex)?.let { return "$it · ${getString(R.string.player_loading)}" }
+        val number = currentEpisodeNumber()
+        return if (number > 0) getString(R.string.episode_is_loading, number)
+        else getString(R.string.player_loading)
+    }
+
+    /** What plays now; an episode the source no longer lists is still known by its reference. */
+    private fun currentReference(): String =
+        episodeList.getOrNull(model.currentEpIndex)?.session ?: args.id
 
     /**
      * The source this title came from. A title opened from all-sources search, or from history,
@@ -606,12 +674,29 @@ class SeriesPlayerScreen : Fragment() {
         episodeList.getOrNull(model.currentEpIndex)?.serverId?.takeIf { it.isNotBlank() }
             ?: extensionEngine.getActiveProvider().orEmpty()
 
-    private fun requestEpisode(index: Int) {
-        val ep = episodeList.getOrNull(index) ?: return
+    private fun openRequestedEpisode(hasRow: Boolean) {
+        val row = model.getWatchedHistoryEntity.takeIf { hasRow }
+        model.currentEpIndex =
+            EpisodeLookup.indexOf(episodeList, model.currentEpIndex, args.id, row?.title)
+        episodeAdapter?.selectEpisode(model.currentEpIndex)
+        updateEpisodeMeta()
+        val reference = currentReference()
+        if (row != null && reference != args.id) model.reissued = reference to row
+        requestEpisode(isHistory = hasRow)
+    }
+
+    private fun requestEpisode(isHistory: Boolean = false) {
+        mark.clear()
+        recovering = false
+        pickedFrom = null
         model.getCurrentEpisodeVodAnime(
-            ep.session.toString(), args.seriesMainId, episodeNum = ep.episode ?: 0
+            currentReference(), args.seriesMainId, isHistory, currentSourceNumber()
         )
     }
+
+    private fun currentSourceNumber(): Int =
+        if (model.currentEpIndex < 0) currentEpisodeNumber()
+        else episodeList.getOrNull(model.currentEpIndex)?.episode ?: 0
 
     private fun openEpisode(index: Int) {
         if (index == model.currentEpIndex) return
@@ -645,10 +730,18 @@ class SeriesPlayerScreen : Fragment() {
         model.currentEpIndex = index
         episodeAdapter?.selectEpisode(index)
         updateEpisodeMeta()
-        requestEpisode(index)
+        requestEpisode()
     }
 
-    private fun openNextEpisode() = openEpisode(model.currentEpIndex + 1)
+    private fun openNextEpisode() = stepEpisode(1)
+
+    private fun openPreviousEpisode() = stepEpisode(-1)
+
+    private fun stepEpisode(by: Int) {
+        // Nobody knows what follows an episode the source no longer lists; the viewer picks.
+        if (model.currentEpIndex < 0 && episodeList.isNotEmpty()) toggleSidebarRight(true)
+        else openEpisode(model.currentEpIndex + by)
+    }
 
     /** Set while another part loads: whether to open its last episode (true) or its first. */
     private var pendingPartOpen: Boolean? = null
@@ -668,8 +761,6 @@ class SeriesPlayerScreen : Fragment() {
         )
     }
 
-    private fun openPreviousEpisode() = openEpisode(model.currentEpIndex - 1)
-
     private fun startPlayback(vod: VodMovieResponse) {
         val p = ensurePlayer()
         currentVod = vod
@@ -687,8 +778,7 @@ class SeriesPlayerScreen : Fragment() {
         selectedNativeQuality = null
         selectedAudio = null
         selectedText = null
-        autoSwitches = 0
-        failedSourceUrls.clear()
+        carried = null
         onlineSubtitles = emptyList()
 
         adoptSubtitleList(vod.subtitleList.orEmpty())
@@ -718,35 +808,120 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun playQualityVideo(vod: VodMovieResponse) {
         val p = ensurePlayer()
+        if (recovering && p.isPlaying) return
+        val resume = resumePosition()
         currentVod = vod
         http.headers = vod.header
-        val resume = p.currentPosition.coerceAtLeast(0L)
+        hideError()
         stopProgressTracking()
+        // A server or quality the viewer picked replaces the old quality; a dead link does not.
+        carryTracks(keepQuality = recovering)
         adoptSubtitleList(vod.subtitleList.orEmpty())
+        p.stop()
+        p.clearMediaItems()
+        loadSource(vod, resume, autoPlay = if (recovering) null else true)
+    }
+
+    private fun resumePosition(): Long {
+        player?.let { mark.seen(it.currentPosition, it.duration) }
+        return mark.positionMs
+    }
+
+    /** What the viewer chose on another link of this episode, for as long as it is not offered. */
+    private data class CarriedTracks(
+        val quality: NativeQualities.Variant?,
+        val audio: NativeTracks.Option?,
+        val text: NativeTracks.Option?,
+    )
+
+    private fun carryTracks(keepQuality: Boolean) {
+        carried = CarriedTracks(
+            quality = if (keepQuality) selectedNativeQuality ?: carried?.quality else null,
+            audio = selectedAudio ?: carried?.audio,
+            text = selectedText ?: carried?.text,
+        )
         selectedNativeQuality = null
         selectedAudio = null
         selectedText = null
-        p.stop()
-        p.clearMediaItems()
-        loadSource(vod, resume, autoPlay = true)
     }
 
-    private fun restartCurrent() {
-        val vod = currentVod ?: return requestEpisode(model.currentEpIndex)
-        val p = ensurePlayer()
-        val resume = p.currentPosition.coerceAtLeast(0L)
-        p.stop()
-        p.clearMediaItems()
-        loadSource(vod, resume, autoPlay = true)
+    private fun restoreCarriedTracks(tracks: Tracks, audio: List<NativeTracks.Option>) {
+        val was = carried ?: return
+        if (selectedNativeQuality == null) {
+            was.quality?.let { NativeQualities.same(NativeQualities.of(tracks), it) }?.let {
+                selectedNativeQuality = it
+                applyNativeQuality()
+            }
+        }
+        if (selectedAudio == null) {
+            was.audio?.let { NativeTracks.same(audio, it) }?.let {
+                selectedAudio = it
+                applyTrack(C.TRACK_TYPE_AUDIO, it)
+            }
+        }
+        if (selectedText == null && subtitlesEnabled) {
+            was.text?.let { NativeTracks.same(builtInSubtitles(tracks), it) }?.let {
+                selectedText = it
+                applyTrack(C.TRACK_TYPE_TEXT, it)
+            }
+        }
     }
 
+    /** Retry asks the source for new links: the old ones are what just failed. */
+    private fun retryEpisode() {
+        hideError()
+        if (currentVod == null || initialOpen || switchingEpisode) return requestEpisode()
+        player?.playWhenReady = true
+        model.recovery.retry(
+            model.videoOptionsData.value.orEmpty(), model.currentSelectedVideoOptionIndex
+        )
+        refreshLinks()
+    }
+
+    private fun refreshLinks() {
+        announceRecovery(R.string.player_refreshing_link)
+        model.refreshLinks(currentReference(), args.seriesMainId, currentSourceNumber())
+    }
+
+    private fun announceRecovery(@StringRes text: Int) {
+        recovering = true
+        val b = _binding ?: return
+        if (b.loadingLayout.isVisible) {
+            b.loadingText.setText(text)
+        } else {
+            showToast(getString(text))
+            showBuffering(true)
+        }
+    }
+
+    private fun videoAlive(): Boolean =
+        player?.let { it.playbackState != Player.STATE_IDLE } == true
+
+    /** The viewer's own pick. One that fails while a video plays leaves that video playing. */
+    private fun pickOption(target: Int) {
+        val current = model.currentSelectedVideoOptionIndex
+        if (target == current) {
+            if (binding.playerError.root.isVisible) retryEpisode()
+            return
+        }
+        hideError()
+        recovering = false
+        pickedFrom = if (videoAlive()) pickedFrom ?: current else null
+        model.recovery.reset()
+        model.currentSelectedVideoOptionIndex = target
+        model.updateQualityByIndex(fallback = pickedFrom == null)
+    }
+
+    /** [autoPlay] null leaves play and pause as they are when the source is ready. */
     private fun loadSource(
         vod: VodMovieResponse,
         startAt: Long,
-        autoPlay: Boolean,
+        autoPlay: Boolean?,
         then: () -> Unit = {},
     ) {
         loadJob?.cancel()
+        mark.moveTo(startAt)
+        playWhenLoaded = autoPlay == true
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
             val source = try {
                 withContext(Dispatchers.IO) {
@@ -768,8 +943,9 @@ class SeriesPlayerScreen : Fragment() {
             selectedText?.let { applyTrack(C.TRACK_TYPE_TEXT, it) }
             if (playbackSpeed != 1.0f) p.setPlaybackSpeed(playbackSpeed)
             p.prepare()
-            if (startAt > 0) p.seekTo(startAt)
-            p.playWhenReady = autoPlay
+            // The viewer may have moved while the source was being prepared.
+            mark.positionMs.takeIf { it > 0 }?.let(p::seekTo)
+            autoPlay?.let { p.playWhenReady = it }
             reportSubtitleFailure()
             then()
         }
@@ -786,6 +962,7 @@ class SeriesPlayerScreen : Fragment() {
             dialog.dismiss()
             viewLifecycleOwner.lifecycleScope.launch {
                 model.removeHistory(args.id)
+                mark.moveTo(0)
                 player?.seekTo(0)
                 player?.play()
             }
@@ -800,7 +977,18 @@ class SeriesPlayerScreen : Fragment() {
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
         val ctx = requireContext()
-        val renderers = DefaultRenderersFactory(ctx)
+        val renderers = object : DefaultRenderersFactory(ctx) {
+            override fun buildTextRenderers(
+                context: Context, output: TextOutput, outputLooper: Looper,
+                extensionRendererMode: Int, out: ArrayList<Renderer>,
+            ) {
+                val first = out.size
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                for (i in first until out.size) {
+                    out[i] = DelayedTextRenderer(out[i], ::streamTextDelayMs)
+                }
+            }
+        }
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(MediaCodecSelector.DEFAULT)
             .setEnableAudioFloatOutput(false)
@@ -832,11 +1020,16 @@ class SeriesPlayerScreen : Fragment() {
         return p
     }
 
+    /** A subtitle file already carries the viewer's timing; a track inside the video does not. */
+    private fun streamTextDelayMs(): Long =
+        if (selectedText == null && subtitleFileAttached) 0L else subtitleOffsetMs
+
     private val playerListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             if (_binding == null) return
             val audio = NativeTracks.audio(tracks)
             controls.exoAudio.isVisible = audio.size > 1
+            restoreCarriedTracks(tracks, audio)
             if (selectedAudio != null && audio.none { it.label == selectedAudio?.label }) {
                 selectedAudio = null
             }
@@ -850,9 +1043,8 @@ class SeriesPlayerScreen : Fragment() {
                 }
             }
             if (subtitlesEnabled && selectedText == null) {
-                NativeTracks.text(tracks)
-                    .firstOrNull { it.id == SubtitleSideloader.TRACK_ID && !isPlaying(it) }
-                    ?.let { applyTrack(C.TRACK_TYPE_TEXT, it) }
+                val file = NativeTracks.text(tracks) { SubtitleSideloader.isSideloaded(it.id) }.firstOrNull()
+                if (file != null && !isPlaying(file)) applyTrack(C.TRACK_TYPE_TEXT, file)
             }
             updateEpisodeMeta()
         }
@@ -887,6 +1079,7 @@ class SeriesPlayerScreen : Fragment() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) mark.moveTo(newPosition.positionMs)
             player?.let { updateRemaining(it.currentPosition, it.duration) }
         }
 
@@ -937,7 +1130,8 @@ class SeriesPlayerScreen : Fragment() {
         if (p.duration <= 0) return
         if (binding.upNextOverlay.isShowing) return
         when {
-            model.currentEpIndex >= episodeList.size - 1 && !hasNextPart() -> showEndCard()
+            model.currentEpIndex < 0 ||
+                model.currentEpIndex >= episodeList.size - 1 && !hasNextPart() -> showEndCard()
             !upNextCancelled -> openNextEpisode()
             else -> binding.pvPlayer.showController()
         }
@@ -959,27 +1153,38 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun handlePlaybackError(error: PlaybackException) {
+        // The link the viewer picked meanwhile is still being opened and replaces this one.
+        if (pickedFrom != null) return showBuffering(true)
         val options = model.videoOptionsData.value.orEmpty()
         val kind = PlayerErrorPolicy.kindOf(error.errorCode)
-        options.getOrNull(model.currentSelectedVideoOptionIndex)?.let { failedSourceUrls.add(it.videoUrl) }
-        val next = if (kind == PlayerErrorPolicy.Kind.CODEC || kind == PlayerErrorPolicy.Kind.SOURCE)
-            com.saikou.sozo_tv.domain.player.SourceSelection.next(options,
-                model.currentSelectedVideoOptionIndex, failedSourceUrls, kind == PlayerErrorPolicy.Kind.CODEC)
-        else null
-        if (next != null) {
-            autoSwitches++
-            model.currentSelectedVideoOptionIndex = next
-            showToast(getString(R.string.player_switching_source))
-            model.updateQualityByIndex(rememberChoice = false)
-            return
+        val step = model.recovery.failed(
+            kind, options, model.currentSelectedVideoOptionIndex, isOnline()
+        )
+        when (step) {
+            is RecoveryLadder.Step.OtherLink -> {
+                model.currentSelectedVideoOptionIndex = step.index
+                announceRecovery(
+                    if (kind == PlayerErrorPolicy.Kind.CODEC) R.string.player_switching_source
+                    else R.string.player_trying_next_link
+                )
+                model.updateQualityByIndex(rememberChoice = false)
+            }
+
+            RecoveryLadder.Step.FreshLinks -> refreshLinks()
+
+            RecoveryLadder.Step.Offline ->
+                showError(getString(R.string.error_no_internet), canSwitch = false) { retryEpisode() }
+
+            RecoveryLadder.Step.GiveUp -> {
+                val message = when (kind) {
+                    PlayerErrorPolicy.Kind.CODEC -> R.string.player_error_codec
+                    PlayerErrorPolicy.Kind.SOURCE -> R.string.player_error_source
+                    PlayerErrorPolicy.Kind.NETWORK -> R.string.player_error_network
+                    PlayerErrorPolicy.Kind.GENERIC -> R.string.player_error_generic
+                }
+                showError(getString(message), canSwitch = options.size > 1) { retryEpisode() }
+            }
         }
-        val message = when (kind) {
-            PlayerErrorPolicy.Kind.CODEC -> R.string.player_error_codec
-            PlayerErrorPolicy.Kind.SOURCE -> R.string.player_error_source
-            PlayerErrorPolicy.Kind.NETWORK -> R.string.player_error_network
-            PlayerErrorPolicy.Kind.GENERIC -> R.string.player_error_generic
-        }
-        showError(getString(message), options.size > 1) { failedSourceUrls.clear(); restartCurrent() }
     }
 
     private fun showEndCard() {
@@ -1076,14 +1281,15 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun updateEpisodeMeta() {
         val c = _controls ?: return
+        val season = seasonLabel(model.currentEpIndex)
         val number = currentEpisodeNumber()
         val height = player?.videoFormat?.height ?: 0
-        c.episodeMeta.text = if (height > 0) {
-            getString(R.string.player_episode_meta_quality, number, height)
-        } else {
-            getString(R.string.player_episode_meta, number)
+        c.episodeMeta.text = when {
+            season != null -> if (height > 0) "$season · ${height}p" else season
+            height > 0 -> getString(R.string.player_episode_meta_quality, number, height)
+            else -> getString(R.string.player_episode_meta, number)
         }
-        c.episodeMeta.isVisible = true
+        c.episodeMeta.isVisible = season != null || number > 0
     }
 
     private fun updateRemaining(positionMs: Long, durationMs: Long) {
@@ -1119,6 +1325,8 @@ class SeriesPlayerScreen : Fragment() {
                 val duration = p.duration
                 updateRemaining(position, duration)
                 if (p.isPlaying && !switchingEpisode) {
+                    mark.seen(position, duration)
+                    model.recovery.played(1000)
                     if (AutoAdvance.shouldStart(position, duration, upNextShown || upNextCancelled)) {
                         showUpNext()
                     }
@@ -1134,7 +1342,7 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun showUpNext() {
-        if (dialogOpen || binding.playerError.root.isVisible) return
+        if (dialogOpen || binding.playerError.root.isVisible || model.currentEpIndex < 0) return
         val next = model.currentEpIndex + 1
         val ep = episodeList.getOrNull(next)
         // The first episode of the next part is not loaded yet; it is announced by number.
@@ -1142,10 +1350,16 @@ class SeriesPlayerScreen : Fragment() {
         upNextShown = true
         binding.pvPlayer.hideController()
         val number = ep?.episode?.takeIf { it > 0 } ?: (currentEpisodeNumber() + 1)
+        val label = when {
+            ep != null -> seasonLabel(next)
+            // It may open a new season, which starts its numbers over.
+            seasonLabel(model.currentEpIndex) != null -> getString(R.string.player_hint_next_episode)
+            else -> null
+        }
         binding.upNextOverlay.show(
             UpNextOverlayView.Spec(
                 title = args.name,
-                episodeLabel = getString(R.string.player_up_next_episode, number),
+                episodeLabel = label ?: getString(R.string.player_up_next_episode, number),
                 thumbnailUrl = ep?.snapshot ?: args.image,
                 seconds = AutoAdvance.COUNTDOWN_SECONDS,
             ),
@@ -1207,7 +1421,8 @@ class SeriesPlayerScreen : Fragment() {
                 remote.report(
                     screen = "player",
                     title = args.name,
-                    episode = episodeList.getOrNull(model.currentEpIndex)?.episode?.toString(),
+                    episode = seasonLabel(model.currentEpIndex)
+                        ?: episodeList.getOrNull(model.currentEpIndex)?.episode?.toString(),
                     playing = p.isPlaying,
                     positionMs = p.currentPosition.coerceAtLeast(0),
                     durationMs = p.duration.takeIf { it > 0 },
@@ -1219,12 +1434,10 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun navigateBack() {
         if (!isAdded) return
-        if (LocalData.isHistoryItemClicked) {
-            startActivity(Intent(context, ProfileActivity::class.java))
-            activity?.finishDeferred()
-        } else {
-            runCatching { findNavController().navigateUp() }.onFailure { it.printStackTrace() }
-        }
+        val nav = runCatching { findNavController() }.getOrNull() ?: return
+        // Opened from history, the player is all this activity holds: whatever is under it is where
+        // the viewer came from.
+        if (nav.previousBackStackEntry == null) activity?.finishDeferred() else nav.navigateUp()
     }
 
     private class Setting(
@@ -1271,6 +1484,7 @@ class SeriesPlayerScreen : Fragment() {
                 selectedNativeQuality?.let { "${it.height}p" } ?: getString(R.string.quality_auto),
                 rows,
             ) { i ->
+                carried = carried?.copy(quality = null)
                 selectedNativeQuality = if (i == 0) null else variants.getOrNull(i - 1)
                 applyNativeQuality()
             }
@@ -1290,42 +1504,20 @@ class SeriesPlayerScreen : Fragment() {
                     SettingRow(it.label, it.detail, ticked = it == (selectedAudio ?: playing))
                 },
             ) { i ->
+                carried = carried?.copy(audio = null)
                 selectedAudio = audio.getOrNull(i)
                 rememberAudioChoice(selectedAudio)
                 applyTrack(C.TRACK_TYPE_AUDIO, selectedAudio)
             }
         }
 
-        if (extractorSubtitles.isNotEmpty()) {
-            val chosen = extractorSubtitles.getOrNull(model.currentSubEpIndex)
-                ?.takeIf { subtitlesEnabled }
-            out += Setting(
-                getString(R.string.player_subtitle_title),
-                chosen?.label ?: getString(R.string.off),
-                emptyList(),
-            ) { onSubtitleButton() }
-        } else {
-            val embedded = embeddedTextTracks()
-            if (embedded.isNotEmpty()) {
-                val rows = buildList {
-                    add(SettingRow(getString(R.string.off), ticked = selectedText == null))
-                    embedded.forEach {
-                        add(SettingRow(it.label, it.detail, ticked = it == selectedText))
-                    }
-                }
-                out += Setting(
-                    getString(R.string.player_subtitle_title),
-                    selectedText?.label ?: getString(R.string.off),
-                    rows,
-                ) { i -> applySubtitleChoice(if (i == 0) null else embedded.getOrNull(i - 1)) }
-            } else if (args.name.isNotBlank()) {
-                out += Setting(
-                    getString(R.string.player_subtitle_title),
-                    getString(R.string.off),
-                    emptyList(),
-                ) { onSubtitleButton() }
-            }
-        }
+        val builtIn = builtInSubtitles()
+        out += Setting(
+            getString(R.string.player_subtitle_title),
+            SubtitleMenu.rows(extractorSubtitles, builtIn).getOrNull(currentSubtitleRow(builtIn))?.label
+                ?: getString(R.string.off),
+            emptyList(),
+        ) { onSubtitleButton() }
 
         out += Setting(
             getString(R.string.player_speed_title),
@@ -1349,7 +1541,9 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun downloadCurrent(vod: VodMovieResponse) {
-        val title = if (model.contentIsSeries == true) "${args.name} · ${currentEpisodeNumber()}" else args.name
+        val episode = seasonLabel(model.currentEpIndex)
+            ?: currentEpisodeNumber().takeIf { it > 0 }?.toString()
+        val title = if (model.contentIsSeries == true && episode != null) "${args.name} · $episode" else args.name
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val signed = if (vod.signerJson == null) vod
@@ -1403,18 +1597,22 @@ class SeriesPlayerScreen : Fragment() {
         return true
     }
 
+    private fun searchPlace() = EpisodeLookup.searchPlace(
+        episodeList, model.currentEpIndex, args.name, currentEpisodeNumber()
+    )
+
     private fun openWatchParty() {
-        val ep = episodeList.getOrNull(model.currentEpIndex)
+        val place = searchPlace()
         fun raw(value: String) = value.substringAfter('\u0001', value)
         val provider = contentProvider().removePrefix("sv:")
         val intent = Intent().setClassName(requireContext(), "com.saikou.sozo_tv.presentation.activities.WatchPartyActivity")
             .putExtra("provider", provider)
             .putExtra("contentUrl", raw(args.seriesMainId))
-            .putExtra("mediaRef", raw(ep?.session.orEmpty()))
+            .putExtra("mediaRef", raw(currentReference()))
             .putExtra("title", args.name)
             .putExtra("thumbnail", args.image)
-            .putExtra("episode", ep?.episode ?: 1)
-            .putExtra("season", SeasonNumber.of(ep?.title, args.name) ?: 1)
+            .putExtra("episode", place.episode?.takeIf { it > 0 } ?: 1)
+            .putExtra("season", place.season ?: 1)
             .putExtra("type", if (model.contentIsSeries == false) "movie" else "series")
         player?.pause()
         startActivity(intent)
@@ -1479,20 +1677,18 @@ class SeriesPlayerScreen : Fragment() {
         }
         VideoServerDialog(rows, servers.indexOf(current).coerceAtLeast(0)).apply {
             setOnServerPicked { picked ->
-                val target = VideoOptionGroups.switchTo(
-                    options, model.currentSelectedVideoOptionIndex, picked,
+                val now = model.currentSelectedVideoOptionIndex
+                pickOption(
+                    if (picked == VideoOptionGroups.serverOf(options, now)) now
+                    else VideoOptionGroups.switchTo(options, now, picked)
                 )
-                if (target != model.currentSelectedVideoOptionIndex) {
-                    model.currentSelectedVideoOptionIndex = target
-                    model.updateQualityByIndex()
-                }
             }
         }.show(parentFragmentManager, "VideoServerDialog")
     }
 
     private fun showQualityDialog() {
         val options = model.videoOptionsData.value.orEmpty()
-        val variants = player?.let { NativeQualities.of(it.currentTracks) } ?: emptyList()
+        val variants = player?.takeIf { videoAlive() }?.let { NativeQualities.of(it.currentTracks) } ?: emptyList()
         if (variants.isNotEmpty()) {
             showNativeQualityDialog(variants)
             return
@@ -1506,13 +1702,7 @@ class SeriesPlayerScreen : Fragment() {
         val selected = indices.indexOf(model.currentSelectedVideoOptionIndex).coerceAtLeast(0)
 
         VideoQualityDialog(subset, selected).apply {
-            setYesContinueListener { _, i ->
-                val target = indices.getOrNull(i) ?: return@setYesContinueListener
-                if (target != model.currentSelectedVideoOptionIndex) {
-                    model.currentSelectedVideoOptionIndex = target
-                    model.updateQualityByIndex()
-                }
-            }
+            setYesContinueListener { _, i -> indices.getOrNull(i)?.let(::pickOption) }
         }.show(parentFragmentManager, "VideoQualityDialog")
     }
 
@@ -1538,6 +1728,7 @@ class SeriesPlayerScreen : Fragment() {
             subtitleRes = R.string.player_quality_subtitle,
         ).apply {
             setOnRowPicked { index ->
+                carried = carried?.copy(quality = null)
                 selectedNativeQuality = if (index == 0) null else variants.getOrNull(index - 1)
                 applyNativeQuality()
             }
@@ -1558,6 +1749,7 @@ class SeriesPlayerScreen : Fragment() {
             subtitleRes = R.string.player_audio_subtitle,
         ).apply {
             setOnRowPicked { index ->
+                carried = carried?.copy(audio = null)
                 selectedAudio = options.getOrNull(index)
                 rememberAudioChoice(selectedAudio)
                 applyTrack(C.TRACK_TYPE_AUDIO, selectedAudio)
@@ -1636,47 +1828,33 @@ class SeriesPlayerScreen : Fragment() {
             model.currentSubEpIndex = -1
             return
         }
+        val current = extractorSubtitles.getOrNull(model.currentSubEpIndex)
         val match =
             SubtitleChoice.indexFor(extractorSubtitles.map { it.label }, extractorSubtitleLabel)
         model.currentSubEpIndex = when {
+            // Two files can share a label; the one in use stays in use.
+            current != null && current.label == extractorSubtitleLabel -> model.currentSubEpIndex
             match >= 0 -> match
             model.currentSubEpIndex in extractorSubtitles.indices -> model.currentSubEpIndex
             else -> 0
         }
     }
 
-    private fun embeddedTextTracks(): List<NativeTracks.Option> {
-        val p = player ?: return emptyList()
-        return NativeTracks.text(p.currentTracks).filter { it.id != SubtitleSideloader.TRACK_ID }
-    }
+    private fun builtInSubtitles(tracks: Tracks? = player?.currentTracks): List<NativeTracks.Option> =
+        tracks?.let { all -> NativeTracks.text(all) { !SubtitleSideloader.isSideloaded(it.id) } }.orEmpty()
 
-    private fun showEmbeddedSubtitleDialog() {
-        val options = embeddedTextTracks()
-        if (options.isEmpty()) return
-        val rows = buildList {
-            add(
-                VideoServersAdapter.ServerRow(
-                    getString(R.string.off), getString(R.string.player_subtitle_off_hint)
-                )
-            )
-            options.forEach { add(VideoServersAdapter.ServerRow(it.label, it.detail)) }
-        }
-        val current = selectedText
-            ?.let { chosen -> options.indexOfFirst { it.label == chosen.label } + 1 }
-            ?.coerceAtLeast(0) ?: 0
-        VideoServerDialog(
-            rows, current,
-            titleRes = R.string.player_subtitle_title,
-            subtitleRes = R.string.player_subtitle_subtitle,
-        ).apply {
-            setOnRowPicked { index ->
-                applySubtitleChoice(if (index == 0) null else options.getOrNull(index - 1))
-            }
-        }.show(parentFragmentManager, "EmbeddedSubtitleDialog")
+    private fun currentSubtitleRow(builtIn: List<NativeTracks.Option>): Int {
+        val chosen = selectedText?.let { NativeTracks.same(builtIn, it) }
+        return SubtitleMenu.current(
+            subtitlesEnabled, extractorSubtitles.size, model.currentSubEpIndex,
+            if (chosen != null) builtIn.indexOf(chosen) else builtIn.indexOfFirst(::isPlaying),
+        )
     }
 
     private fun applySubtitleChoice(option: NativeTracks.Option?) {
+        carried = carried?.copy(text = null)
         selectedText = option
+        model.currentSubEpIndex = SubtitleMenu.OFF
         setSubtitlesEnabled(option != null)
         val selector = trackSelector
         if (option == null && selector != null) {
@@ -1691,70 +1869,75 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun onSubtitleButton() {
-        if (extractorSubtitles.isEmpty()) {
-            if (embeddedTextTracks().isNotEmpty()) {
-                showEmbeddedSubtitleDialog()
-                return
-            }
-            if (args.name.isBlank()) return
-        }
-        val currentSelected = extractorSubtitles.getOrNull(model.currentSubEpIndex)
-        val isSerial = episodeList.size > 1
+        val builtIn = builtInSubtitles()
+        val rows = SubtitleMenu.rows(extractorSubtitles, builtIn)
+        val files = extractorSubtitles.size
+        val isSerial = model.contentIsSeries == true || episodeList.size > 1 || model.lastPart > 1
+        val place = searchPlace().takeIf { isSerial }
         val dialog = SubtitleChooserDialog.newInstance(
-            extractorSubtitles,
-            currentSelected,
-            subtitlesEnabled && currentSelected != null,
+            rows,
+            current = currentSubtitleRow(builtIn),
+            turnsOn = SubtitleChoice.indexFor(rows.map { it.label }, extractorSubtitleLabel)
+                .coerceAtLeast(0),
             offsetMs = subtitleOffsetMs.toInt(),
             searchTitle = args.name,
             isSerial = isSerial,
-            season = if (isSerial) {
-                SeasonNumber.of(episodeList.getOrNull(model.currentEpIndex)?.title, args.name)
-            } else null,
-            episode = if (isSerial) currentEpisodeNumber() else null,
+            season = place?.season,
+            episode = place?.episode?.takeIf { it > 0 },
         )
         dialog.setOnOnlinePicked { picked ->
             onlineSubtitles = onlineSubtitles + picked
             extractorSubtitles = extractorSubtitles + picked
-            model.currentSubEpIndex = extractorSubtitles.lastIndex
-            setSubtitlesEnabled(true)
-            extractorSubtitleLabel = picked.label
-            prefs.setSubtitleLabel(picked.label)
-            selectedText = null
-            reloadWithSubtitle(true)
+            useSubtitleFile(extractorSubtitles.lastIndex)
         }
-        dialog.setSubtitleSelectionListener { selected ->
-            val enabled = selected?.file?.isNotEmpty() == true
-            val newIndex = if (enabled) extractorSubtitles.indexOf(selected) else -1
-            if (model.currentSubEpIndex == newIndex && subtitlesEnabled == enabled) {
-                return@setSubtitleSelectionListener
+        dialog.setOnRowPicked { row ->
+            when {
+                row == SubtitleMenu.OFF -> applySubtitleChoice(null)
+                row >= files -> builtIn.getOrNull(row - files)
+                    ?.let { NativeTracks.same(builtInSubtitles(), it) }
+                    ?.let(::applySubtitleChoice)
+
+                row != model.currentSubEpIndex || !subtitlesEnabled || selectedText != null ->
+                    useSubtitleFile(row)
             }
-            model.currentSubEpIndex = newIndex
-            setSubtitlesEnabled(enabled)
-            extractorSubtitleLabel = selected?.label
-            prefs.setSubtitleLabel(selected?.label)
-            selectedText = null
-            reloadWithSubtitle(enabled)
         }
         dialog.setOnSubtitleOffsetChanged { offsetMs ->
             if (subtitleOffsetMs == offsetMs.toLong()) return@setOnSubtitleOffsetChanged
             subtitleOffsetMs = offsetMs.toLong()
             subtitleOffsetJob?.cancel()
+            // A track inside the video is shifted while it is drawn; only a file has to be rewritten.
+            if (!subtitlesEnabled || selectedText != null || !subtitleFileAttached) {
+                return@setOnSubtitleOffsetChanged
+            }
             subtitleOffsetJob = viewLifecycleOwner.lifecycleScope.launch {
                 delay(SUBTITLE_OFFSET_DEBOUNCE_MS)
-                reloadWithSubtitle(subtitlesEnabled)
+                reloadWithSubtitle()
             }
         }
         dialog.setOnSubtitleStyleChangedListener { applySubtitleStyle() }
         dialog.show(parentFragmentManager, "subtitle_chooser")
     }
 
-    private fun reloadWithSubtitle(enabled: Boolean) {
+    private fun useSubtitleFile(index: Int) {
+        val label = extractorSubtitles.getOrNull(index)?.label ?: return
+        carried = carried?.copy(text = null)
+        selectedText = null
+        model.currentSubEpIndex = index
+        setSubtitlesEnabled(true)
+        extractorSubtitleLabel = label
+        prefs.setSubtitleLabel(label)
+        reloadWithSubtitle()
+    }
+
+    private fun reloadWithSubtitle() {
         val vod = currentVod ?: return
         val p = player ?: return
-        val previousPos = p.currentPosition
-        val wasPlaying = p.isPlaying
+        val resume = resumePosition()
+        val autoPlay = p.playWhenReady || (loadJob?.isActive == true && playWhenLoaded)
         p.pause()
-        loadSource(vod, previousPos, autoPlay = wasPlaying) { setTextRendererEnabled(enabled) }
+        // Merging a file in renames the video's own tracks, so its overrides would point nowhere.
+        carryTracks(keepQuality = true)
+        loadSource(vod, resume, autoPlay)
     }
 
     private fun reportSubtitleFailure() {
@@ -1765,10 +1948,11 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun buildPlaybackSource(videoUrl: String, mimeType: String?): MediaSource {
+        subtitleFileAttached = false
         val chosen =
             if (subtitlesEnabled) extractorSubtitles.getOrNull(model.currentSubEpIndex) else null
         val subtitle = when (val outcome = sideloader.prepare(chosen, subtitleOffsetMs)) {
-            is SubtitleSideloader.Outcome.Attached -> outcome.config
+            is SubtitleSideloader.Outcome.Attached -> outcome.config.also { subtitleFileAttached = true }
             is SubtitleSideloader.Outcome.Failed -> {
                 subtitleFailure = outcome.label
                 null
@@ -2001,11 +2185,13 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun historyEntity(): WatchHistoryEntity? {
         val p = player ?: return null
-        val position = p.currentPosition
-        if (position <= 0) return null
-        val duration = p.duration.takeIf { it > 0 } ?: 0L
-        val ep = episodeList.getOrNull(model.currentEpIndex) ?: return null
-        val session = ep.session ?: return null
+        // Between two links the player is empty, but the viewer has not moved.
+        val position = p.currentPosition.takeIf { it > 0 }
+            ?: mark.positionMs.takeIf { it > 0 && mark.durationMs > 0 } ?: return null
+        val session = currentReference()
+        val existing = model.getWatchedHistoryEntity?.takeIf { it.session == session }
+        val duration = p.duration.takeIf { it > 0 } ?: mark.durationMs.takeIf { it > 0 }
+            ?: existing?.totalDuration ?: 0L
         val vod = currentVod
         val provider = contentProvider()
         val providerName = if (provider == extensionEngine.getActiveProvider()) {
@@ -2013,26 +2199,33 @@ class SeriesPlayerScreen : Fragment() {
         } else {
             provider.substringAfter(':', provider)
         }
-        val existing = model.getWatchedHistoryEntity
-        if (existing != null && existing.session == session) {
+        val ep = episodeList.getOrNull(model.currentEpIndex)
+        if (existing != null) {
             return existing.copy(
                 totalDuration = duration,
                 imdbID = args.seriesMainId,
                 isEpisode = true,
                 isSeries = model.contentIsSeries ?: existing.isSeries,
                 isAnime = model.contentIsAnime ?: existing.isAnime,
-                epIndex = model.currentEpIndex,
+                epIndex = model.currentEpIndex.takeIf { it >= 0 } ?: existing.epIndex,
                 lastPosition = position,
                 videoUrl = vod?.urlobj ?: existing.videoUrl,
                 currentQualityIndex = model.currentSelectedVideoOptionIndex,
                 watchedAt = System.currentTimeMillis(),
                 providerId = existing.providerId.ifBlank { provider },
                 currentSourceName = existing.currentSourceName.ifBlank { providerName },
+                episodeNumber = ep?.historyNumber ?: existing.episodeNumber,
+                episodeLabel = ep?.title ?: existing.episodeLabel,
             )
         }
+        if (ep == null) return null
         return WatchHistoryEntity(
             session = session,
-            title = getString(R.string.history_episode_title, ep.title, currentEpisodeNumber()),
+            title = getString(
+                R.string.history_episode_title,
+                EpisodeLookup.savedLabel(episodeList, model.currentEpIndex) ?: args.name,
+                currentEpisodeNumber(),
+            ),
             mediaName = args.name,
             image = ep.snapshot ?: args.image,
             categoryProperty = "",
@@ -2055,6 +2248,8 @@ class SeriesPlayerScreen : Fragment() {
             source = prefs.getString(LocalData.SOURCE),
             providerId = provider,
             currentSourceName = providerName,
+            episodeNumber = ep.historyNumber,
+            episodeLabel = ep.title,
         )
     }
 

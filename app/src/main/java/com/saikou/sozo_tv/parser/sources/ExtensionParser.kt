@@ -1,9 +1,13 @@
 package com.saikou.sozo_tv.parser.sources
 
+import android.util.Log
 import com.saikou.sozo_tv.data.model.AudioTrackRef
 import androidx.media3.common.MimeTypes
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.model.hianime.MegaTrack
+import com.saikou.sozo_tv.data.repository.HistoryEpisodes
+import com.saikou.sozo_tv.domain.player.EpisodeMatch
+import com.saikou.sozo_tv.domain.player.EpisodePlace
 import com.saikou.sozo_tv.parser.base.BaseParser
 import com.saikou.sozo_tv.parser.models.AudioType
 import com.saikou.sozo_tv.parser.models.Data
@@ -12,6 +16,7 @@ import com.saikou.sozo_tv.parser.models.ShowResponse
 import com.saikou.sozo_tv.parser.models.Video
 import com.saikou.sozo_tv.parser.models.VideoOption
 import com.saikou.sozo_tv.utils.LocalData
+import org.koin.core.context.GlobalContext
 
 /**
  * Adapts the Aniyomi/CloudStream [ExtensionEngine] to the app's [BaseParser]
@@ -65,9 +70,13 @@ class ExtensionParser : BaseParser() {
         val (encoded, url) = untag(id)
         val p = encoded ?: activeProvider() ?: return null
         val detail = engine.load(p, url) ?: return null
+        if (detail.episodes.isEmpty()) detail.episodesError?.let { throw it }
         synchronized(contentKinds) {
             contentKinds[id] = ContentKind(detail.isSerial, p.startsWith("an:") || detail.type?.contains("anime", true) == true)
         }
+        val server = p.startsWith("sv:")
+        if (server) runCatching { GlobalContext.get().get<HistoryEpisodes>().settle(id, detail) }
+            .onFailure { Log.w("ExtensionParser", "saved rows of $id not matched: ${it.message}") }
         // Paged here, not by the source. The engine hands over the whole list —
         // a long-running series is a thousand episodes — and returning it as one
         // page meant the screen hid its part tabs (`last_page = 1`) and left the
@@ -79,6 +88,8 @@ class ExtensionParser : BaseParser() {
         val fromIndex = (current - 1) * EPISODE_PAGE_SIZE
         val toIndex = (fromIndex + EPISODE_PAGE_SIZE).coerceAtMost(all.size)
         val slice = if (fromIndex >= all.size) emptyList() else all.subList(fromIndex, toIndex)
+        val numbers = if (server) EpisodeMatch.runNumbers(all) else null
+        val places = EpisodePlace.ofShow(all)
         val list = slice.mapIndexed { index, ep ->
             Data(
                 episode = if (ep.episode > 0) ep.episode else fromIndex + index + 1,
@@ -86,8 +97,10 @@ class ExtensionParser : BaseParser() {
                 title = ep.label,
                 session = tag(p, ep.mediaRef),
                 snapshot = ep.image ?: detail.thumbnail ?: LocalData.anime404,
-                season = ep.season ?: 1,
+                season = ep.season ?: 0,
                 serverId = p,
+                historyNumber = numbers?.get(fromIndex + index),
+                place = places?.get(fromIndex + index),
             )
         }
         return EpisodeData(
@@ -100,6 +113,8 @@ class ExtensionParser : BaseParser() {
             prev_page_url = null,
             to = fromIndex + list.size,
             total = all.size,
+            playable = detail.playable,
+            playableReason = detail.playableReason,
         )
     }
 

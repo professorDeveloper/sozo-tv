@@ -36,6 +36,10 @@ class RepoManager(private val context: Context, private val host: PluginHost) {
 
     companion object {
         private const val TAG = "CloudStreamRepo"
+        private const val KEY_LOADER = "loader_version"
+
+        /** Raise when the app learns to run plugins it could not. See [retryMissing]. */
+        private const val LOADER_VERSION = 2
         private val UA get() = SOZO_USER_AGENT
 
         /** 30x hops chased before a fetch is abandoned. */
@@ -124,6 +128,7 @@ class RepoManager(private val context: Context, private val host: PluginHost) {
 
     private val cs3Dir: File = File(context.filesDir, "cs3").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("cloudstream", Context.MODE_PRIVATE)
+    private val index = PluginIndex(prefs)
     @Volatile private var ensured = false
 
     private fun savedRepos(): MutableList<String> {
@@ -375,6 +380,71 @@ class RepoManager(private val context: Context, private val host: PluginHost) {
         return try { java.net.URL(url).host ?: url } catch (_: Throwable) { url }
     }
 
+    /**
+     * Give plugins an older version of the app could not run another chance.
+     *
+     * They are on disk but in no repo's list, and only a viewer pressing "check for updates"
+     * would ever bring them back. Runs once for each [LOADER_VERSION] and downloads no plugin.
+     */
+    fun retryMissing() {
+        if (prefs.getInt(KEY_LOADER, 1) >= LOADER_VERSION) return
+        val cached = cs3Dir.listFiles { f -> f.extension == "cs3" }.orEmpty()
+            .associateBy { it.name.substringBeforeLast('@') }
+        var complete = true
+        for (repo in savedRepos()) {
+            // A repo with no list at all is installed again in full by ensureLoaded.
+            val installed = namesIn(loadMeta().optJSONArray(repo) ?: continue)
+            runCatching {
+                val info = fetchRepo(repo)
+                val repoName = info.name ?: fallbackName(repo)
+                val published = fetchPlugins(info)
+                check(published.isNotEmpty()) { "no plugin list" }
+                val found = published.filter { it.internalName !in installed }
+                    .mapNotNull { ref -> cached[ref.internalName]?.let { ref to it } }
+                    .flatMap { (ref, file) -> providersOf(file, ref, repoName).map { entryOf(it, ref, file) } }
+                if (found.isNotEmpty() && repo in savedRepos()) {
+                    val meta = loadMeta()
+                    val entries = meta.optJSONArray(repo) ?: JSONArray()
+                    val now = namesIn(entries)
+                    found.filter { it.getString("internalName") !in now }.forEach(entries::put)
+                    saveMeta(meta.put(repo, entries))
+                }
+                Log.i(TAG, "retryMissing($repo): ${found.size} providers back")
+            }.onFailure {
+                complete = false
+                Log.e(TAG, "retryMissing $repo: ${it.message}")
+            }
+        }
+        if (complete) prefs.edit().putInt(KEY_LOADER, LOADER_VERSION).apply()
+    }
+
+    private fun namesIn(entries: JSONArray): Set<String> =
+        (0 until entries.length()).mapNotNull { entries.optJSONObject(it)?.optString("internalName") }.toSet()
+
+    private fun providersOf(file: File, ref: PluginRef, repoName: String): List<PluginIndex.Provider> {
+        val known = index.providers(file.name)
+        if (known == null) {
+            return host.discover(file, ref.internalName, ref.iconUrl, repoName, ref.lang, ref.nsfw)
+                ?.also { index.put(file.name, it) }.orEmpty()
+        }
+        known.forEach {
+            host.registerMeta(
+                it.name, ref.iconUrl, ref.internalName, file.absolutePath, repoName,
+                it.lang.ifBlank { null }, it.nsfw,
+            )
+        }
+        return known
+    }
+
+    private fun entryOf(found: PluginIndex.Provider, ref: PluginRef, file: File) = JSONObject().apply {
+        put("provider", found.name)
+        put("lang", found.lang)
+        put("nsfw", found.nsfw)
+        if (ref.iconUrl != null) put("icon", ref.iconUrl)
+        put("internalName", ref.internalName)
+        put("cs3Path", file.absolutePath)
+    }
+
     private fun addRepoInternal(input: String, progress: ((Int, Int) -> Unit)? = null): JSONObject {
         val repoUrl = input.trim()
         val info = fetchRepo(repoUrl)
@@ -393,19 +463,11 @@ class RepoManager(private val context: Context, private val host: PluginHost) {
             val file = downloadCs3(ref.internalName, ref.version, ref.url)
             if (file != null) {
                 pluginCount++
-                // Load now to discover provider names (one-time on add); persist
-                // metadata so future launches can lazy-load without this cost.
-                host.loadCs3(file, ref.internalName, ref.iconUrl, repoName, ref.lang, ref.nsfw).forEach { name ->
-                    providers.put(name)
-                    metaEntries.put(JSONObject().apply {
-                        put("provider", name)
-                        val properties = host.providerMetadata(name)
-                        put("lang", properties.optString("lang"))
-                        put("nsfw", properties.optBoolean("nsfw"))
-                        if (ref.iconUrl != null) put("icon", ref.iconUrl)
-                        put("internalName", ref.internalName)
-                        put("cs3Path", file.absolutePath)
-                    })
+                // Look inside once to learn provider names; persist metadata so
+                // future launches can lazy-load without this cost.
+                providersOf(file, ref, repoName).forEach { found ->
+                    providers.put(found.name)
+                    metaEntries.put(entryOf(found, ref, file))
                 }
             }
             progress?.invoke(index + 1, total)
@@ -480,17 +542,9 @@ class RepoManager(private val context: Context, private val host: PluginHost) {
             for (ref in latest.values) {
                 if (ref.internalName in installed) continue
                 val file = downloadCs3(ref.internalName, ref.version, ref.url) ?: continue
-                host.loadCs3(file, ref.internalName, ref.iconUrl, repoName, ref.lang, ref.nsfw).forEach { name ->
-                    entries.put(JSONObject().apply {
-                        put("provider", name)
-                        val properties = host.providerMetadata(name)
-                        put("lang", properties.optString("lang"))
-                        put("nsfw", properties.optBoolean("nsfw"))
-                        if (ref.iconUrl != null) put("icon", ref.iconUrl)
-                        put("internalName", ref.internalName)
-                        put("cs3Path", file.absolutePath)
-                    })
-                    updated.put(name)
+                providersOf(file, ref, repoName).forEach { found ->
+                    entries.put(entryOf(found, ref, file))
+                    updated.put(found.name)
                 }
             }
             // Same reasoning as addRepoInternal: an empty array persisted here would be read

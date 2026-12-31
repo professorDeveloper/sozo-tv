@@ -90,6 +90,7 @@ class MyAccountPage : Fragment() {
                     }
                     binding.loginButton.visibility =
                         if (signedOut) View.VISIBLE else View.GONE
+                    binding.accountDeleteHint.isVisible = !signedOut
                 }
             }
         }
@@ -461,8 +462,8 @@ class MyAccountPage : Fragment() {
 
             binding.themeDropdown.setSummary(
                 when (theme) {
-                    SeasonalTheme.DEFAULT -> "Default"
-                    SeasonalTheme.WINTER -> "Winter"
+                    SeasonalTheme.DEFAULT -> getString(R.string.subtitle_font_default)
+                    SeasonalTheme.WINTER -> getString(R.string.theme_winter)
                 }
             )
             ignoreWinterToggleCallback = true
@@ -517,29 +518,32 @@ class MyAccountPage : Fragment() {
         fun colorName(color: Int): String {
             val ctx = preview.context
             return when (color) {
-                ContextCompat.getColor(ctx, R.color.netflix_white) -> "White"
-                ContextCompat.getColor(ctx, R.color.orange) -> "Orange"
-                ContextCompat.getColor(ctx, R.color.netflix_gray) -> "Gray"
-                ContextCompat.getColor(ctx, R.color.netflix_green) -> "Green"
-                ContextCompat.getColor(ctx, R.color.netflix_red) -> "Red"
-                ContextCompat.getColor(ctx, R.color.cta_button_normal) -> "Blue"
+                ContextCompat.getColor(ctx, R.color.netflix_white) -> getString(R.string.subtitle_color_white)
+                ContextCompat.getColor(ctx, R.color.orange) -> getString(R.string.subtitle_color_orange)
+                ContextCompat.getColor(ctx, R.color.netflix_gray) -> getString(R.string.subtitle_color_gray)
+                ContextCompat.getColor(ctx, R.color.netflix_green) -> getString(R.string.subtitle_color_green)
+                ContextCompat.getColor(ctx, R.color.netflix_red) -> getString(R.string.subtitle_color_red)
+                ContextCompat.getColor(ctx, R.color.cta_button_normal) -> getString(R.string.subtitle_color_blue)
                 else -> "#%06X".format(0xFFFFFF and color)
             }
         }
 
         fun fontName(font: PreferenceManager.Font): String = when (font) {
-            PreferenceManager.Font.DEFAULT -> "Default"
+            PreferenceManager.Font.DEFAULT -> getString(R.string.subtitle_font_default)
             PreferenceManager.Font.POPPINS -> "Poppins"
             PreferenceManager.Font.DAYS -> "Days"
             PreferenceManager.Font.MONO -> "Mono"
         }
 
         fun updateHeaderInfo() {
-            val summary =
-                "${fontName(state.font)} • ${state.sizeSp}sp • ${colorName(state.color)} • " + "BG ${if (state.background) "On" else "Off"} • Outline ${if (state.outline) "On" else "Off"}"
+            val summary = listOfNotNull(
+                fontName(state.font), "${state.sizeSp}sp", colorName(state.color),
+                getString(R.string.subtitle_background).takeIf { state.background },
+                getString(R.string.subtitle_outline).takeIf { state.outline },
+            ).joinToString(" • ")
 
             binding.subtitleStyleDropdown.setSummary(summary)
-            binding.subtitleStyleDropdown.setBadge(if (state.isDefault()) null else "CUSTOM")
+            binding.subtitleStyleDropdown.setBadge(if (state.isDefault()) null else getString(R.string.subtitle_style_custom))
         }
 
         fun applyPreview() {

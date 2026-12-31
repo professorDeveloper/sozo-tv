@@ -20,4 +20,10 @@ data class DetailModel(
     val airingSchedule: AiringSchedule = AiringSchedule(),
     val isAdult: Boolean = false,
     val isSeries: Boolean = false,
+    /** False when the source has nothing to play for this title; [playableReason] says why. */
+    val playable: Boolean = true,
+    val playableReason: String? = null,
+    /** The source and page behind [id], as the engine names them. */
+    val provider: String = "",
+    val contentUrl: String = "",
 )

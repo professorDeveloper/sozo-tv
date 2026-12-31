@@ -1,21 +1,38 @@
 package com.saikou.sozo_tv.presentation.activities
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
+import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.data.extensions.ExtensionContentRegistry
+import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
+import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.databinding.ActivityPlayerBinding
+import com.saikou.sozo_tv.domain.player.HistoryIdentity
 import com.saikou.sozo_tv.presentation.screens.detail.CastDetailScreenArgs
 import com.saikou.sozo_tv.presentation.screens.play.SeriesPlayerScreenArgs
 import com.saikou.sozo_tv.presentation.viewmodel.DetailViewModel
-import com.saikou.sozo_tv.utils.LocalData.isHistoryItemClicked
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class PlayerActivity : AppCompatActivity() {
     private val detailViewModel: DetailViewModel by viewModel()
+    private val historyEpisodes: HistoryEpisodes by inject()
+    private var lookup: Job? = null
     private lateinit var binding: ActivityPlayerBinding
     private var categoryDetails: Int = -1
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,29 +52,7 @@ class PlayerActivity : AppCompatActivity() {
         val isHistory = intent.getBooleanExtra("isHistory", false)
 
         if (isHistory) {
-            val session = intent.getStringExtra("session")
-            val mediaId = intent.getStringExtra("mediaId")
-            val animeTitle = intent.getStringExtra("animeTitle")
-            val image = intent.getStringExtra("image")
-            val page = intent.getIntExtra("page", -1)
-            val epIndex = intent.getIntExtra("epIndex", -1)
-            val navInflater = navController.navInflater
-            isHistoryItemClicked = true
-            val graph = navInflater.inflate(R.navigation.play_graph)
-            graph.setStartDestination(R.id.seriesPlayerScreen)
-            navController.setGraph(
-                graph,
-                startDestinationArgs = SeriesPlayerScreenArgs(
-                    idMal = -1,
-                    id = session ?: "",
-                    currentPage = page,
-                    currentIndex = epIndex,
-                    name = animeTitle ?: "",
-                    image = image ?: "",
-                    seriesMainId = mediaId ?: "",
-                    currentEpisode = (epIndex + 1).toString()
-                ).toBundle()
-            )
+            openHistory(navController)
         } else {
             val character = intent.getIntExtra("character", -1)
             if (character != -1) {
@@ -69,17 +64,92 @@ class PlayerActivity : AppCompatActivity() {
                     startDestinationArgs = CastDetailScreenArgs(character).toBundle()
                 )
             } else {
-                val loadDetail = {
-                    detailViewModel.loadAnimeById(id = categoryDetails)
-                    detailViewModel.loadCast(id = categoryDetails)
-                    detailViewModel.loadRelations(id = categoryDetails)
-                    detailViewModel.checkBookmark(id = categoryDetails)
-                }
-                detailViewModel.setRetry(loadDetail)
-                loadDetail()
+                loadTitle(categoryDetails)
             }
         }
+    }
 
+    private fun loadTitle(id: Int) {
+        detailViewModel.setRetry {
+            detailViewModel.loadAnimeById(id = id)
+            detailViewModel.loadCast(id = id)
+            detailViewModel.loadRelations(id = id)
+            detailViewModel.checkBookmark(id = id)
+        }
+        detailViewModel.retry()
+    }
 
+    /**
+     * Plays the saved row, or first finds which episode of its title it is about. Until that is
+     * known the title's page is what loads here, and where it stays when there is no such episode.
+     */
+    private fun openHistory(navController: NavController) {
+        val session = intent.getStringExtra("session").orEmpty()
+        val link = intent.getStringExtra("mediaId").orEmpty()
+        val saved = HistoryEpisodes.Opening(
+            session, intent.getIntExtra("page", -1), intent.getIntExtra("epIndex", -1),
+        )
+        if (!HistoryIdentity.needsLookup(session, intent.getBooleanExtra("isSeries", true))) {
+            playHistory(navController, saved)
+            return
+        }
+        lookup?.cancel()
+        lookup = lifecycleScope.launch {
+            val found = try {
+                withContext(Dispatchers.IO) { historyEpisodes.open(session, link) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("PlayerActivity", "no episode for a saved row: ${e.message}")
+                null
+            }
+            val awaited = HistoryIdentity.awaited(session)
+            withStarted {
+                when {
+                    found != null -> playHistory(navController, found)
+                    awaited == null -> playHistory(navController, saved)
+                    else -> loadTitle(
+                        ExtensionContentRegistry.encode(
+                            awaited.provider, awaited.contentUrl, intent.getBooleanExtra("isAnime", false),
+                            intent.getStringExtra("image"), intent.getStringExtra("animeTitle"),
+                        )
+                    )
+                }
+            }
+        }
+        detailViewModel.setRetry { openHistory(navController) }
+    }
+
+    private fun playHistory(navController: NavController, episode: HistoryEpisodes.Opening) {
+        val graph = navController.navInflater.inflate(R.navigation.play_graph)
+        graph.setStartDestination(R.id.seriesPlayerScreen)
+        navController.setGraph(
+            graph,
+            startDestinationArgs = SeriesPlayerScreenArgs(
+                idMal = -1,
+                id = episode.session,
+                currentPage = episode.page,
+                currentIndex = episode.index,
+                name = intent.getStringExtra("animeTitle").orEmpty(),
+                image = intent.getStringExtra("image").orEmpty(),
+                seriesMainId = intent.getStringExtra("mediaId").orEmpty(),
+                currentEpisode = (episode.index + 1).toString()
+            ).toBundle()
+        )
+    }
+
+    companion object {
+        /** Goes on with what [row] says was being watched. */
+        fun historyIntent(context: Context, row: WatchHistoryEntity) =
+            Intent(context, PlayerActivity::class.java)
+                .putExtra("isHistory", true)
+                .putExtra("session", row.session)
+                .putExtra("page", row.page)
+                .putExtra("epIndex", row.epIndex)
+                .putExtra("mediaId", row.categoryid)
+                .putExtra("image", row.image)
+                .putExtra("animeTitle", row.mediaName)
+                .putExtra("isSeries", row.isSeries)
+                .putExtra("isAnime", row.isAnime)
     }
 }

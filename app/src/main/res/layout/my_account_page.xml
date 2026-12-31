@@ -439,6 +439,17 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/accountDeleteHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="12dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/account_delete_hint"
+                android:textColor="@color/netflix_gray"
+                android:textSize="@dimen/tv_text_label"
+                android:visibility="gone" />
+
             <com.saikou.sozo_tv.components.TvDropdownSectionView
                 android:id="@+id/subtitleStyleDropdown"
                 android:layout_width="match_parent"
@@ -727,7 +738,7 @@
                             android:layout_height="56dp"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="On"
+                            android:text="@string/on"
                             android:textColor="@color/netflix_text_primary" />
                     </LinearLayout>
 
@@ -762,7 +773,7 @@
                             android:layout_height="56dp"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="On"
+                            android:text="@string/on"
                             android:textColor="@color/netflix_text_primary" />
                     </LinearLayout>
 

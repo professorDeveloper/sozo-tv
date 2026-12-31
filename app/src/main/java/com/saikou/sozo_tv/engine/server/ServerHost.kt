@@ -1,7 +1,10 @@
 package com.saikou.sozo_tv.engine.server
 
 import android.content.Context
+import com.saikou.sozo_tv.domain.player.HistoryIdentity
+import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.engine.webjs.WebJsRuntime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -19,6 +22,7 @@ class ServerHost(
         val scope: String?,
         val extractorName: String?,
         val extractorVersion: Int,
+        val category: String,
     )
 
     // Filled by providersJson() on one thread while catalogue calls read it on others; lookups
@@ -35,13 +39,19 @@ class ServerHost(
             size > MAX_REMEMBERED_EPISODES
     }
 
+    /** The server's own reference of each film seen, for a watch party: other devices cannot read ours. */
+    private val filmRefs = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** [mediaRef] as the server gave it, when it is known. */
+    fun serverReference(provider: String, mediaRef: String): String =
+        HistoryIdentity.filmUrl(mediaRef)?.let { filmRefs["${bare(provider)}|$it"] } ?: mediaRef
+
     fun ensureLoaded() {
         if (meta.isEmpty()) runCatching { providersJson() }
     }
 
     fun providersJson(): String {
-        val body = client.get("/contents/providers")
-            ?: throw IllegalStateException("Server unreachable — check your connection")
+        val body = client.fetch("/contents/providers")
         val arr = parseArray(body)
         val out = JSONArray()
         for (i in 0 until arr.length()) {
@@ -50,7 +60,8 @@ class ServerHost(
             val ext = o.optJSONObject("extractor")
             val mode = o.optString("mode").ifEmpty { "server" }
             val scope = ext?.let { it.optString("scope").ifEmpty { "resolveMedia" } }
-            meta[id] = Meta(mode, scope, ext?.optString("name"), ext?.optInt("version", 0) ?: 0)
+            val category = str(o, "category")
+            meta[id] = Meta(mode, scope, ext?.optString("name"), ext?.optInt("version", 0) ?: 0, category)
             out.put(JSONObject().apply {
                 put("id", "sv:$id")
                 put("name", o.optString("name").ifEmpty { id })
@@ -59,6 +70,7 @@ class ServerHost(
                 put("group", "server")
                 put("nsfw", false)
                 put("mode", mode)
+                put("category", category)
                 // Forwarded raw: the backend is the only thing that knows a
                 // source's media has gone away while its catalog still answers,
                 // and dropping the flag here is what kept it invisible.
@@ -85,7 +97,7 @@ class ServerHost(
         val soplay = if (usesJsCatalog(m)) {
             webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getHome", JSONArray())
         } else {
-            client.get("/contents/home", mapOf("provider" to b))
+            client.fetch("/contents/home", mapOf("provider" to b))
         }
         return translateHome(soplay, b)
     }
@@ -102,7 +114,7 @@ class ServerHost(
             webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getCategory", JSONArray().put(token).put(page))
         } else {
             val path = if (slug.isEmpty()) "/contents/$type" else "/contents/$type/$slug"
-            client.get(path, mapOf("provider" to b, "page" to page.toString()))
+            client.fetch(path, mapOf("provider" to b, "page" to page.toString()))
         }
         return translatePage(soplay, b)
     }
@@ -115,7 +127,7 @@ class ServerHost(
         val soplay = if (usesJsCatalog(m)) {
             webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "search", JSONArray().put(query).put(1))
         } else {
-            client.get("/contents/search", mapOf("provider" to b, "q" to query, "page" to "1"))
+            client.fetch("/contents/search", mapOf("provider" to b, "q" to query, "page" to "1"))
         }
         return translatePage(soplay, b)
     }
@@ -147,18 +159,23 @@ class ServerHost(
         val b = bare(provider)
         ensureMeta()
         val m = meta[b]
-        val detail: String?
-        val episodes: String?
         android.util.Log.i("ServerHost", "load $b via ${if (usesJsCatalog(m)) "JS(${m?.extractorName})" else "REST"}")
-        if (usesJsCatalog(m)) {
-            detail = webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getDetail", JSONArray().put(url))
-            episodes = webjs.callProvider(m.extractorName!!, m.extractorVersion, "getEpisodes", JSONArray().put(url))
+        val detail = if (usesJsCatalog(m)) {
+            webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getDetail", JSONArray().put(url))
         } else {
-            detail = fetchDetail(b, url)
-            episodes = fetchAllEpisodes(b, url)
+            fetchDetail(b, url)
         }
-        return translateDetail(detail, episodes, b, url)
+        val episodes = runCatching { episodesJson(b, m, url) }
+        episodes.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        return translateDetail(detail, episodes.getOrNull(), b, url, episodes.exceptionOrNull())
     }
+
+    private suspend fun episodesJson(b: String, m: Meta?, url: String): String? =
+        if (usesJsCatalog(m)) {
+            webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getEpisodes", JSONArray().put(url))
+        } else {
+            fetchAllEpisodes(b, url)
+        }
 
     /**
      * The detail payload, retried once with the trailing-slash form of the url.
@@ -168,17 +185,17 @@ class ServerHost(
      * off the app entirely. The retry costs one request on a path that has
      * already failed, and nothing at all on the ones that work.
      */
-    private suspend fun fetchDetail(bareProvider: String, url: String): String? {
+    private fun fetchDetail(bareProvider: String, url: String): String {
         val first = runCatching {
-            client.get("/contents/detail", mapOf("provider" to bareProvider, "url" to url))
-        }.getOrNull()
-        if (!first.isNullOrBlank() && parseObject(first).optString("title").isNotEmpty()) return first
+            client.fetch("/contents/detail", mapOf("provider" to bareProvider, "url" to url))
+        }
+        first.getOrNull()?.let { if (parseObject(it).optString("title").isNotEmpty()) return it }
 
         val alt = if (url.endsWith("/")) url.dropLast(1) else "$url/"
         android.util.Log.w("ServerHost", "detail empty for $url — retrying as $alt")
         return runCatching {
-            client.get("/contents/detail", mapOf("provider" to bareProvider, "url" to alt))
-        }.getOrNull() ?: first
+            client.fetch("/contents/detail", mapOf("provider" to bareProvider, "url" to alt))
+        }.getOrElse { first.getOrThrow() }
     }
 
     /**
@@ -189,9 +206,9 @@ class ServerHost(
      * that there was more. The first page reports how many there are; the rest
      * are fetched in order and appended.
      */
-    private suspend fun fetchAllEpisodes(bareProvider: String, url: String): String? {
-        suspend fun page(n: Int, target: String) = runCatching {
-            client.get(
+    private fun fetchAllEpisodes(bareProvider: String, url: String): String {
+        fun page(n: Int, target: String) = runCatching {
+            client.fetch(
                 "/contents/episodes",
                 mapOf(
                     "provider" to bareProvider,
@@ -201,13 +218,13 @@ class ServerHost(
                     "sort" to "asc",
                 ),
             )
-        }.getOrNull()
+        }
 
         var target = url
-        var firstBody = page(1, target)
-        if (firstBody.isNullOrBlank()) {
+        val asked = page(1, target)
+        val firstBody = asked.getOrNull()?.ifBlank { null } ?: run {
             target = if (url.endsWith("/")) url.dropLast(1) else "$url/"
-            firstBody = page(1, target) ?: return null
+            page(1, target).getOrElse { asked.getOrThrow() }
         }
 
         val first = parseObject(firstBody)
@@ -217,7 +234,7 @@ class ServerHost(
         // turn one screen into a thousand requests.
         val last = minOf(totalPages, MAX_EPISODE_PAGES)
         for (n in 2..last) {
-            val body = page(n, target) ?: break
+            val body = page(n, target).getOrNull() ?: break
             val arr = parseObject(body).optJSONArray("episodes") ?: break
             if (arr.length() == 0) break
             for (i in 0 until arr.length()) merged.put(arr.opt(i))
@@ -232,7 +249,7 @@ class ServerHost(
     }
 
     suspend fun loadLinksJson(provider: String, data: String): String {
-        // Movie streams already resolved in the episodes response and embedded by translateDetail.
+        // Saved by an older version, which kept the links of a film in the reference itself.
         if (data.startsWith("direct::")) {
             val json = runCatching {
                 String(android.util.Base64.decode(data.removePrefix("direct::"), android.util.Base64.NO_WRAP), Charsets.UTF_8)
@@ -244,7 +261,34 @@ class ServerHost(
         ensureMeta()
         val m = meta[b]
         android.util.Log.i("ServerHost", "loadLinks $b via ${if (usesJsResolve(m)) "JS(${m?.extractorName})" else "REST"}")
+        HistoryIdentity.filmUrl(data)?.let { return filmLinksJson(b, m, it) }
         val langs = synchronized(episodeLangs) { episodeLangs[data] }.orEmpty()
+        return linksJson(b, m, data, langs)
+    }
+
+    /** Asked for afresh every time, because the links of a film come with its episodes and expire. */
+    private suspend fun filmLinksJson(b: String, m: Meta?, url: String): String {
+        val body = episodesJson(b, m, url)
+        val film = parseObject(body ?: "{}")
+        refusal(film)?.let { throw it }
+        val entry = film.optJSONArray("episodes")?.optJSONObject(0) ?: JSONObject()
+        rememberFilm(b, url, film)
+        val ref = str(entry, "mediaRef")
+        val langs = MediaLanguages.of(entry)
+        // The links already in the answer are only the first language's.
+        if (hasLinks(film) && (langs.size < 2 || ref.isEmpty())) return translateMedia(body)
+        return linksJson(b, m, ref.ifEmpty { url }, langs)
+    }
+
+    private fun hasLinks(film: JSONObject) = (film.optJSONArray("videoSources")?.length() ?: 0) > 0
+
+    private fun rememberFilm(b: String, url: String, film: JSONObject) {
+        val ref = film.optJSONArray("episodes")?.optJSONObject(0)?.let { str(it, "mediaRef") }.orEmpty()
+        if (ref.isEmpty() || hasLinks(film) || str(film, "playerSrc").isNotEmpty()) filmRefs.remove("$b|$url")
+        else filmRefs["$b|$url"] = ref
+    }
+
+    private suspend fun linksJson(b: String, m: Meta?, data: String, langs: List<String>): String {
         if (langs.size < 2) return translateMedia(resolve(b, m, data, langs.firstOrNull() ?: "sub"))
 
         // A dub, or another voice, used to be unreachable: every episode was asked for "sub".
@@ -273,8 +317,8 @@ class ServerHost(
         return MediaLanguages.merge(resolved)
     }
 
-    private suspend fun resolve(b: String, m: Meta?, data: String, lang: String): String? =
-        if (usesJsResolve(m)) {
+    private suspend fun resolve(b: String, m: Meta?, data: String, lang: String): String? {
+        val media = if (usesJsResolve(m)) {
             webjs.callProvider(
                 m!!.extractorName!!,
                 m.extractorVersion,
@@ -282,8 +326,19 @@ class ServerHost(
                 JSONArray().put(data).put(JSONObject().put("lang", lang)),
             )
         } else {
-            client.get("/contents/media", mapOf("provider" to b, "ref" to data, "lang" to lang))
+            client.fetch("/contents/media", mapOf("provider" to b, "ref" to data, "lang" to lang))
         }
+        media?.let { refusal(parseObject(it)) }?.let { throw it }
+        return media
+    }
+
+    /** What to say when an answer that came through fine is that there is nothing to play. */
+    private fun refusal(answer: JSONObject): ApisozoException? {
+        if (answer.optBoolean("playable", true) || (answer.optJSONArray("videoSources")?.length() ?: 0) > 0) return null
+        val reason = unplayableReason(answer) ?: SourceReason.NO_PLAYER
+        val code = reason.takeIf(REASON_CODE::matches)
+        return ApisozoException(200, code, if (code == null) reason else "This source has nothing to play here.")
+    }
 
     private fun usesJsCatalog(m: Meta?) = m?.scope == "all" && !m.extractorName.isNullOrEmpty()
 
@@ -337,32 +392,33 @@ class ServerHost(
         }.toString()
     }
 
-    private fun translateDetail(detail: String?, episodes: String?, bareProvider: String, url: String): String {
+    /** [failure] is why [episodes] is missing, when it is. */
+    internal fun translateDetail(
+        detail: String?, episodes: String?, bareProvider: String, url: String, failure: Throwable? = null,
+    ): String {
         val d = parseObject(detail ?: return "{}")
         val ep = parseObject(episodes ?: "{}")
         val epsIn = ep.optJSONArray("episodes") ?: d.optJSONArray("episodes") ?: JSONArray()
-        // A movie's /contents/episodes response resolves the streams at top level
-        // (videoSources/playerSrc), while the per-episode mediaRef is only the unplayable content
-        // page. When present, use those resolved streams (as a direct:: ref) for the episode(s)
-        // instead of the page — otherwise loadLinks re-resolves the page into an iframe.
-        val movieSources = if (!ep.optBoolean("isSerial", false)) encodeDirectRef(ep) else null
+        // One entry of a film. Whatever reference the server gave it today, the film is named by
+        // its page: the reference may be a link that expires, and history must find the row again.
+        val film = !ep.optBoolean("isSerial", false) && epsIn.length() <= 1 &&
+            (hasLinks(ep) || !d.optBoolean("isSerial", false))
+        if (film) rememberFilm(bareProvider, url, ep)
         val epsOut = JSONArray()
         for (i in 0 until epsIn.length()) {
             val e = epsIn.optJSONObject(i) ?: continue
             val ref = str(e, "mediaRef")
             val langs = MediaLanguages.of(e)
-            // A movie in more than one language is resolved per language from its own ref:
-            // the streams already in the response are only the first language's.
-            val direct = movieSources?.takeUnless { langs.size > 1 && ref.isNotEmpty() }
-            if (direct == null && ref.isNotEmpty()) {
+            if (!film && ref.isNotEmpty()) {
                 synchronized(episodeLangs) {
                     if (langs.isNotEmpty()) episodeLangs[ref] = langs else episodeLangs.remove(ref)
                 }
             }
             epsOut.put(JSONObject().apply {
                 put("episode", e.optInt("episode", i + 1))
+                if (!e.isNull("season")) put("season", e.optInt("season"))
                 put("label", str(e, "label"))
-                put("mediaRef", direct ?: ref)
+                put("mediaRef", if (film || (ref.isEmpty() && hasLinks(ep))) HistoryIdentity.filmReference(url) else ref)
                 put("image", str(e, "image"))
                 put("overview", str(e, "overview"))
                 put("airdate", str(e, "airdate"))
@@ -370,15 +426,13 @@ class ServerHost(
             })
         }
         val isSerial = d.optBoolean("isSerial", false) || ep.optBoolean("isSerial", false) || epsOut.length() > 1
-        if (epsOut.length() == 0) {
-            // Movie: the /contents/episodes response ALREADY carries the resolved streams
-            // (videoSources + playerSrc). Embed them in the mediaRef as a "direct::" payload so
-            // playback uses them straight — re-resolving via /contents/media returns an unplayable
-            // iframe page for these providers (asilmedia etc.). Mirrors soplay's _playMovieDirect.
+        val refused = if (epsOut.length() == 0) failure?.let(::sourceCode) else null
+        val playable = refused == null && ep.optBoolean("playable", true)
+        if (epsOut.length() == 0 && playable && !isSerial && failure == null) {
             epsOut.put(JSONObject().apply {
                 put("episode", 1)
                 put("label", "Movie")
-                put("mediaRef", movieSources ?: url)
+                put("mediaRef", HistoryIdentity.filmReference(url))
             })
         }
         val castIn = d.optJSONArray("cast") ?: JSONArray()
@@ -399,7 +453,9 @@ class ServerHost(
             put("description", str(d, "description"))
             put("thumbnail", str(d, "thumbnail"))
             put("banner", str(d, "banner"))
-            put("type", str(d, "type").ifEmpty { str(d, "category") })
+            // Few sources say what a title is; the server knows which of them carry only anime.
+            put("type", str(d, "type").ifEmpty { str(d, "category") }
+                .ifEmpty { meta[bareProvider]?.category?.takeIf { it == "anime" }.orEmpty() })
             if (d.has("year") && !d.isNull("year")) put("year", d.opt("year"))
             put("duration", str(d, "duration"))
             put("director", str(d, "director"))
@@ -408,6 +464,15 @@ class ServerHost(
             put("cast", castOut)
             put("related", cards(d.optJSONArray("related"), bareProvider))
             put("episodes", epsOut)
+            if (!playable) {
+                put("playable", false)
+                (refused ?: unplayableReason(ep))?.let { put("playableReason", it) }
+            } else if (failure != null && epsOut.length() == 0) {
+                put("episodesError", JSONObject().apply {
+                    (failure as? ApisozoException)?.let { put("status", it.status); put("code", it.code) }
+                    put("message", failure.message.orEmpty())
+                })
+            }
         }.toString()
     }
 
@@ -489,22 +554,6 @@ class ServerHost(
         return out
     }
 
-    /** Encode a movie's already-resolved streams (from the episodes response) into a mediaRef so
-     *  loadLinks replays them directly instead of re-resolving into an iframe page. */
-    private fun encodeDirectRef(ep: JSONObject): String? {
-        val vs = ep.optJSONArray("videoSources") ?: return null
-        if (vs.length() == 0) return null
-        val payload = JSONObject().apply {
-            put("videoSources", vs)
-            put("headers", ep.optJSONObject("headers") ?: JSONObject())
-            put("type", ep.optString("type"))
-            put("subtitles", ep.optJSONArray("subtitles") ?: JSONArray())
-        }
-        return "direct::" + android.util.Base64.encodeToString(
-            payload.toString().toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP,
-        )
-    }
-
     private fun bare(provider: String) = provider.removePrefix("sv:")
 
     private fun prefixed(id: String) = if (id.startsWith("sv:")) id else "sv:$id"
@@ -536,6 +585,22 @@ class ServerHost(
         const val MAX_LANGS = 6
         const val EXTRA_LANG_TIMEOUT_MS = 20_000L
     }
+}
+
+private val REASON_CODE = Regex("[A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
+
+private val SOURCE_CODE = Regex("\\bSOURCE_[A-Z_]+")
+
+/** The code of a call that failed because the source has nothing for this title, not because it broke. */
+private fun sourceCode(failure: Throwable): String? =
+    ((failure as? ApisozoException)?.code ?: failure.message)?.let { SOURCE_CODE.find(it)?.value }
+
+/** Why the server says a title cannot play: a code alone where it sent one, else its sentence. */
+internal fun unplayableReason(response: JSONObject): String? {
+    val raw = listOf("noticeCode", "playableReason")
+        .firstNotNullOfOrNull { k -> response.optString(k).trim().takeIf { !response.isNull(k) && it.isNotEmpty() } }
+        ?: return null
+    return raw.substringBefore(':').trim().takeIf(REASON_CODE::matches) ?: raw
 }
 
 /** A section without a viewAll target would page "/contents/" or getCategory(""), so it gets none. */

@@ -8,7 +8,7 @@
     <string name="player_end_title">You\'ve finished this series</string>
     <string name="player_end_message">That was the last episode available here.</string>
     <string name="player_end_replay">Watch again</string>
-    <string name="player_error_title_load">Can\'t start this episode</string>
+    <string name="player_error_title_load">Can\'t start the video</string>
     <string name="episode_stopped_at">Stopped at %1$s</string>
     <string name="skip_forward_seconds">Skip %1$d s</string>
     <string name="skip_intro_label">Skip intro</string>
