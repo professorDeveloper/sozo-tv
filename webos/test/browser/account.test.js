@@ -132,6 +132,28 @@ test('a household chooses who is watching, a PIN opens with the pad or the numbe
   assert.deepEqual(log.errors.concat(log.consoleErrors), []);
 });
 
+test('what the phone does meanwhile does not close the choice of profile or the PIN pad', async () => {
+  const account = createAccount({ profiles: [{ name: 'Aziz', isDefault: true }, { name: 'Lola', pin: '4321' }] });
+  const { page, log } = await openApp({ account, init: signed(account) });
+  await waitFocus(page, /Title/);
+  await page.evaluate(() => window.Sozo.App.push('profiles', {}));
+  await waitFid(page, 'profile-p1');
+  const stored = (n) => page.waitForFunction((t) => JSON.stringify(window.Sozo.App.store.continueList()).includes(t), 'Phone title ' + n);
+  account.phone.watch(row(41, 1500));
+  await page.evaluate(() => window.Sozo.App.session.flush());
+  await stored(41);
+  assert.equal(await focusFid(page), 'profile-p1');
+  await press(page, 'ArrowRight');
+  await press(page, 'Enter');
+  await page.waitForSelector('.pin-pad');
+  await pressCode(page, 52);
+  account.phone.watch(row(43, 700));
+  await page.evaluate(() => window.Sozo.App.session.flush());
+  await stored(43);
+  assert.equal((await page.$$('.pin-dot.is-on')).length, 1);
+  assert.deepEqual(log.errors.concat(log.consoleErrors), []);
+});
+
 test('leaving the choice open keeps the TV usable, and the top bar shows the lock', async () => {
   const account = createAccount({ profiles: [{ name: 'Aziz', isDefault: true, pin: '4321' }] });
   const { page } = await openApp({ account, init: signed(account) });

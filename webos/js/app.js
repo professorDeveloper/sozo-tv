@@ -185,7 +185,8 @@
       return;
     }
     if (why === 'profile') choosing = false;
-    app.leaveAccount();
+    // Titles that arrive meanwhile are no answer to who is watching.
+    if (why !== 'library') app.leaveAccount();
     var cur = app.router.current();
     if (cur && cur.name === 'profiles' && app.session.account.state() === 'guest') {
       destroyCurrent();
