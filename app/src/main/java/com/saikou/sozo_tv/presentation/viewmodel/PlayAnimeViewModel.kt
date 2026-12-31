@@ -337,7 +337,7 @@ class PlayAnimeViewModel(
         var mime = if (torrentSource) MimeTypes.VIDEO_MP4 else option.mimeTypes.ifEmpty { MimeTypes.APPLICATION_M3U8 }
 
         if (option.useWebViewSniff ||
-            com.saikou.sozo_tv.engine.player.WebViewStreamExtractor.needsExtraction(url)
+            com.saikou.sozo_tv.engine.player.WebViewStreamExtractor.needsExtraction(url, option.streamType)
         ) {
             if (signer != null) {
                 url = withContext(Dispatchers.IO) {

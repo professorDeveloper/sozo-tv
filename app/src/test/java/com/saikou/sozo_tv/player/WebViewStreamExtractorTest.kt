@@ -11,4 +11,12 @@ class WebViewStreamExtractorTest {
     @Test fun directMediaNeverRequiresExtraction() {
         assertFalse(WebViewStreamExtractor.needsExtraction("https://cdn.test/e/movie.mp4?token=x"))
     }
+    @Test fun aLinkTheSourceCallsAPageIsOpenedAsOne() {
+        listOf("iframe", "embed", "IFRAME").forEach {
+            assertTrue(it, WebViewStreamExtractor.needsExtraction("https://player.test/watch/8812?k=1", it))
+        }
+        assertFalse(WebViewStreamExtractor.needsExtraction("https://player.test/watch/8812?k=1", "hls"))
+        assertFalse(WebViewStreamExtractor.needsExtraction("https://player.test/watch/8812?k=1"))
+        assertFalse(WebViewStreamExtractor.needsExtraction("https://cdn.test/a/master.m3u8", "iframe"))
+    }
 }

@@ -213,7 +213,7 @@ class WatchPartyActivity : AppCompatActivity() {
                     torrentHash = stream.hash; url = stream.url; type = "http"
                 }
                 if (source.signer != null) url = withContext(Dispatchers.IO) { UrlSigner.signedOrSelf(source.signer, url, headers) }
-                if (source.useWebViewSniff || WebViewStreamExtractor.needsExtraction(url)) {
+                if (source.useWebViewSniff || WebViewStreamExtractor.needsExtraction(url, type)) {
                     val sniffed = WebViewStreamExtractor.extract(this@WatchPartyActivity, url, headers) ?: error("Could not open the embedded player")
                     url = sniffed.url; headers = sniffed.headers; type = sniffed.playType
                 }
