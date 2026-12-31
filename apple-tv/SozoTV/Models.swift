@@ -195,10 +195,12 @@ struct VideoSource: Decodable, Identifiable, Hashable {
     let type: String?
     let isDefault: Bool?
     let headers: [String: String]?
+    /// false when the source or the server already found the link dead for viewers.
+    var accessible: Bool? = nil
 }
 
 extension VideoSource {
-    private enum CodingKeys: String, CodingKey { case quality, videoUrl, type, isDefault, headers }
+    private enum CodingKeys: String, CodingKey { case quality, videoUrl, type, isDefault, headers, accessible }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         quality = try? c.decodeIfPresent(String.self, forKey: .quality)
@@ -206,6 +208,7 @@ extension VideoSource {
         type = try? c.decodeIfPresent(String.self, forKey: .type)
         isDefault = try? c.decodeIfPresent(Bool.self, forKey: .isDefault)
         headers = (try? c.decodeIfPresent(LossyHeaders.self, forKey: .headers))?.values
+        accessible = try? c.decodeIfPresent(Bool.self, forKey: .accessible)
     }
 }
 
@@ -243,7 +246,7 @@ struct MediaEnvelope: Decodable {
     var playbackSources: [VideoSource] {
         var sources = (videoSources ?? []).map { source in
             VideoSource(quality: source.quality, videoUrl: source.videoUrl, type: source.type ?? type,
-                        isDefault: source.isDefault, headers: source.headers)
+                        isDefault: source.isDefault, headers: source.headers, accessible: source.accessible)
         }
         if let videoUrl, !videoUrl.isEmpty {
             sources.append(VideoSource(quality: "Auto", videoUrl: videoUrl, type: type, isDefault: true, headers: headers))

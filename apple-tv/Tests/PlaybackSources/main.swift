@@ -106,3 +106,11 @@ assert(PlaybackSourcePolicy.unplayableReason([]) == "The source has no video for
 let insecure = PlaybackFailure(error: NSError(domain: NSURLErrorDomain, code: NSURLErrorAppTransportSecurityRequiresSecureConnection), logStatus: nil, logComment: nil)
 assert(insecure == .insecure && !insecure.isRetryable)
 print("Unplayable answers: web pages, MKV, torrents and http streams are named")
+
+let lost = PlaybackFailure(error: NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost))
+assert(lost == .stalled, "One server closing its connection does not mean the Apple TV is offline")
+let flagged = try! JSONDecoder().decode(MediaEnvelope.self, from: Data(#"{"type":"mp4","videoSources":[{"quality":"1080p","videoUrl":"https://media.test/dead.mp4","accessible":false,"isDefault":true},{"quality":"720p","videoUrl":"https://media.test/alive.mp4","accessible":true},{"quality":"480p","videoUrl":"https://media.test/unknown.mp4"}]}"#.utf8))
+let ordered = PlaybackSourcePolicy.constrained(flagged.playbackSources, maximumHeight: nil, dataSaver: false)
+assert(ordered.map(\.quality) == ["720p", "480p", "1080p"], "A link known to be dead is tried last: \(ordered.map(\.quality))")
+assert(PlaybackSourcePolicy.preferred(ordered, quality: "1080p").first?.quality == "720p", "Also when it has the remembered quality")
+print("Known dead links: last in the list, and one closed connection is not reported as no internet")

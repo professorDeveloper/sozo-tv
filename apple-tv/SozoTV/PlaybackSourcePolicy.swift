@@ -55,6 +55,8 @@ enum PlaybackSourcePolicy {
             return actual <= cap
         }
         return eligible.sorted { left, right in
+            let dead = (left.accessible == false, right.accessible == false)
+            if dead.0 != dead.1 { return dead.1 }
             let a = height(left), b = height(right)
             if dataSaver { return (a ?? Int.max) < (b ?? Int.max) }
             if a != b { return (a ?? 0) > (b ?? 0) }
@@ -63,7 +65,8 @@ enum PlaybackSourcePolicy {
     }
     static func preferred(_ sources: [VideoSource], quality: String?) -> [VideoSource] {
         guard let quality, !quality.isEmpty else { return sources }
-        return sources.filter { $0.quality == quality } + sources.filter { $0.quality != quality }
+        func chosen(_ source: VideoSource) -> Bool { source.quality == quality && source.accessible != false }
+        return sources.filter(chosen) + sources.filter { !chosen($0) }
     }
     static func unique(_ sources: [VideoSource]) -> [VideoSource] {
         var seen = Set<String>()
@@ -90,7 +93,7 @@ struct EpisodePage: Decodable {
         // Individual source headers override the inherited response headers at playback time.
         sources = sources.map { source in
             VideoSource(quality: source.quality, videoUrl: source.videoUrl, type: source.type ?? type,
-                        isDefault: source.isDefault, headers: source.headers)
+                        isDefault: source.isDefault, headers: source.headers, accessible: source.accessible)
         }
         return MediaEnvelope(videoUrl: nil, type: type, headers: headers, videoSources: sources, subtitles: subtitles)
     }
@@ -217,9 +220,11 @@ enum PlaybackFailure: Equatable {
 
     private static func forError(_ error: NSError) -> PlaybackFailure? {
         switch (error.domain, error.code) {
-        case (NSURLErrorDomain, NSURLErrorNotConnectedToInternet), (NSURLErrorDomain, NSURLErrorNetworkConnectionLost),
+        case (NSURLErrorDomain, NSURLErrorNotConnectedToInternet),
              (NSURLErrorDomain, NSURLErrorDataNotAllowed), (NSURLErrorDomain, NSURLErrorInternationalRoamingOff):
             return .offline
+        // One server closing its connection reads the same as Wi-Fi dropping; without internet the next request says so.
+        case (NSURLErrorDomain, NSURLErrorNetworkConnectionLost): return .stalled
         case (NSURLErrorDomain, NSURLErrorTimedOut): return .timedOut
         case (NSURLErrorDomain, NSURLErrorAppTransportSecurityRequiresSecureConnection): return .insecure
         case (NSURLErrorDomain, NSURLErrorFileDoesNotExist), (NSURLErrorDomain, NSURLErrorResourceUnavailable): return .missing
