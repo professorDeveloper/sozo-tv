@@ -35,6 +35,9 @@
   var notice = false;
   // The viewer has been asked once who is watching, and may have gone Back.
   var choosing = false;
+  // "Who is watching?" was the first thing the viewer saw. Answering it is not yet touching Home.
+  var askedFirst = false;
+  var movesBefore = 0;
 
   function isTabScreen(name) {
     return name === 'home' || name === 'search' || name === 'categories' || name === 'mylist' || name === 'settings';
@@ -72,6 +75,10 @@
 
   function open(entry) {
     destroyCurrent();
+    if (askedFirst && entry.name !== 'profiles') {
+      askedFirst = false;
+      movesBefore = Nav.moves();
+    }
     var factory = Sozo.Screens[entry.name];
     var tab = isTabScreen(entry.name);
     screenEl.appendChild(app.topbar.el);
@@ -140,6 +147,7 @@
     var cur = app.router.current();
     choosing = true;
     if (cur && cur.name === 'profiles') return;
+    askedFirst = !Nav.moves();
     if (cur && cur.name === 'signin') {
       destroyCurrent();
       app.router.back();
@@ -264,9 +272,17 @@
   function refreshProviders() {
     if (!app.liveProviders) return;
     app.providers = visibleProviders(app.liveProviders, app.health);
-    if (Nav.moves() || !app.router.isRoot() || Sozo.Dialog.isOpen()) return;
     var best = Sozo.Providers.pick(app.providers, app.store.getSetting('provider', null));
-    if (best && best.id !== app.provider.id) openSource(best);
+    if (!best || best.id === app.provider.id) return;
+    if (askedFirst) {
+      app.provider = best;
+      app.topbar.setSource(best.name);
+      app.router.reset('home', {});
+      app.router.push('profiles', {});
+      return;
+    }
+    if (Nav.moves() !== movesBefore || !app.router.isRoot() || Sozo.Dialog.isOpen()) return;
+    openSource(best);
   }
 
   app.setProviders = function (items, health) {

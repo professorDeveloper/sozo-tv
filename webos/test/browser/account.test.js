@@ -143,6 +143,27 @@ test('leaving the choice open keeps the TV usable, and the top bar shows the loc
   assert.match((await text(page, '.settings-text'))[0], /No profile is open/);
 });
 
+test('a source that is down gives way to a working one under the question who is watching', async () => {
+  const account = createAccount({ profiles: [{ name: 'Aziz', isDefault: true, pin: '4321' }, { name: 'Lola' }] });
+  let answer = null;
+  const asked = new Promise((r) => { answer = r; });
+  const routes = {
+    'providers/health': async () => { await asked; return { body: { sources: { uzbeklar: { ok: false }, idub: { ok: true } } } }; },
+    home: (q) => ({ body: { banner: [], sections: [{ key: 'a', label: 'Row', items: [card(1, { provider: q.get('provider'), title: 'From ' + q.get('provider') })] }] } })
+  };
+  const { page, log } = await openApp({ account, init: signed(account), routes });
+  await page.waitForSelector('.profile');
+  await press(page, 'ArrowRight');
+  await waitFocus(page, /Lola/);
+  answer();
+  await page.waitForFunction(() => !!window.Sozo.App.health);
+  assert.match((await text(page, '.profile.is-focus'))[0], /Lola/, 'the question stays as it was');
+  await press(page, 'Enter');
+  await waitFocus(page, /From idub/);
+  assert.equal(await page.evaluate(() => window.Sozo.App.router.depth()), 1);
+  assert.deepEqual(log.errors, []);
+});
+
 test('signing out asks first, and takes the titles off the TV', async () => {
   const account = createAccount();
   account.phone.watch(row(41, 1500));
