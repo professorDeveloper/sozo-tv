@@ -16,7 +16,7 @@
     { id: 'animevost', kind: 'vod', search: true, viewAll: true, related: true,
       hosts: /^video\.animetop\.info$/, ignoreHeaders: ['referer', 'user-agent'], hlsjs: false },
     { id: 'supercartoons', kind: 'vod', search: true, viewAll: true, related: true,
-      hosts: /^ww\.supercartoons\.net$/, ignoreHeaders: ['referer', 'user-agent'], hlsjs: false },
+      hosts: /^www?\.supercartoons\.net$/, ignoreHeaders: ['referer', 'user-agent'], hlsjs: false },
     { id: 'worldlivetv', kind: 'live', search: true, viewAll: false, related: false,
       hosts: null, ignoreHeaders: ['user-agent'], hlsjs: true },
     { id: 'livetvindia', kind: 'live', search: true, viewAll: false, related: false,

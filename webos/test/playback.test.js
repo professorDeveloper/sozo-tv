@@ -93,6 +93,11 @@ test('hosts: an unknown host that declares headers is rejected, as the evidence 
   assert.equal(eligible({ videoSources: [on('https://other.test/a.mp4', {})] }, 'uzbeklar').sources.length, 1);
 });
 
+test('hosts: supercartoons files play from www as well as from its older ww address', () => {
+  const at = (host) => urls({ videoSources: [{ videoUrl: 'https://' + host + '/a.mp4', type: 'mp4', headers: { Referer: 'x' } }] }, 'supercartoons').length;
+  assert.deepEqual([at('www.supercartoons.net'), at('ww.supercartoons.net'), at('evil-supercartoons.net')], [1, 1, 0]);
+});
+
 test('what is not recognisably media is rejected, and type null inherits, then falls to the extension', () => {
   assert.equal(reason({ videoUrl: 'https://x.test/watch?id=1' }), 'not-media');
   assert.equal(urls({ type: 'hls', videoSources: [{ videoUrl: 'https://x.test/stream', type: null }] }, 'uzbeklar').length, 1);
