@@ -90,6 +90,7 @@ class MyAccountPage : Fragment() {
                     }
                     binding.loginButton.visibility =
                         if (signedOut) View.VISIBLE else View.GONE
+                    binding.accountDeleteHint.isVisible = !signedOut
                 }
             }
         }
