@@ -18,7 +18,6 @@ import com.saikou.sozo_tv.domain.player.HistoryIdentity
 import com.saikou.sozo_tv.presentation.screens.detail.CastDetailScreenArgs
 import com.saikou.sozo_tv.presentation.screens.play.SeriesPlayerScreenArgs
 import com.saikou.sozo_tv.presentation.viewmodel.DetailViewModel
-import com.saikou.sozo_tv.utils.LocalData.isHistoryItemClicked
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,14 +67,13 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun loadTitle(id: Int) {
-        val loadDetail = {
+        detailViewModel.setRetry {
             detailViewModel.loadAnimeById(id = id)
             detailViewModel.loadCast(id = id)
             detailViewModel.loadRelations(id = id)
             detailViewModel.checkBookmark(id = id)
         }
-        detailViewModel.setRetry(loadDetail)
-        loadDetail()
+        detailViewModel.retry()
     }
 
     /**
@@ -120,7 +118,6 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun playHistory(navController: NavController, episode: HistoryEpisodes.Opening) {
-        isHistoryItemClicked = true
         val graph = navController.navInflater.inflate(R.navigation.play_graph)
         graph.setStartDestination(R.id.seriesPlayerScreen)
         navController.setGraph(

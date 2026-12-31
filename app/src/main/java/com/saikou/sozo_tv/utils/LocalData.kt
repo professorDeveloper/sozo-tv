@@ -41,7 +41,6 @@ object LocalData {
     const val SOURCE = "subSource"
 
     const val MOVIE_SOURCE = "movieSubSource"
-    var isHistoryItemClicked = false
     const val IMDB_IMAGE_PATH = "https://image.tmdb.org/t/p/w500/"
     const val IMDB_BACKDROP_PATH = "https://image.tmdb.org/t/p/w1280/"
     val genreTmdb = ArrayList<GenreTmdbModel>()
