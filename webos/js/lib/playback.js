@@ -301,9 +301,7 @@
 
   function nextEpisode(episodes, current) {
     if (!current) return null;
-    var groups = Sozo.Model.groupSeasons(episodes);
-    var flat = [];
-    for (var g = 0; g < groups.length; g++) flat = flat.concat(groups[g].episodes);
+    var flat = Sozo.Model.inOrder(episodes);
     for (var i = 0; i < flat.length; i++) {
       if (!Sozo.Model.sameEpisode(flat[i], current)) continue;
       for (var j = i + 1; j < flat.length; j++) if (flat[j].mediaRef) return flat[j];
