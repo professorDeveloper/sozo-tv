@@ -102,10 +102,17 @@
       if (playBtn) View.setButtonLabel(playBtn, playLabel());
     }
 
+    function refreshListBtn() {
+      if (!listBtn) return;
+      var inList = app.store.inMyList(providerId, url);
+      View.setButtonLabel(listBtn, View.t(inList ? 'detail.remove' : 'detail.add'));
+      listBtn.replaceChild(Dom.icon(inList ? 'check' : 'plus'), listBtn.querySelector('svg'));
+    }
+
     // Nothing is left to continue once the last episode is done. Only a whole list can tell.
     function dropFinishedSeries() {
       if (isLive || envelope || !isSerial || pagesLeft()) return;
-      if (Model.seriesDone(episodes, app.store.progress(providerId, url))) app.store.removeProgress(providerId, url);
+      if (Model.seriesDone(episodes, app.store.progress(providerId, url))) app.store.finishSeries(providerId, url);
     }
 
     function afterPlayer() {
@@ -155,13 +162,11 @@
         actionsEl.appendChild(playBtn);
       }
       if (!isLive) {
-        var inList = app.store.inMyList(providerId, url);
-        listBtn = View.button(View.t(inList ? 'detail.remove' : 'detail.add'), function () {
-          var added = app.store.toggleMyList(storeEntry());
-          View.setButtonLabel(listBtn, View.t(added ? 'detail.remove' : 'detail.add'));
-          var svg = listBtn.querySelector('svg');
-          if (svg) listBtn.replaceChild(Dom.icon(added ? 'check' : 'plus'), svg);
-        }, { icon: inList ? 'check' : 'plus', fid: 'mylist' });
+        listBtn = View.button('', function () {
+          app.store.toggleMyList(storeEntry());
+          refreshListBtn();
+        }, { icon: 'plus', fid: 'mylist' });
+        refreshListBtn();
         actionsEl.appendChild(listBtn);
       }
       if (keepFid) {
@@ -177,7 +182,7 @@
       var sub = [Model.cleanText(ep.runtime), Model.cleanText(ep.airdate)].filter(function (x) { return !!x; }).join('  ·  ');
       return View.wideCard(label, sub, Model.safeImage(ep.image) || Model.safeImage(card.thumbnail), function () {
         var entry = app.store.progress(providerId, url);
-        var same = entry && !entry.finished && Model.sameEpisode(ep, entry.episode);
+        var same = entry && !entry.finished && episodes[Model.findEpisode(episodes, entry.episode)] === ep;
         play(ep, same ? entry.position : 0);
       });
     }
@@ -509,6 +514,11 @@
           detail: detail, envelope: envelope, episodes: episodes, isSerial: isSerial,
           episodesState: episodesState, seasonIndex: seasonIndex, indices: idx, pageNext: pageNext, pageTotal: pageTotal
         };
+      },
+      onLibrary: function () {
+        if (!detail) return;
+        refreshPlay();
+        refreshListBtn();
       },
       onOnline: function () {
         if (!detail) loadDetail();
