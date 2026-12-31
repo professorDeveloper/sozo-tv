@@ -36,11 +36,12 @@ function workerKit() {
 // answer(url, method, body) gives {status, body}, a promise of it, or null for a dead network.
 function xhrOver(answer, log) {
   return function () {
-    const x = { status: 0, responseText: '', open(m, u) { x.m = m; x.u = u; }, setRequestHeader() {}, abort() {} };
+    const x = { status: 0, responseText: '', open(m, u) { x.m = m; x.u = u; }, setRequestHeader() {}, abort() { x.gone = true; if (log) log.push({ method: 'ABORT', url: x.u }); } };
     x.send = async (body) => {
       if (log) log.push({ method: x.m, url: x.u, body: body });
       let r = null;
       try { r = await answer(x.u, x.m, body); } catch (e) { r = null; }
+      if (x.gone) return;
       if (!r) { if (x.onerror) x.onerror(); return; }
       x.status = r.status || 200;
       x.responseText = r.body;

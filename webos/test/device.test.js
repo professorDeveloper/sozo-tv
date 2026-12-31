@@ -167,6 +167,29 @@ test('leaving a title drops its answer', async () => {
   assert.deepEqual(t.server, []);
 });
 
+test('leaving a screen drops the pages its script was still waiting for, but not another screen\'s', async () => {
+  const t = await tv({
+    scripts: { rutube: `var Provider = {
+      getHome: function () { return Promise.all([1, 2, 3].map(function (n) { return dartFetch({ url: 'https://slow.test/' + n }); })); },
+      search: function (q) { return dartFetch({ url: 'https://quick.test/' + q }).then(function () { return { items: [] }; }); } };` },
+    site: (req) => (/slow/.test(req.url) ? new Promise(() => {}) : { status: 200, headers: {}, data: '' })
+  });
+  t.device.offer([live('rutube')]);
+  const aborted = () => t.log.filter((l) => l.method === 'ABORT').length;
+  const one = t.api.home('rutube', () => assert.fail('left'));
+  const two = t.api.home('rutube', () => assert.fail('left'));
+  await flush();
+  one.abort();
+  assert.equal(aborted(), 0, 'the other screen still waits');
+  two.abort();
+  assert.equal(aborted(), 6);
+  assert.equal(t.kit.alive.size, 0);
+  const typed = t.api.search('rutube', 'du', 1, () => assert.fail('left'));
+  typed.abort();
+  assert.deepEqual((await t.ask('search', 'rutube', 'dune', 1)).data, { items: [] });
+  assert.deepEqual(t.log.filter((l) => /quick/.test(l.body)).map((l) => JSON.parse(l.body).url), ['https://quick.test/dune'], 'a search given up before the script was ready never runs');
+});
+
 test('few Workers stay alive, and a broken or missing script is an error, not a wait', async () => {
   const good = `var Provider = { resolveMedia: function () { return Promise.resolve(${VIDEO}); } };`;
   const t = await tv({ scripts: { a: good, b: good, c: good, broken: 'var = ;', empty: 'var x = 1;' } });

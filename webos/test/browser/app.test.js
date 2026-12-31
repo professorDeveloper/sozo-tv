@@ -1130,6 +1130,22 @@ test('a device source fills Home, View all and Detail from its script, through t
   await context.close();
 });
 
+test('a source script cannot reach the network by itself, however it looks for a way', async () => {
+  const names = ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'importScripts', 'Worker', 'indexedDB', 'caches', 'BroadcastChannel'];
+  const script = `var Provider = { resolveMedia: function (list) {
+    var open = list.split(',').filter(function (n) {
+      delete self[n];
+      for (var o = self; o; o = Object.getPrototypeOf(o)) { var d = Object.getOwnPropertyDescriptor(o, n); if (d && (d.value || d.get)) return true; }
+      return typeof self[n] !== 'undefined';
+    });
+    return Promise.resolve({ videoSources: [1], open: open });
+  } };`;
+  const { page, context } = await openApp({ userAgent: TV_UA, init: tvService(0), routes: scripts({ rutube: script }) });
+  await onHome(page);
+  assert.deepEqual(await page.evaluate((list) => new Promise((done) => window.Sozo.App.api.media('rutube', list, 'sub', (err, d) => done(err || d.open))), names.join(',')), []);
+  await context.close();
+});
+
 test('a film the source has no video for says so, with its reason but never a bare code', async () => {
   const answer = (why) => ({ routes: { episodes: () => ({ body: { isSerial: false, videoSources: [], episodes: [], playable: false, playableReason: why } }) } });
   const coded = await openApp(answer('SOURCE_NO_PLAYER'));

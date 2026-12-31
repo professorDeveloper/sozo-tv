@@ -23,8 +23,12 @@
   function boot(scope) {
     var waiting = {};
     var seq = 0;
-    ['XMLHttpRequest', 'fetch', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'indexedDB', 'caches', 'BroadcastChannel'].forEach(function (name) {
-      try { Object.defineProperty(scope, name, { value: undefined, writable: true, configurable: true }); } catch (e) { scope[name] = undefined; }
+    // Some of these sit on the scope's prototypes, where a script could still reach them.
+    ['XMLHttpRequest', 'fetch', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'importScripts', 'Worker', 'indexedDB', 'caches', 'BroadcastChannel'].forEach(function (name) {
+      for (var o = scope; o; o = Object.getPrototypeOf(o)) {
+        if (o !== scope && !Object.prototype.hasOwnProperty.call(o, name)) continue;
+        try { Object.defineProperty(o, name, { value: undefined, writable: true, configurable: false }); } catch (e) { o[name] = undefined; }
+      }
     });
     scope.dartFetch = function (req) {
       return new Promise(function (resolve) {
@@ -165,7 +169,11 @@
     function relayRequest(host, m) {
       host.asked++;
       var x = newXhr();
-      function reply(text) { if (!host.dead) host.worker.postMessage({ answer: m.ask, text: text }); }
+      host.open.push(x);
+      function reply(text) {
+        host.open = host.open.filter(function (other) { return other !== x; });
+        if (!host.dead) host.worker.postMessage({ answer: m.ask, text: text });
+      }
       x.onload = function () {
         var text = x.status === 200 ? x.responseText : '';
         if (/^\{"status":[1-9]/.test(text)) host.answered++;
@@ -185,6 +193,7 @@
       host.dead = true;
       host.error = err;
       if (host.worker) kill(host.worker);
+      host.open.splice(0).forEach(function (x) { x.onload = x.onerror = null; x.abort(); });
       workers = workers.filter(function (h) { return h !== host; });
       var pending = host.pending;
       host.pending = {};
@@ -199,7 +208,7 @@
         workers.push(workers.splice(i, 1)[0]);
         return workers[workers.length - 1];
       }
-      var host = { key: key, worker: null, ready: false, dead: false, queue: [], pending: {}, asked: 0, answered: 0 };
+      var host = { key: key, worker: null, ready: false, dead: false, queue: [], pending: {}, open: [], asked: 0, answered: 0 };
       workers.push(host);
       while (workers.length > MAX_WORKERS) {
         var idle = workers.filter(function (h) { return h !== host && !Object.keys(h.pending).length; })[0];
@@ -272,6 +281,9 @@
           if (timer !== null) clearT(timer);
           timer = null;
           delete host.pending[id];
+          host.queue = host.queue.filter(function (m) { return m.call !== id; });
+          // Six connections to the relay is the engine's limit, so requests left behind would hold up the next screen.
+          if (host.open.length && !Object.keys(host.pending).length) drop(host, { kind: 'aborted' });
         }
       };
     }
