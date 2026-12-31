@@ -56,6 +56,7 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
     // Only real content is kept, so a transient or empty answer can still be retried.
     private val homes = SharedFetch<ExtHome>(installScope) { it.banner.isNotEmpty() || it.sections.isNotEmpty() }
     private val genreLists = SharedFetch<List<ExtGenre>>(installScope) { it.isNotEmpty() }
+    private val recentDetails = RecentDetails()
 
     @Volatile private var defaultsInstall: Deferred<Unit>? = null
 
@@ -236,6 +237,7 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
      */
     suspend fun addRepo(group: String, url: String, progress: ((Int, Int) -> Unit)? = null): Int =
         withContext(Dispatchers.IO) {
+            recentDetails.forget()
             val b = backendForGroup(group) ?: return@withContext 0
             val result = b.addRepo(url, progress)
             result.optJSONArray("providers")?.length()
@@ -243,6 +245,7 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         }
 
     suspend fun removeRepo(group: String, url: String) = withContext(Dispatchers.IO) {
+        recentDetails.forget()
         backendForGroup(group)?.removeRepo(url)
         Unit
     }
@@ -252,6 +255,7 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         group: String,
         progress: ((Int, Int) -> Unit)? = null,
     ): Int = withContext(Dispatchers.IO) {
+        recentDetails.forget()
         backendForGroup(group)?.checkUpdates(progress)?.optInt("count", 0) ?: 0
     }
 
@@ -404,6 +408,7 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
      * dead host held the detail screen on its spinner until the user gave up on it.
      */
     suspend fun load(provider: String, url: String): ExtDetail? = withContext(Dispatchers.IO) {
+        recentDetails.get(provider, url)?.let { return@withContext it }
         val started = System.currentTimeMillis()
         val detail = withTimeoutOrNull(DETAIL_TIMEOUT_MS) {
             val b = backendForProvider(provider) ?: return@withTimeoutOrNull null
@@ -421,6 +426,8 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
                 "detail load returned nothing after ${ms}ms " +
                     "(timeout=${DETAIL_TIMEOUT_MS}ms) provider=$provider url=$url",
             )
+        } else {
+            recentDetails.keep(provider, url, detail)
         }
         detail
     }
@@ -429,7 +436,13 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         val b = backendForProvider(provider)
             ?: return@withContext ExtMedia(null, null, emptyMap(), emptyList(), emptyList())
         b.ensureLoaded()
-        ExtParser.media(b.loadLinksJson(provider, mediaRef))
+        var playable = false
+        try {
+            ExtParser.media(b.loadLinksJson(provider, mediaRef)).also { playable = it.sources.isNotEmpty() }
+        } finally {
+            // The reference may be one the source no longer knows: trying again starts from its page.
+            if (!playable) recentDetails.forget()
+        }
     }
 
     /** What another device can resolve in place of [mediaRef]: a film's reference here is this TV's own. */
@@ -438,6 +451,7 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
 
     suspend fun aniyomiConfigurable(provider: String): ConfigurableAnimeSource? =
         withContext(Dispatchers.IO) {
+            recentDetails.forget() // the source's own settings are about to change
             aniyomiRepos.ensureLoaded()
             aniyomiHost.configurable(provider.removePrefix("an:"))
         }
