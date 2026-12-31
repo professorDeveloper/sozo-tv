@@ -2028,6 +2028,8 @@ class SeriesPlayerScreen : Fragment() {
                 watchedAt = System.currentTimeMillis(),
                 providerId = existing.providerId.ifBlank { provider },
                 currentSourceName = existing.currentSourceName.ifBlank { providerName },
+                episodeNumber = ep.historyNumber,
+                episodeLabel = ep.title,
             )
         }
         return WatchHistoryEntity(
@@ -2055,6 +2057,8 @@ class SeriesPlayerScreen : Fragment() {
             source = prefs.getString(LocalData.SOURCE),
             providerId = provider,
             currentSourceName = providerName,
+            episodeNumber = ep.historyNumber,
+            episodeLabel = ep.title,
         )
     }
 

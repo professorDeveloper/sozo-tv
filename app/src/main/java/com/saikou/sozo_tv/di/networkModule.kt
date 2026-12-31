@@ -5,11 +5,13 @@ import com.google.gson.GsonBuilder
 import com.saikou.sozo_tv.BuildConfig
 import com.saikou.sozo_tv.data.local.pref.DeviceSessionStore
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
+import com.saikou.sozo_tv.data.extensions.ExtGroup
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.remote.anilist.AnilistGraphQlClient
 import com.saikou.sozo_tv.data.remote.anilist.AnilistLinkClient
 import com.saikou.sozo_tv.data.remote.mal.MalApiClient
 import com.saikou.sozo_tv.data.remote.mal.MalLinkClient
+import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.data.repository.MalLinkStore
 import com.saikou.sozo_tv.data.repository.MalRepository
 import com.saikou.sozo_tv.data.repository.MalTracker
@@ -137,6 +139,16 @@ val NetworkModule = module {
             client = get(),
             local = get(),
             profileStore = get(),
+            serverSources = {
+                runCatching { get<ExtensionEngine>().providers(ExtGroup.SERVER) }.getOrNull()?.ifEmpty { null }
+            },
+        )
+    }
+    single {
+        HistoryEpisodes(
+            local = get(),
+            profile = get<ActiveProfileStore>()::namespace,
+            load = get<ExtensionEngine>()::load,
         )
     }
 

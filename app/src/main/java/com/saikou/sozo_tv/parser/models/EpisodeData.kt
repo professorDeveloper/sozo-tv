@@ -55,5 +55,7 @@ data class Data(
     val title: String? = null,
     /** 0 when the source does not say. */
     val season: Int = 0,
-    val serverId: String = ""
+    val serverId: String = "",
+    /** What the phone numbers this episode in its history. Only for server sources. */
+    val historyNumber: Int? = null,
 )
