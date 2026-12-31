@@ -3,6 +3,7 @@ package com.saikou.sozo_tv.engine.cloudstream
 import android.content.Context
 import android.content.res.AssetManager
 import android.content.res.Resources
+import android.os.Process
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import com.saikou.sozo_tv.R
@@ -21,6 +22,7 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.plugins.PluginManager as CsPluginManager
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.extractorApis
 import com.lagradost.nicehttp.ignoreAllSSLErrors
 import dalvik.system.PathClassLoader
 import org.json.JSONArray
@@ -163,6 +165,7 @@ class PluginHost(private val appContext: Context) {
         return try {
             try { file.setReadOnly() } catch (_: Throwable) {}
             val loader = PathClassLoader(file.absolutePath, appContext.classLoader)
+            PluginCrashGuard.watch(loader)
             val manifest = readManifest(loader) ?: run {
                 Log.e(TAG, "no manifest.json in ${file.name}"); return emptyList()
             }
@@ -217,6 +220,53 @@ class PluginHost(private val appContext: Context) {
             Log.e(TAG, "failed to load ${file.name}: ${Log.getStackTraceString(t)}")
             emptyList()
         }
+        }
+    }
+
+    /**
+     * Run a plugin once to learn its providers, then let it go; it is loaded again on first use.
+     *
+     * The default repos carry over a hundred plugins. Kept, they held their classes and threads
+     * for the whole first session, on boxes with a gigabyte of memory. Null when it failed to load.
+     */
+    fun discover(file: File, internalName: String, iconUrl: String?, repo: String?, lang: String?, nsfw: Boolean): List<PluginIndex.Provider>? {
+        val inUse = loaded.containsKey(internalName)
+        val owners = synchronized(metas) { metas.toMap() }
+        val names = atBackgroundPriority { loadCs3(file, internalName, iconUrl, repo, lang, nsfw) }
+        if (internalName in failed) return null
+        // Two repos may carry one provider: the first to bring it keeps it.
+        val taken = names.filter { name -> owners[name]?.let { it.internalName != internalName } == true }
+        taken.forEach { name -> metas[name] = owners.getValue(name) }
+        val found = (names - taken.toSet()).mapNotNull { name ->
+            metas[name]?.let { PluginIndex.Provider(name, it.lang.orEmpty(), it.nsfw) }
+        }
+        if (!inUse) unload(internalName)
+        return found
+    }
+
+    private fun unload(internalName: String) = synchronized(loadLock) {
+        val plugin = loaded.remove(internalName) ?: return@synchronized
+        val source = plugin.filename
+        runCatching { plugin.beforeUnload() }
+        runCatching {
+            synchronized(APIHolder.allProviders) {
+                APIHolder.allProviders.filter { it.sourcePlugin == source }.forEach(APIHolder::removePluginMapping)
+                APIHolder.allProviders.removeAll { it.sourcePlugin == source }
+            }
+            extractorApis.removeAll { it.sourcePlugin == source }
+        }
+        pluginProviders.remove(internalName)
+        CsPluginManager.forget(internalName)
+    }
+
+    /** Plugins are found out about while somebody is already using the app. */
+    private inline fun <T> atBackgroundPriority(block: () -> T): T {
+        val before = Process.getThreadPriority(Process.myTid())
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        try {
+            return block()
+        } finally {
+            Process.setThreadPriority(before)
         }
     }
 
@@ -326,10 +376,6 @@ class PluginHost(private val appContext: Context) {
         }
         return arr.toString()
     }
-
-    fun providerMetadata(name: String): JSONObject = metas[name]?.let {
-        JSONObject().put("lang", it.lang).put("nsfw", it.nsfw)
-    } ?: JSONObject()
 
     /**
      * "Genres" for the home chip row = the provider's MainPageData categories.
