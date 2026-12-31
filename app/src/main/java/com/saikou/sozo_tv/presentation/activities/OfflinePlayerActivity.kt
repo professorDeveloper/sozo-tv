@@ -1,6 +1,7 @@
 package com.saikou.sozo_tv.presentation.activities
 
 import android.os.Bundle
+import android.util.Log
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
@@ -12,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadHelper
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.components.PlayerTvView
 import com.saikou.sozo_tv.engine.download.TvDownloads
 import kotlinx.coroutines.launch
@@ -43,7 +45,7 @@ class OfflinePlayerActivity : AppCompatActivity() {
             val id = intent.getStringExtra("download_id") ?: return@launch finish()
             val download = TvDownloads.list(this@OfflinePlayerActivity).firstOrNull { it.request.id == id && it.state == Download.STATE_COMPLETED }
             if (download == null) {
-                Toast.makeText(this@OfflinePlayerActivity, "This download is not available in this profile.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@OfflinePlayerActivity, R.string.download_error_not_here, Toast.LENGTH_LONG).show()
                 finish(); return@launch
             }
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) || TvDownloads.ownerToken() != ownerAtStart) return@launch
@@ -51,7 +53,10 @@ class OfflinePlayerActivity : AppCompatActivity() {
                 view?.player = p
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
-                        Toast.makeText(this@OfflinePlayerActivity, "Offline playback failed: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                        Log.w("OfflinePlayer", "playback failed: ${error.errorCodeName}", error)
+                        Toast.makeText(this@OfflinePlayerActivity, R.string.download_error_playback, Toast.LENGTH_LONG).show()
+                        // Nothing here plays a broken file again; the list offers a retry or a delete.
+                        finish()
                     }
                 })
                 p.setMediaSource(DownloadHelper.createMediaSource(download.request,
