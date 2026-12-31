@@ -282,7 +282,12 @@ final class PlaybackUITests: XCTestCase {
         picture("Cancel the countdown")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(countdown.waitForNonExistence(timeout: 3), app.debugDescription)
-        waitForFocus("detail.episode.0", timeout: 20, "The end closes the player on the episode that was playing")
+        // After the player closes by itself the simulator at times names no focused element at all,
+        // so the remote answers instead: Select has to open this episode again.
+        XCTAssertTrue(app.otherElements["player.surface"].waitForNonExistence(timeout: 20), "The end closes the player: \(app.debugDescription)")
+        sleep(1)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The Glass Horizon · Episode 1'")).firstMatch.waitForExistence(timeout: 12), "The page must stand on the episode that was playing: \(app.debugDescription)")
     }
     func testMenuTakesTheCountdownAwayBeforeThePlayer() throws {
         openFirstEpisode()
@@ -340,7 +345,7 @@ final class PlaybackUITests: XCTestCase {
         let alert = app.alerts["The next episode did not open"]
         XCTAssertTrue(alert.waitForExistence(timeout: 12), app.debugDescription)
         picture("Next episode failed")
-        let back = alert.buttons["Continue watching"]
+        let back = alert.buttons["Continue watching"].firstMatch
         XCTAssertTrue(back.exists, app.debugDescription)
         for _ in 0..<4 where !back.hasFocus { XCUIRemote.shared.press(.down) }
         XCUIRemote.shared.press(.select)

@@ -607,7 +607,14 @@ struct TVPlayerView: UIViewControllerRepresentable {
             }
         }
         private func askForNextEpisode(title: String, message: String, action: String) {
-            guard let controller, controller.presentedViewController == nil else { return }
+            Task { [weak self] in
+                // The menu this was chosen from is still closing when the answer comes back quickly.
+                for _ in 0..<60 where self?.controller?.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+                self?.showNextEpisodeQuestion(title: title, message: message, action: action)
+            }
+        }
+        private func showNextEpisodeQuestion(title: String, message: String, action: String) {
+            guard sameScope, !leaving, let controller, controller.presentedViewController == nil else { return }
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: action, style: .default) { [weak self] _ in self?.goOn() })
             if isMidEpisode {
