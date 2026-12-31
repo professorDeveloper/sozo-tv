@@ -94,6 +94,35 @@ class LogTest(Folder):
         log = post.parse_log(post.merged_since(self.root, "v1.0.0", "HEAD"))
         self.assertEqual(post.changes(log), [("Improvements", "Folders in My List", "7")])
 
+    @unittest.skipUnless(shutil.which("git"), "no git")
+    def test_an_older_release_is_not_posted_with_the_words_of_the_next(self):
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                            *args], cwd=self.root, check=True, capture_output=True)
+
+        def keep(message, tag=""):
+            git("add", "-A")
+            git("commit", "-q", "-m", message)
+            if tag:
+                git("tag", tag)
+
+        git("init", "-q", "-b", "master")
+        (self.root / "app").write_text("1")
+        keep("no notes yet", "v1.0.0")
+        self.notes("next.md", "Second")
+        keep("cut without claiming its notes", "v1.1.0")
+        self.notes("next.md", "Third")
+        picture = self.root / app.PICTURES / "next/a.jpg"
+        picture.parent.mkdir(parents=True)
+        picture.write_text("a")
+        keep("what comes next")
+
+        post.take_from(self.root, "v1.0.0")
+        self.assertEqual(post.read_notes(self.root, "1.0.0"), "")
+        self.assertFalse(picture.exists())
+        post.take_from(self.root, "v1.1.0")
+        self.assertEqual(post.read_notes(self.root, "1.1.0"), "Second")
+
 
 class NotesTest(Folder):
     def test_next_becomes_the_version_with_its_pictures(self):

@@ -16,6 +16,7 @@ while the release is a draft changes the post.
 
     log      what was merged since the last published release
     claim    next.md becomes the notes of the version being released
+    at       the notes and pictures of a release that is out, for posting it later
     updater  the text for the in-app updater
     build    the post of a release, from `gh release view --json ...`
     preview  the post of the next release, offline
@@ -28,6 +29,7 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from html.parser import HTMLParser
@@ -221,6 +223,15 @@ def claim(root, version, previous=""):
             last.rename(target)
             return f"{last.name} was never published; it is now {target.name}"
     return f"no notes for {version}: the merged changes are listed instead"
+
+
+def take_from(root, tag):
+    """Notes, pictures and banners as `tag` has them. A next.md it lacks is about a later version."""
+    root = Path(root)
+    (root / app.NOTES / f"{NEXT}.md").unlink(missing_ok=True)
+    shutil.rmtree(root / app.PICTURES / NEXT, ignore_errors=True)
+    for folder in (app.NOTES, app.PICTURES, app.BANNER.split("/v{version}")[0]):
+        git(root, "checkout", tag, "--", folder)
 
 
 # ----------------------------------------------------------------- words ----
@@ -493,6 +504,8 @@ def main():
     take = sub.add_parser("claim")
     take.add_argument("--version", required=True)
     take.add_argument("--previous", default="")
+    at = sub.add_parser("at", help="take the notes and pictures of a release that is out")
+    at.add_argument("--tag", required=True)
     updater = sub.add_parser("updater")
     updater.add_argument("--version", required=True)
     updater.add_argument("--log", default="")
@@ -515,6 +528,8 @@ def main():
         print(previous)
     elif args.command == "claim":
         print(claim(root, args.version, args.previous))
+    elif args.command == "at":
+        take_from(root, args.tag)
     elif args.command == "updater":
         from release_banner import tagline_of
         notes = read_notes(root, args.version)
