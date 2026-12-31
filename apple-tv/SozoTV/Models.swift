@@ -217,6 +217,9 @@ struct SubtitleTrack: Decodable, Identifiable, Hashable {
     let label: String?
     let file: String
     var cipher: SubtitleCipher? = nil
+    var language: String? = nil
+    /// From the account's subtitle service, not from the video's own source.
+    var isFound = false
 }
 
 extension SubtitleTrack {
@@ -229,6 +232,7 @@ extension SubtitleTrack {
         guard let named else { throw DecodingError.valueNotFound(String.self, .init(codingPath: c.codingPath, debugDescription: "subtitle address")) }
         file = URL.absoluteWeb(named)
         cipher = try? c.decodeIfPresent(SubtitleCipher.self, forKey: .cipher)
+        language = try? c.decodeIfPresent(String.self, forKey: .lang)
     }
 }
 
@@ -258,10 +262,11 @@ struct MediaEnvelope: Decodable {
     let headers: [String: String]?
     let videoSources: [VideoSource]?
     let subtitles: [SubtitleTrack]?
+    var skip: SkipTimes? = nil
 }
 
 extension MediaEnvelope {
-    private enum CodingKeys: String, CodingKey { case videoUrl, type, headers, videoSources, subtitles }
+    private enum CodingKeys: String, CodingKey { case videoUrl, type, headers, videoSources, subtitles, skip }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         videoUrl = try? c.decodeIfPresent(String.self, forKey: .videoUrl)
@@ -269,6 +274,27 @@ extension MediaEnvelope {
         headers = (try? c.decodeIfPresent(LossyHeaders.self, forKey: .headers))?.values
         videoSources = try c.decodeIfPresent(LossyList<VideoSource>.self, forKey: .videoSources)?.items
         subtitles = (try? c.decodeIfPresent(LossyList<SubtitleTrack>.self, forKey: .subtitles))?.items
+        skip = try? c.decodeIfPresent(SkipTimes.self, forKey: .skip)
+    }
+}
+
+/// Where the opening and the credits are, when the source or the server says so. Seconds.
+struct SkipTimes: Decodable, Equatable {
+    struct Span: Decodable, Equatable {
+        let start: Double
+        let end: Double
+        /// Shorter ones are mistakes, not openings.
+        var isUsable: Bool { start.isFinite && end.isFinite && start >= 0 && end - start >= 5 }
+    }
+    var intro: Span?
+    var credits: Span?
+
+    init(intro: Span? = nil, credits: Span? = nil) { self.intro = intro; self.credits = credits }
+    private enum CodingKeys: String, CodingKey { case intro, outro }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func span(_ key: CodingKeys) -> Span? { (try? c.decode(Span.self, forKey: key)).flatMap { $0.isUsable ? $0 : nil } }
+        intro = span(.intro); credits = span(.outro)
     }
 }
 

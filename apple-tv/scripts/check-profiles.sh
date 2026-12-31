@@ -57,6 +57,12 @@ swiftc SozoTV/Models.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/PlaybackLadd
 swiftc SozoTV/AppLanguage.swift Tests/AppLanguage/main.swift -o "$check_dir/language"
 "$check_dir/language"
 
+swiftc SozoTV/Models.swift SozoTV/PlayerOffers.swift Tests/PlayerOffers/main.swift -o "$check_dir/offers"
+"$check_dir/offers"
+
+swiftc SozoTV/Models.swift SozoTV/AppLanguage.swift SozoTV/SidecarSubtitles.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/SubtitleSearch.swift Tests/SubtitleSearch/main.swift -o "$check_dir/subtitles"
+"$check_dir/subtitles"
+
 swiftc SozoTV/SavedTitles.swift Tests/SavedTitles/main.swift -o "$check_dir/saved"
 "$check_dir/saved"
 

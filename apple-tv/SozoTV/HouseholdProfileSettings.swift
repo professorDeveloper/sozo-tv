@@ -17,6 +17,17 @@ struct HouseholdProfileSettings {
     }
     var preferredPeakBitRate: Double { defaults.bool(forKey: key("dataSaver")) ? 800_000 : 0 }
     var autoPlay: Bool { defaults.object(forKey: key("autoPlay")) as? Bool ?? true }
+    var playsNextEpisode: Bool { defaults.object(forKey: key("autoNext")) as? Bool ?? true }
+    /// The language subtitles are searched in first; nil follows the app.
+    var subtitleLanguage: String? {
+        get { defaults.string(forKey: key("subtitleLanguage")) }
+        nonmutating set { defaults.set(newValue, forKey: key("subtitleLanguage")) }
+    }
+    /// The subtitle file the viewer turned on last, by name and language; nil after turning them off.
+    var subtitle: (label: String?, language: String?)? {
+        get { (defaults.stringArray(forKey: key("subtitle"))).flatMap { $0.count == 2 ? ($0[0].isEmpty ? nil : $0[0], $0[1].isEmpty ? nil : $0[1]) : nil } }
+        nonmutating set { defaults.set(newValue.map { [$0.label ?? "", $0.language ?? ""] }, forKey: key("subtitle")) }
+    }
     func remove() {
         for name in defaults.dictionaryRepresentation().keys where name.hasPrefix(key("")) { defaults.removeObject(forKey: name) }
     }

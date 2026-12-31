@@ -15,11 +15,11 @@ struct DetailView: View {
     @State private var movieSources: [VideoSource] = []
     @State private var movieSubtitles: [SubtitleTrack] = []
     @State private var movieHeaders: [String: String] = [:]
+    @State private var movieSkip: SkipTimes?
     @State private var episodeSerial: Bool?
     @State private var playback: PlaybackItem?
     @State private var reopenSourcePicker = false
     @State private var sourceSwitchPositionMs: Int64?
-    @State private var pendingNextEpisode = false
     @State private var error: String?
     @State private var notice: String?
     @State private var pendingRetry: (episode: Episode, source: VideoSource?, positionMs: Int64?)?
@@ -39,9 +39,14 @@ struct DetailView: View {
     @State private var candidates: [VideoSource] = []
     @State private var candidateSubtitles: [SubtitleTrack] = []
     @State private var candidateHeaders: [String: String] = [:]
+    @State private var candidateSkip: SkipTimes?
+    /// The tile that shows it is being opened.
+    @State private var opening: Episode.ID?
     @State private var selectedEpisode: Episode?
     @State private var showingSources = false
     @State private var visible = true
+    /// The episode the player was closed on.
+    @State private var returning: Episode.ID?
     @State private var hasExternalSubtitles = false
     private var busy: Bool { loading || loadingPage || saving || resolving }
     private var favorite: Bool? { saved.isFavorite(url) }
@@ -56,7 +61,7 @@ struct DetailView: View {
                 TVArtwork(url: detail?.banner ?? detail?.thumbnail ?? card.thumbnail, width: geometry.size.width, height: geometry.size.height, cornerRadius: 0)
                     .overlay(.black.opacity(0.76))
             }.ignoresSafeArea().accessibilityHidden(true)
-            ScrollView {
+            ScrollViewReader { scroll in ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     Text(title).font(.system(size: 48, weight: .bold)).lineLimit(3)
                     Text(([detail?.year?.text].compactMap { $0 } + (detail?.genres ?? [])).joined(separator: " · ")).font(.system(size: 22)).foregroundStyle(.secondary)
@@ -99,13 +104,18 @@ struct DetailView: View {
                                     episodeButton(episode, index: episodeList.firstIndex(where: { $0.id == episode.id }) ?? 0, primary: episode.id == primaryEpisodeID)
                                 }
                             }
-                            if hasMore { Button { run { await loadPage() } } label: { SozoActionLabel(title: loadingPage ? "Loading episodes…" : "Load more episodes", symbol: "plus") }.buttonStyle(SozoProfileButtonStyle()).disabled(busy).accessibilityIdentifier("detail.episodes.more") }
+                            if hasMore { Button { run { await loadPage() } } label: { SozoActionLabel(title: loadingPage ? "Loading episodes…" : "Load more episodes", symbol: "plus") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.episodes.more") }
                         } else {
                             episodeButton(Episode(episode: nil, label: resumePosition(for: nil) > 0 ? localized("Resume film") : localized("Play film"), mediaRef: episodeList.first?.mediaRef ?? url, image: card.thumbnail), index: 0, primary: true)
                         }
                     }
                 }.padding(70)
             }
+            .onChange(of: returning) { _, episode in
+                guard let episode else { return }
+                returning = nil
+                show(episode, in: scroll)
+            } }
         }
         .task(id: session.profileScopeIdentity) { visible = true; await load() }
         .task(id: session.profileScopeIdentity) { await loadLists() }
@@ -127,17 +137,13 @@ struct DetailView: View {
                 reopenSourcePicker = false
                 if let episode = selectedEpisode { run { await resolve(episode, choosingSource: true) } }
             }
-            else if pendingNextEpisode {
-                pendingNextEpisode = false
-                run { await playNextEpisode() }
-            }
+            else if let episode = selectedEpisode { returning = episode.id }
         }) { item in
             PlaybackStage(item: item, changeSource: { position in
                 if let ms = PlaybackPosition.milliseconds(position) { sourceSwitchPositionMs = ms }
                 reopenSourcePicker = true; playback = nil
             },
-                          nextEpisode: canPlayNextEpisode ? { pendingNextEpisode = true; playback = nil } : nil,
-                          retry: retry, recover: recover).ignoresSafeArea()
+                          nextEpisode: nextEpisode, retry: retry, recover: recover).ignoresSafeArea()
         }
         .sheet(isPresented: $showingSources) {
             VStack(alignment: .leading, spacing: 24) {
@@ -202,18 +208,60 @@ struct DetailView: View {
         playingSource = source
         return .play(next)
     }
+    /// The next episode with a link like the one that is playing. The player stays on screen, so
+    /// nothing here may ask the viewer.
+    private func nextEpisode(after item: PlaybackItem) async -> PlaybackRecovery {
+        let scope = session.profileScopeIdentity
+        guard playback?.id == item.id else { return .failed(reason: nil) }
+        error = nil
+        guard let next = await episodeAfterSelected() else { return .failed(reason: error) }
+        do {
+            let found = try await links(for: next, fresh: false)
+            guard !Task.isCancelled, session.profileScopeIdentity == scope, playback?.id == item.id else { return .failed(reason: nil) }
+            let playing = playingSource
+            guard let source = found.playable.first(where: { $0.quality == playing?.quality && $0.type == playing?.type })
+                    ?? found.playable.first(where: { $0.quality == playing?.quality }) ?? found.playable.first else { return .failed(reason: nil) }
+            adopt(found, for: next)
+            selectedSeason = EpisodeCatalog.season(of: next); sourceSwitchPositionMs = nil
+            guard var following = playbackItem(source) else { return .failed(reason: nil) }
+            following.id = item.id; following.attempt = item.attempt + 1; following.autoPlay = true
+            playingSource = source; ladder = PlaybackLadder(links: found.playable)
+            return .play(following)
+        } catch { return .failed(reason: error.localizedDescription) }
+    }
     private var primaryEpisodeID: Episode.ID? {
         let resumed = EpisodeCatalog.resumedEpisode(in: episodeList, number: resume?.episodeNumber, index: resume?.episodeIndex)
         if let resumed, visibleEpisodes.contains(where: { $0.id == resumed.id }) { return resumed.id }
         return visibleEpisodes.first?.id
     }
     private func episodeButton(_ episode: Episode, index: Int, primary: Bool = false) -> some View {
-        Button { run { await resolve(episode) } } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(episode.label ?? "Episode \(episode.episode ?? index + 1)").font(.system(size: 24, weight: .semibold)).lineLimit(2)
-                if isSerial && resumePosition(for: episode) > 0 { Label("Resume", systemImage: "play.circle").font(.caption) }
+        // Never disabled: a disabled button loses the focus, and the remote with it.
+        Button { run { opening = episode.id; await resolve(episode); opening = nil } } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: name(of: episode, index: index)).font(.system(size: 24, weight: .semibold)).lineLimit(2)
+                    if isSerial && resumePosition(for: episode) > 0 { Label("Resume", systemImage: "play.circle").font(.caption) }
+                }
+                Spacer(minLength: 0)
+                if opening == episode.id { ProgressView() }
             }.frame(maxWidth: .infinity, minHeight: 70, alignment: .leading).padding(20)
-        }.buttonStyle(SozoProfileButtonStyle()).disabled(busy).focused($focus, equals: primary ? .primary : .episode(index)).accessibilityIdentifier("detail.episode.\(index)")
+        }.buttonStyle(SozoProfileButtonStyle()).focused($focus, equals: primary ? .primary : .episode(index)).accessibilityIdentifier("detail.episode.\(index)")
+    }
+    private func name(of episode: Episode, index: Int) -> String {
+        episode.label ?? localized("Episode \(String(episode.episode ?? index + 1))")
+    }
+    /// Back to the episode that was playing, which may be another one than was opened.
+    private func show(_ id: Episode.ID, in scroll: ScrollViewProxy) {
+        guard let index = episodeList.firstIndex(where: { $0.id == id }), isSerial else { focus = .primary; return }
+        let place: DetailFocus = id == primaryEpisodeID ? .primary : .episode(index)
+        scroll.scrollTo(id, anchor: .center)
+        // The tile can take the focus only once the grid has made it.
+        Task { @MainActor in
+            for _ in 0..<10 where focus != place {
+                focus = place
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
     }
     private var statusMenu: some View {
         let current = saved.status(url)
@@ -227,7 +275,7 @@ struct DetailView: View {
             .accessibilityLabel(Text(current?.title ?? "Add to list")).accessibilityIdentifier("detail.status")
     }
     private func run(_ work: @escaping () async -> Void) { guard !busy else { return }; actionTask = Task { await work() } }
-    private func current(_ scope: String) -> Bool { visible && !Task.isCancelled && session.profileScopeIdentity == scope }
+    private func current(_ scope: String) -> Bool { (visible || playback != nil) && !Task.isCancelled && session.profileScopeIdentity == scope }
     private func history(for episode: Episode?, positionMs: Int64 = 0) -> PlaybackHistoryContext {
         PlaybackHistoryContext(provider: provider, contentUrl: url, title: title, thumbnail: detail?.thumbnail ?? card.thumbnail, isSerial: isSerial,
                                episodeIndex: episode.flatMap { selected in episodeList.firstIndex(where: { $0.id == selected.id }) },
@@ -270,7 +318,7 @@ struct DetailView: View {
     }
     private func load() async {
         let scope = session.profileScopeIdentity
-        loading = true; error = nil; notice = nil; primaryFocused = false; loadComplete = false; episodeList = []; selectedSeason = nil; page = 0; hasMore = false; detail = nil; movieSources = []; movieSubtitles = []; movieHeaders = [:]; episodeSerial = nil; hasExternalSubtitles = false
+        loading = true; error = nil; notice = nil; primaryFocused = false; loadComplete = false; episodeList = []; selectedSeason = nil; page = 0; hasMore = false; detail = nil; movieSources = []; movieSubtitles = []; movieHeaders = [:]; movieSkip = nil; episodeSerial = nil; hasExternalSubtitles = false
         defer { loading = false }
         do {
             let value = try await content().detail(url)
@@ -307,7 +355,7 @@ struct DetailView: View {
             if next == 1 {
                 let movie = value.movieEnvelope
                 movieSources = movie.videoSources ?? []; movieSubtitles = movie.subtitles ?? []
-                movieHeaders = movie.headers ?? [:]; episodeSerial = value.isSerial
+                movieHeaders = movie.headers ?? [:]; movieSkip = movie.skip; episodeSerial = value.isSerial
             }
         } catch { if current(scope) { self.error = error.localizedDescription } }
     }
@@ -334,7 +382,7 @@ struct DetailView: View {
             self.error = error.localizedDescription
         }
     }
-    private struct Links { let playable: [VideoSource]; let headers: [String: String]; let subtitles: [SubtitleTrack] }
+    private struct Links { let playable: [VideoSource]; let headers: [String: String]; let subtitles: [SubtitleTrack]; let skip: SkipTimes? }
     private func content() async throws -> SourceContent {
         SourceContent(source: try await SourceDirectory.shared.source(provider, for: session.profileScopeIdentity, from: session), server: session)
     }
@@ -344,7 +392,7 @@ struct DetailView: View {
         let ownRef = episodeList.first?.mediaRef?.isEmpty == false
         if !isSerial && !movieSources.isEmpty && (!ownRef || !PlaybackSourcePolicy.unique(movieSources).isEmpty) {
             if fresh { await refreshMovieSources(); try Task.checkCancellation() }
-            envelope = MediaEnvelope(videoUrl: nil, type: nil, headers: movieHeaders, videoSources: movieSources, subtitles: movieSubtitles)
+            envelope = MediaEnvelope(videoUrl: nil, type: nil, headers: movieHeaders, videoSources: movieSources, subtitles: movieSubtitles, skip: movieSkip)
         } else {
             guard let ref = episode.mediaRef, !ref.isEmpty else { throw APIError.noPlayableSource }
             envelope = try await content().media(ref)
@@ -355,10 +403,10 @@ struct DetailView: View {
         guard !eligible.isEmpty else {
             throw SourceFailure(reason: PlaybackSourcePolicy.unique(options).isEmpty ? PlaybackSourcePolicy.unplayableReason(options) : localized("Every link for this title is above your maximum quality setting."))
         }
-        return Links(playable: PlaybackSourcePolicy.preferred(eligible, quality: UserDefaults.standard.string(forKey: choiceKey)), headers: envelope.headers ?? [:], subtitles: envelope.subtitles ?? [])
+        return Links(playable: PlaybackSourcePolicy.preferred(eligible, quality: UserDefaults.standard.string(forKey: choiceKey)), headers: envelope.headers ?? [:], subtitles: envelope.subtitles ?? [], skip: envelope.skip)
     }
     private func adopt(_ links: Links, for episode: Episode) {
-        candidates = links.playable; candidateHeaders = links.headers; candidateSubtitles = links.subtitles
+        candidates = links.playable; candidateHeaders = links.headers; candidateSubtitles = links.subtitles; candidateSkip = links.skip
         hasExternalSubtitles = !links.subtitles.isEmpty; selectedEpisode = episode
     }
     /// A film's links come with the first episode page; fetch it again so a retry gets fresh ones.
@@ -367,26 +415,23 @@ struct DetailView: View {
         guard let value = try? await content().episodes(url, page: 1), !Task.isCancelled, session.profileScopeIdentity == scope,
               let sources = value.movieEnvelope.videoSources, !sources.isEmpty else { return }
         let movie = value.movieEnvelope
-        movieSources = sources; movieSubtitles = movie.subtitles ?? []; movieHeaders = movie.headers ?? [:]
+        movieSources = sources; movieSubtitles = movie.subtitles ?? []; movieHeaders = movie.headers ?? [:]; movieSkip = movie.skip
     }
-    private var canPlayNextEpisode: Bool {
+    private var hasNextEpisode: Bool {
         guard isSerial, let selectedEpisode,
               let index = episodeList.firstIndex(where: { $0.id == selectedEpisode.id }) else { return false }
         return index + 1 < episodeList.count || hasMore
     }
-    private func playNextEpisode() async {
+    private func episodeAfterSelected() async -> Episode? {
         guard let selectedEpisode,
-              let index = episodeList.firstIndex(where: { $0.id == selectedEpisode.id }) else { return }
+              let index = episodeList.firstIndex(where: { $0.id == selectedEpisode.id }) else { return nil }
         var attempts = 0
         while index + 1 == episodeList.count && hasMore && error == nil && attempts < 50 {
             attempts += 1
             await loadPage()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return nil }
         }
-        guard episodeList.indices.contains(index + 1) else { return }
-        let next = episodeList[index + 1]
-        selectedSeason = EpisodeCatalog.season(of: next)
-        await resolve(next)
+        return episodeList.indices.contains(index + 1) ? episodeList[index + 1] : nil
     }
     private func start(_ source: VideoSource) {
         guard let item = playbackItem(source) else { return }
@@ -395,7 +440,15 @@ struct DetailView: View {
     }
     private func playbackItem(_ source: VideoSource) -> PlaybackItem? {
         guard let stream = PlaybackSourcePolicy.playableURL(source.videoUrl, type: source.type) else { return nil }
-        let playbackTitle = isSerial ? title + " · " + (selectedEpisode?.label ?? "Episode") : title
-        return PlaybackItem(url: stream, title: playbackTitle, headers: PlaybackSourcePolicy.headers(base: candidateHeaders, source: source.headers ?? [:]), history: history(for: selectedEpisode, positionMs: sourceSwitchPositionMs ?? resumePosition(for: selectedEpisode)), subtitles: candidateSubtitles, watched: watched)
+        let index = selectedEpisode.flatMap { selected in episodeList.firstIndex { $0.id == selected.id } } ?? 0
+        let playbackTitle = isSerial ? title + " · " + (selectedEpisode.map { name(of: $0, index: index) } ?? "") : title
+        let place = isSerial ? selectedEpisode.map { EpisodeCatalog.place(of: $0, in: episodeList) } : nil
+        var item = PlaybackItem(url: stream, title: playbackTitle, headers: PlaybackSourcePolicy.headers(base: candidateHeaders, source: source.headers ?? [:]))
+        item.history = history(for: selectedEpisode, positionMs: sourceSwitchPositionMs ?? resumePosition(for: selectedEpisode))
+        item.subtitles = candidateSubtitles; item.watched = watched
+        item.skip = candidateSkip; item.hasNext = hasNextEpisode
+        item.subject = SubtitleSubject(title: SubtitleSubject.searchable(title), isSerial: isSerial, season: place?.season, episode: place?.episode,
+                                       imdbID: SubtitleSubject.imdbID(in: selectedEpisode?.mediaRef) ?? SubtitleSubject.imdbID(in: url))
+        return item
     }
 }

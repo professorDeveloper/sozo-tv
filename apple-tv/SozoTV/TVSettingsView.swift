@@ -52,11 +52,13 @@ private struct ScopedPlaybackSettings: View {
     @AppStorage private var maximumHeight: Int
     @AppStorage private var dataSaver: Bool
     @AppStorage private var autoPlay: Bool
+    @AppStorage private var autoNext: Bool
     init(scope: String) {
         let settings = HouseholdProfileSettings(scope: scope)
         _maximumHeight = AppStorage(wrappedValue: 0, settings.key("maximumHeight"))
         _dataSaver = AppStorage(wrappedValue: false, settings.key("dataSaver"))
         _autoPlay = AppStorage(wrappedValue: true, settings.key("autoPlay"))
+        _autoNext = AppStorage(wrappedValue: true, settings.key("autoNext"))
     }
     var body: some View {
         Section("Playback — current profile") {
@@ -66,6 +68,7 @@ private struct ScopedPlaybackSettings: View {
             }.focused($playbackFocus, equals: "quality")
                 .foregroundStyle(playbackFocus == "quality" ? Color.black : Color.white)
                 .accessibilityIdentifier("settings.maximumQuality")
+            Text("Saved automatically for this profile. Applies when opening a video. Adaptive sources choose an available quality within your limit; a low-resolution source cannot be upgraded.").font(.system(size: 22)).foregroundStyle(.secondary)
             Toggle("Data saver", isOn: $dataSaver)
                 .focused($playbackFocus, equals: "saver")
                 .foregroundStyle(playbackFocus == "saver" ? Color.black : Color.white)
@@ -75,7 +78,11 @@ private struct ScopedPlaybackSettings: View {
                 .focused($playbackFocus, equals: "autoplay")
                 .foregroundStyle(playbackFocus == "autoplay" ? Color.black : Color.white)
                 .accessibilityIdentifier("settings.autoPlay")
-            Text("Saved automatically for this profile. Applies when opening a video. Adaptive sources choose an available quality within your limit; a low-resolution source cannot be upgraded.").font(.system(size: 22)).foregroundStyle(.secondary)
+            Toggle("Play the next episode automatically", isOn: $autoNext)
+                .focused($playbackFocus, equals: "autonext")
+                .foregroundStyle(playbackFocus == "autonext" ? Color.black : Color.white)
+                .accessibilityIdentifier("settings.autoNext")
+            Text("A countdown shows in the last seconds of an episode, or when the credits start. Cancel stops it.").font(.system(size: 22)).foregroundStyle(.secondary)
         }
     }
 }
