@@ -1,5 +1,7 @@
 package com.saikou.sozo_tv.parser.models
 
+import com.saikou.sozo_tv.domain.player.EpisodePlace
+
 data class EpisodeData(
     val current_page: Int?,
     val `data`: List<Data>?,
@@ -52,5 +54,7 @@ data class Data(
     val title: String? = null,
     /** 0 when the source does not say. */
     val season: Int = 0,
-    val serverId: String = ""
+    val serverId: String = "",
+    /** Set only when the show has several seasons. Worked out from the whole list, not one page. */
+    val place: EpisodePlace? = null,
 )

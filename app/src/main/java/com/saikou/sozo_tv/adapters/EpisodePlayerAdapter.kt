@@ -1,11 +1,9 @@
 package com.saikou.sozo_tv.adapters
 
-import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.AsyncListDiffer
-import androidx.recyclerview.widget.DiffUtil
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.EpisodeItemLittleBinding
 import com.saikou.sozo_tv.parser.models.Data
@@ -19,12 +17,7 @@ class EpisodePlayerAdapter(
     var defaultImg: String,
 ) : RecyclerView.Adapter<EpisodePlayerAdapter.EpisodePlayerViewHolder>() {
 
-    private val differ = AsyncListDiffer(this, object : DiffUtil.ItemCallback<Data>() {
-        override fun areItemsTheSame(oldItem: Data, newItem: Data) =
-            oldItem.session == newItem.session && oldItem.episode == newItem.episode &&
-                oldItem.season == newItem.season && oldItem.serverId == newItem.serverId
-        override fun areContentsTheSame(oldItem: Data, newItem: Data) = oldItem == newItem
-    })
+    private val differ = AsyncListDiffer(this, EpisodeRowDiff)
     private val list get() = differ.currentList
     private var progress: Map<String, Pair<Long, Long>> = emptyMap()
     private lateinit var onEpisodeClick: (position: Int, data: Data) -> Unit
@@ -35,17 +28,19 @@ class EpisodePlayerAdapter(
     inner class EpisodePlayerViewHolder(private val itemBinding: EpisodeItemLittleBinding) :
         RecyclerView.ViewHolder(itemBinding.root) {
 
-        @SuppressLint("SetTextI18n")
-        fun onBind(data: Data, position: Int) {
-            bindState(data, position)
-            itemBinding.itemImg.loadImage(data.snapshot ?: defaultImg)
-            val number = data.episode?.takeIf { it > 0 } ?: (position + 1)
-            itemBinding.topContainer.text = itemBinding.root.context.getString(R.string.episode_n, number)
-            itemBinding.root.setOnClickListener {
-                val selected = bindingAdapterPosition
-                if (selected == RecyclerView.NO_POSITION) return@setOnClickListener
-                selectEpisode(selected)
-                onEpisodeClick(selected, list[selected])
+        fun onBind(row: EpisodeRow, position: Int) {
+            bindState(row.data, position)
+            itemBinding.apply {
+                itemImg.loadImage(row.data.snapshot ?: defaultImg)
+                topContainer.text = row.label.text(root.context)
+                topContainer.scrollWhen(root.isFocused)
+                root.setOnFocusChangeListener { _, focused -> topContainer.scrollWhen(focused) }
+                root.setOnClickListener {
+                    val selected = bindingAdapterPosition
+                    if (selected == RecyclerView.NO_POSITION) return@setOnClickListener
+                    selectEpisode(selected)
+                    onEpisodeClick(selected, list[selected].data)
+                }
             }
         }
 
@@ -70,8 +65,8 @@ class EpisodePlayerAdapter(
     fun setProgress(next: Map<String, Pair<Long, Long>>) {
         val previous = progress
         progress = next.toMap()
-        list.forEachIndexed { index, episode ->
-            if (previous[episode.session] != progress[episode.session]) {
+        list.forEachIndexed { index, row ->
+            if (previous[row.data.session] != progress[row.data.session]) {
                 notifyItemChanged(index, STATE_PAYLOAD)
             }
         }
@@ -95,7 +90,7 @@ class EpisodePlayerAdapter(
     }
 
     fun submitList(newList: List<Data>) {
-        differ.submitList(newList.toList())
+        differ.submitList(episodeRows(newList))
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EpisodePlayerViewHolder {
@@ -110,7 +105,7 @@ class EpisodePlayerAdapter(
 
     override fun onBindViewHolder(holder: EpisodePlayerViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.isNotEmpty() && payloads.all { it == STATE_PAYLOAD }) {
-            holder.bindState(list[position], position)
+            holder.bindState(list[position].data, position)
         } else holder.onBind(list[position], position)
     }
 
