@@ -13,6 +13,7 @@ import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.*
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
 import com.saikou.sozo_tv.data.local.pref.DeviceSessionStore
@@ -20,6 +21,9 @@ import com.saikou.sozo_tv.data.remote.party.*
 import com.saikou.sozo_tv.data.repository.DeviceAuthRepository
 import com.saikou.sozo_tv.engine.player.*
 import com.saikou.sozo_tv.engine.torrent.TorrentEngine
+import com.saikou.sozo_tv.presentation.screens.play.trackWords
+import com.saikou.sozo_tv.utils.AppFailure
+import com.saikou.sozo_tv.utils.humanError
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import org.json.JSONObject
@@ -67,18 +71,18 @@ class WatchPartyActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(36, 22, 36, 20); setBackgroundColor(Color.rgb(16, 18, 24))
         }
-        roomTitle = label("Watch Party", 26f); root.addView(roomTitle)
-        status = label(initialContent.exceptionOrNull()?.message ?: "Join with a room code, or create a room from the video player.", 17f); root.addView(status)
+        roomTitle = label(getString(R.string.tv_watch_party_title), 26f); root.addView(roomTitle)
+        status = label(initialContent.exceptionOrNull()?.let { humanError(it) } ?: getString(R.string.party_intro), 17f); root.addView(status)
         lobby = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val code = EditText(this).apply { hint = "Room code"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); filters = arrayOf(android.text.InputFilter.LengthFilter(12)); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
+        val code = EditText(this).apply { hint = getString(R.string.party_code_hint); setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); filters = arrayOf(android.text.InputFilter.LengthFilter(12)); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
         lobby.addView(code, LinearLayout.LayoutParams(270, 64))
-        lobby.addView(button("Join") { guarded { client.join(code.text.toString()) } })
-        lobby.addView(button("Create room") { guarded { val selected = requireNotNull(incomingContent) { "Open a video and choose Watch Party to create a room" }; ensureAllowed(selected); client.create(selected) } }.apply { isEnabled = incomingContent != null })
+        lobby.addView(button(getString(R.string.party_join)) { guarded { client.join(code.text.toString()) } })
+        lobby.addView(button(getString(R.string.party_create)) { guarded { incomingContent?.let { ensureAllowed(it); client.create(it) } } }.apply { isEnabled = incomingContent != null })
         root.addView(lobby)
         playerView = PlayerView(this).apply { useController = false; isFocusable = false }
         root.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
         roomControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE }
-        listOf("−10s" to "back", "Play / Pause" to "toggle", "+10s" to "forward").forEach { (text, action) ->
+        listOf("−10s" to "back", getString(R.string.party_play_pause) to "toggle", "+10s" to "forward").forEach { (text, action) ->
             val b = button(text) {
                 if (canControl) {
                     val position = player.currentPosition.coerceAtLeast(0)
@@ -87,18 +91,18 @@ class WatchPartyActivity : AppCompatActivity() {
                 }
             }; controlButtons.add(b); roomControls.addView(b)
         }
-        roomControls.addView(button("Source") { if (sources.isNotEmpty()) { sourceIndex = (sourceIndex + 1) % sources.size; prepareSource() } })
-        roomControls.addView(button("Leave") { leaveRoom() })
-        roomControls.addView(button("Close room") { guarded { check(isHost) { "Only the host can close this room" }; client.closeRoom(); leaveRoom() } })
+        roomControls.addView(button(getString(R.string.source)) { if (sources.isNotEmpty()) { sourceIndex = (sourceIndex + 1) % sources.size; prepareSource() } })
+        roomControls.addView(button(getString(R.string.party_leave)) { leaveRoom() })
+        roomControls.addView(button(getString(R.string.party_close)) { guarded { if (!isHost) throw AppFailure(R.string.party_error_forbidden, "not the host"); client.closeRoom(); leaveRoom() } })
         root.addView(roomControls)
         val social = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        social.addView(button("Tracks") { showTracks() })
-        social.addView(button("Message") {
+        social.addView(button(getString(R.string.party_tracks)) { showTracks() })
+        social.addView(button(getString(R.string.party_message)) {
             if (client.code != null) {
-                val input = EditText(this).apply { hint = "Message"; filters = arrayOf(android.text.InputFilter.LengthFilter(500)) }
-                androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Room message").setView(input)
-                    .setPositiveButton("Send") { _, _ -> client.emit("party:chat", JSONObject().put("text", input.text.toString()).put("clientId", java.util.UUID.randomUUID().toString())) }
-                    .setNegativeButton("Cancel", null).show()
+                val input = EditText(this).apply { hint = getString(R.string.party_message); filters = arrayOf(android.text.InputFilter.LengthFilter(500)) }
+                androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.party_message_title).setView(input)
+                    .setPositiveButton(R.string.party_send) { _, _ -> client.emit("party:chat", JSONObject().put("text", input.text.toString()).put("clientId", java.util.UUID.randomUUID().toString())) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
             }
         })
         social.addView(button("♥") { client.emit("party:reaction", JSONObject().put("emoji", "❤️")) })
@@ -108,19 +112,19 @@ class WatchPartyActivity : AppCompatActivity() {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (sourceIndex + 1 < sources.size) { sourceIndex++; prepareSource() }
-                else status.text = "Playback failed: ${error.errorCodeName}. Choose Source or rejoin."
+                else status.setText(R.string.party_playback_failed)
             }
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) applyPlayback() }
         })
         val auth = get<DeviceAuthRepository>()
-        client = WatchPartyClient({ force -> if (force) auth.refreshNow() else auth.accessToken() }, get<OkHttpClient>(named("authOkHttp")), lifecycleScope, ::onEvent, onStatus = { status.text = it })
+        client = WatchPartyClient({ force -> if (force) auth.refreshNow() else auth.accessToken() }, get<OkHttpClient>(named("authOkHttp")), lifecycleScope, ::onEvent, onStatus = { status.setText(it) })
         val originalUser = userId
         val originalProfile = get<ActiveProfileStore>().profileId()
         lifecycleScope.launch {
-            get<DeviceSessionStore>().session.collect { if (it?.userId != originalUser) { leaveRoom(); status.text = "Account changed. Join again with the current account." } }
+            get<DeviceSessionStore>().session.collect { if (it?.userId != originalUser) { leaveRoom(); status.setText(R.string.party_account_changed) } }
         }
         lifecycleScope.launch {
-            get<ActiveProfileStore>().active.collect { if (it?.id != originalProfile) { leaveRoom(); status.text = "Profile changed. Join again from the active profile." } }
+            get<ActiveProfileStore>().active.collect { if (it?.id != originalProfile) { leaveRoom(); status.setText(R.string.party_profile_changed) } }
         }
         heartbeat = lifecycleScope.launch {
             while (isActive) {
@@ -148,15 +152,20 @@ class WatchPartyActivity : AppCompatActivity() {
             }
             "party:sync" -> acceptPlayback(payload.optJSONObject("playback"))
             "party:content" -> { acceptPlayback(payload.optJSONObject("playback")); acceptContent(payload.optJSONObject("content")) }
-            "party:closed" -> { leaveRoom(); status.text = "This room has closed." }
-            "party:chat", "party:reaction" -> chatLine.text = "${payload.optJSONObject("user")?.optString("username", "Viewer")}: ${payload.optString("text").ifEmpty { payload.optString("emoji") }}"
-            "party:error" -> status.text = payload.optString("message", "Room request failed")
+            "party:closed" -> { leaveRoom(); status.setText(R.string.party_closed) }
+            "party:chat", "party:reaction" -> {
+                val name = payload.optJSONObject("user")?.optString("username").orEmpty().ifBlank { getString(R.string.party_viewer) }
+                val said = payload.optString("text").ifEmpty { payload.optString("emoji") }
+                chatLine.text = "$name: $said"
+            }
+            "party:error" -> status.setText(PartyErrors.words(payload.optString("code")))
         }
     }
     private fun updateMembers() {
         val members = room.optJSONArray("members")
         val online = (0 until (members?.length() ?: 0)).count { members?.optJSONObject(it)?.optBoolean("online") == true }
-        roomTitle.text = "Room ${client.code.orEmpty()}  ·  $online watching  ·  ${if (isHost) "You are hosting" else "Following host"}"
+        roomTitle.text = listOf(getString(R.string.party_room, client.code.orEmpty()), resources.getQuantityString(R.plurals.party_watching, online, online),
+            getString(if (isHost) R.string.party_hosting else R.string.party_following)).joinToString("  ·  ")
         controlButtons.forEach { it.isEnabled = canControl }
     }
     private fun acceptPlayback(value: JSONObject?) {
@@ -170,32 +179,33 @@ class WatchPartyActivity : AppCompatActivity() {
         player.setPlaybackSpeed(playback.rate); player.playWhenReady = playback.playing
     }
     private fun acceptContent(content: JSONObject?) {
-        if (content == null || content.optString("mediaRef").isBlank()) { status.text = "Waiting for the host to choose a video…"; return }
+        if (content == null || content.optString("mediaRef").isBlank()) { status.setText(R.string.party_waiting_host); return }
         val key = content.optString("provider") + "\u0000" + content.optString("mediaRef")
         if (key == contentKey) return
         contentKey = key; room.put("content", content); sources = emptyList(); player.stop()
         resolveJob?.cancel(); val stamp = ++generation
         resolveJob = lifecycleScope.launch {
             try {
-                status.text = "Resolving ${content.optString("title", "video")}…"
+                status.text = content.optString("title").takeIf { it.isNotBlank() }
+                    ?.let { getString(R.string.party_opening, it) } ?: getString(R.string.player_loading)
                 val provider = content.optString("provider").let { if (it.startsWith("cs:") || it.startsWith("an:") || it.startsWith("sv:")) it else "sv:$it" }
                 ensureAllowed(content)
-                val resolved = withTimeout(120_000) {
+                val resolved = withTimeoutOrNull(120_000) {
                     var ref = content.getString("mediaRef")
-                    check(!ref.startsWith("direct::")) { "Room sent a device-specific stream. Ask the host to select the video again." }
+                    if (ref.startsWith("direct::")) throw AppFailure(R.string.party_device_link, "the room sent a link of the host's own device")
                     if (ref == content.optString("contentUrl") && provider.startsWith("sv:")) {
-                        val detail = ExtensionEngine.shared.load(provider, ref) ?: error("Could not reload this video's identity on the TV")
+                        val detail = ExtensionEngine.shared.load(provider, ref) ?: throw AppFailure(R.string.error_title_load, "the source returned no details")
                         val ep = content.optInt("episode", -1)
                         ref = (detail.episodes.firstOrNull { it.episode == ep } ?: detail.episodes.singleOrNull())?.mediaRef
-                            ?: error("This episode could not be matched on the TV")
+                            ?: throw AppFailure(R.string.party_episode_unmatched, "no such episode here")
                     }
                     ExtensionEngine.shared.loadLinks(provider, ref)
-                }
+                } ?: throw AppFailure(R.string.error_timeout, "the source did not answer in 120 s")
                 ensureActive(); if (stamp != generation) return@launch
-                check(resolved.sources.isNotEmpty()) { "This source is not available on this TV. Install its provider in Sources." }
+                if (resolved.sources.isEmpty()) throw AppFailure(R.string.player_error_no_video, "the source returned no video")
                 media = resolved; sources = resolved.sources; sourceIndex = 0; prepareSource()
             } catch (c: CancellationException) { throw c }
-            catch (e: Exception) { contentKey = ""; status.text = e.message ?: "Could not resolve the room video" }
+            catch (e: Exception) { contentKey = ""; status.text = humanError(e) }
         }
     }
     private fun prepareSource() {
@@ -203,7 +213,7 @@ class WatchPartyActivity : AppCompatActivity() {
         resolveJob?.cancel(); val stamp = ++generation
         resolveJob = lifecycleScope.launch {
             try {
-                status.text = "Loading ${source.quality}…"
+                status.text = getString(R.string.party_opening, source.quality)
                 torrentHash?.let { torrent.drop(it) }; torrentHash = null
                 var url = source.videoUrl
                 var headers = media?.headers.orEmpty() + source.headers
@@ -214,7 +224,7 @@ class WatchPartyActivity : AppCompatActivity() {
                 }
                 if (source.signer != null) url = withContext(Dispatchers.IO) { UrlSigner.signedOrSelf(source.signer, url, headers) }
                 if (source.useWebViewSniff || WebViewStreamExtractor.needsExtraction(url, type)) {
-                    val sniffed = WebViewStreamExtractor.extract(this@WatchPartyActivity, url, headers) ?: error("Could not open the embedded player")
+                    val sniffed = WebViewStreamExtractor.extract(this@WatchPartyActivity, url, headers) ?: throw AppFailure(R.string.player_error_no_video, "the embedded player gave no stream")
                     url = sniffed.url; headers = sniffed.headers; type = sniffed.playType
                 }
                 if (source.useLocalProxy || source.dropSegments != null || StreamRequestRules.needsManifestProxy(url)) {
@@ -246,26 +256,26 @@ class WatchPartyActivity : AppCompatActivity() {
             } catch (c: CancellationException) { throw c }
             catch (e: Exception) {
                 if (sourceIndex + 1 < sources.size) { sourceIndex++; prepareSource() }
-                else status.text = e.message ?: "Could not play this source"
+                else status.text = humanError(e)
             }
         }
     }
     private fun showTracks() {
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Playback tracks")
-            .setItems(arrayOf("Audio", "Subtitles", "Video quality")) { _, kind ->
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.party_tracks)
+            .setItems(arrayOf(getString(R.string.player_audio_title), getString(R.string.player_subtitle_title), getString(R.string.player_quality_title))) { _, kind ->
                 if (kind == 2) {
                     val variants = com.saikou.sozo_tv.domain.player.NativeQualities.of(player.currentTracks)
-                    val names = listOf("Auto") + variants.map { "${it.height}p · ${com.saikou.sozo_tv.domain.player.NativeQualities.bitrateLabel(it.bitrate)}" }
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Video quality").setItems(names.toTypedArray()) { _, choice ->
+                    val names = listOf(getString(R.string.quality_auto)) + variants.map { "${it.height}p · ${com.saikou.sozo_tv.domain.player.NativeQualities.bitrateLabel(it.bitrate)}" }
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.player_quality_title).setItems(names.toTypedArray()) { _, choice ->
                         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                             .apply { variants.getOrNull(choice - 1)?.let { addOverride(com.saikou.sozo_tv.domain.player.NativeQualities.overrideFor(it)) } }.build()
                     }.show()
                 } else {
                     val type = if (kind == 0) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
-                    val options = if (kind == 0) com.saikou.sozo_tv.domain.player.NativeTracks.audio(player.currentTracks)
-                        else com.saikou.sozo_tv.domain.player.NativeTracks.text(player.currentTracks)
-                    val names = listOf(if (kind == 0) "Auto" else "Off") + options.map { "${it.label} ${it.detail}" }
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle(if (kind == 0) "Audio" else "Subtitles").setItems(names.toTypedArray()) { _, choice ->
+                    val options = if (kind == 0) com.saikou.sozo_tv.domain.player.NativeTracks.audio(player.currentTracks, trackWords())
+                        else com.saikou.sozo_tv.domain.player.NativeTracks.text(player.currentTracks, trackWords())
+                    val names = listOf(getString(if (kind == 0) R.string.quality_auto else R.string.off)) + options.map { "${it.label} ${it.detail}" }
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle(if (kind == 0) R.string.player_audio_title else R.string.player_subtitle_title).setItems(names.toTypedArray()) { _, choice ->
                         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
                             .setTrackTypeDisabled(type, kind == 1 && choice == 0)
                             .apply { options.getOrNull(choice - 1)?.let { addOverride(com.saikou.sozo_tv.domain.player.NativeTracks.overrideFor(it)) } }.build()
@@ -276,12 +286,12 @@ class WatchPartyActivity : AppCompatActivity() {
     private fun leaveRoom() {
         client.leave(); generation++; resolveJob?.cancel(); player.stop(); contentKey = ""; room = JSONObject(); sentIncoming = false
         torrentHash?.let { hash -> lifecycleScope.launch { torrent.drop(hash) } }; torrentHash = null
-        proxy.stop(); lobby.visibility = View.VISIBLE; roomControls.visibility = View.GONE; roomTitle.text = "Watch Party"; status.text = "You left the room."
+        proxy.stop(); lobby.visibility = View.VISIBLE; roomControls.visibility = View.GONE; roomTitle.setText(R.string.tv_watch_party_title); status.setText(R.string.party_left)
         lobby.getChildAt(0)?.requestFocus()
     }
     private suspend fun ensureAllowed(content: JSONObject) {
         val id = content.optString("provider").let { if (it.startsWith("cs:") || it.startsWith("an:") || it.startsWith("sv:")) it else "sv:$it" }
-        check(ExtensionEngine.shared.hasProvider(id)) { "This provider is unavailable or restricted in the active profile. Install or enable it in Sources." }
+        if (!ExtensionEngine.shared.hasProvider(id)) throw AppFailure(R.string.party_source_missing, "$id is not here for this profile")
     }
     private fun contentFromIntent(): JSONObject? {
         val provider = intent.getStringExtra("provider") ?: return null
@@ -295,7 +305,7 @@ class WatchPartyActivity : AppCompatActivity() {
     }
     private fun label(text: String, size: Float) = TextView(this).apply { this.text = text; textSize = size; setTextColor(Color.WHITE); setPadding(8, 8, 8, 8) }
     private fun button(text: String, action: () -> Unit) = Button(this).apply { this.text = text; isAllCaps = false; textSize = 16f; minimumHeight = 60; setPadding(18, 8, 18, 8); setOnClickListener { action() } }
-    private fun guarded(block: suspend () -> Unit) { lifecycleScope.launch { try { block() } catch (c: CancellationException) { throw c } catch (e: Exception) { status.text = e.message ?: "Could not complete room request" } } }
+    private fun guarded(block: suspend () -> Unit) { lifecycleScope.launch { try { block() } catch (c: CancellationException) { throw c } catch (e: Exception) { status.text = humanError(e) } } }
     override fun onStop() { stopped = true; if (isHost && player.playWhenReady) client.emit("party:control", JSONObject().put("action", "pause").put("positionSec", player.currentPosition / 1000.0)); player.pause(); super.onStop() }
     override fun onStart() { super.onStart(); stopped = false; if (::player.isInitialized) applyPlayback() }
     override fun onDestroy() { client.leave(); heartbeat?.cancel(); resolveJob?.cancel(); playerView.player = null; player.release(); proxy.stop(); torrentHash?.let { hash -> CoroutineScope(Dispatchers.IO).launch { torrent.drop(hash) } }; super.onDestroy() }
