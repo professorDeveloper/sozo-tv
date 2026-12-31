@@ -86,6 +86,63 @@ final class BrowseUITests: XCTestCase {
         remote.press(.menu)
         XCTAssertTrue(app.buttons["detail.episode.0"].waitForExistence(timeout: 5))
     }
+    func testTitleIsPutInAListAndShowsInTheLibrary() {
+        select("home.featured")
+        let status = app.buttons["detail.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(status.label.contains("Add to list"), status.label)
+        func choose(_ title: String) {
+            select("detail.status")
+            let item = app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
+            for _ in 0..<6 where !item.hasFocus {
+                let current = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+                remote.press(current.exists && current.frame.midY > item.frame.midY ? .up : .down)
+            }
+            screenshot("Lists menu with \(title)")
+            remote.press(.select)
+        }
+        func becomes(_ title: String) {
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in status.label.contains(title) }, object: status)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 6), .completed, "\(title): \(status.label)")
+        }
+        choose("Watching"); becomes("Watching")
+        choose("Dropped"); becomes("Dropped")
+        choose("Dropped"); becomes("Add to list")
+        choose("Dropped"); becomes("Dropped")
+        remote.press(.menu)
+        select("home.profile"); select("profile.route.library")
+        XCTAssertTrue(app.staticTexts["This collection is empty"].waitForExistence(timeout: 8), app.debugDescription)
+        let dropped = app.buttons["Dropped"]
+        XCTAssertTrue(dropped.exists && app.buttons["Watching"].exists, app.debugDescription)
+        select("Dropped", control: dropped, activate: false)
+        XCTAssertTrue(app.staticTexts["The Glass Horizon"].waitForExistence(timeout: 8), app.debugDescription)
+        screenshot("Library with the phone's lists")
+    }
+    func testLanguageIsChosenInTheAppAndGivenBack() {
+        select("home.profile"); select("profile.settings")
+        let language = app.buttons["settings.language"].exists ? app.buttons["settings.language"] : app.cells.containing(.any, identifier: "settings.language").firstMatch
+        XCTAssertTrue(app.descendants(matching: .any)["settings.language"].waitForExistence(timeout: 8), app.debugDescription)
+        select("settings.language", control: language)
+        func choose(_ title: String) {
+            let item = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == 9 OR elementType == 75)", title)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
+            select(title, control: item)
+        }
+        choose("O‘zbekcha")
+        XCTAssertTrue(app.buttons["home.search"].waitForExistence(timeout: 12), app.debugDescription)
+        let translated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.app.buttons["home.search"].label.contains("Qidir") }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [translated], timeout: 8), .completed, app.buttons["home.search"].label)
+        XCTAssertTrue(app.staticTexts["Ko‘rishni davom ettirish"].exists, app.debugDescription)
+        screenshot("Home in Uzbek")
+        select("home.profile"); screenshot("Profile hub in Uzbek")
+        select("profile.settings"); screenshot("Settings in Uzbek")
+        select("settings.language", control: language)
+        choose("Apple TV’dagidek")
+        XCTAssertTrue(app.buttons["home.search"].waitForExistence(timeout: 12), app.debugDescription)
+        let english = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.app.buttons["home.search"].label.contains("Search") }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [english], timeout: 8), .completed, app.buttons["home.search"].label)
+    }
     func testClosedSupportThreadAndNotificationAction() {
         select("home.profile")
         select("profile.route.notifications")
@@ -118,7 +175,7 @@ final class BrowseUITests: XCTestCase {
         select("profile.manage")
         select("profile.edit.adult")
         XCTAssertTrue(app.textFields["profile.editor.name"].waitForExistence(timeout: 8))
-        XCTAssertEqual(app.textFields["profile.editor.name"].value as? String, "Azamov")
+        XCTAssertEqual(app.textFields["profile.editor.name"].value as? String, "Family")
         XCTAssertFalse(app.buttons["profile.editor.delete"].exists)
         screenshot("TV Profile editor")
         remote.press(.menu)
@@ -194,8 +251,8 @@ final class BrowseUITests: XCTestCase {
     func testHomeSourceControlOpensFullCatalog() {
         select("home.source")
         XCTAssertTrue(app.textFields["sources.search"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons["sources.category"].exists)
-        XCTAssertTrue(app.buttons["sources.language"].exists)
+        XCTAssertEqual(app.buttons["sources.category"].label, "All content")
+        XCTAssertEqual(app.buttons["sources.language"].label, "All languages")
         screenshot("Apple TV Sources catalog")
     }
 

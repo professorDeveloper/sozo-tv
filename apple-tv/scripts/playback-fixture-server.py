@@ -6,7 +6,9 @@ import re
 import time
 
 FILES = {'/clip.mp4': (Path('/tmp/sozo-tvos-playback-smoke.mp4'), 'video/mp4'),
-         '/captions.vtt': (Path('/tmp/sozo-player-fixtures/captions.vtt'), 'text/vtt')}
+         '/captions.vtt': (Path('/tmp/sozo-player-fixtures/captions.vtt'), 'text/vtt'),
+         '/captions-ru.vtt': (Path('/tmp/sozo-player-fixtures/captions-ru.vtt'), 'text/vtt'),
+         '/captions-uz.vtt': (Path('/tmp/sozo-player-fixtures/captions-uz.vtt'), 'text/vtt')}
 PARTS = Path('/tmp/sozo-player-fixtures')
 class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self): self.respond(False)

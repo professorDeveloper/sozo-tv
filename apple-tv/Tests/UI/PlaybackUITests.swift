@@ -178,12 +178,14 @@ final class PlaybackUITests: XCTestCase {
         app.launch()
         focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
         focusAndSelectButton("detail.source.0")
+        openPlayerMenu("External subtitles"); choosePlayerAction("English")
         for _ in 0..<2 { openPlayerMenu("Playback options"); choosePlayerAction("Forward 10 seconds") }
         let position = app.staticTexts["player.position"], hint = app.staticTexts["player.hint"]
         let switched = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in hint.exists && hint.label.contains("Now trying: 720p") }, object: hint)
         XCTAssertEqual(XCTWaiter.wait(for: [switched], timeout: 50), .completed, "AVPlayer sends no stall notification here: \(app.debugDescription)")
         let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 18 }, object: position)
         XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 15), .completed, "It must go on from the place the viewer chose: \(position.label)")
+        XCTAssertTrue(app.staticTexts["player.sidecar.text"].waitForExistence(timeout: 6), "The subtitles must stay on: \(app.debugDescription)")
     }
     func testWhenEveryLinkIsBrokenTheViewerCanStillChoose() throws {
         continueAfterFailure = false
@@ -212,6 +214,114 @@ final class PlaybackUITests: XCTestCase {
         focusAndSelectButton("detail.episode.0")
         let resumed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 20 }, object: position)
         XCTAssertEqual(XCTWaiter.wait(for: [resumed], timeout: 10), .completed, "It must not start from the beginning: \(position.exists ? position.label : "-")")
+    }
+
+    private func openFirstEpisode(_ arguments: String...) {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback"] + arguments
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
+    }
+    private func waitForPosition(_ range: ClosedRange<Int>, timeout: TimeInterval, _ message: String) {
+        let position = app.staticTexts["player.position"]
+        let there = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && range.contains(Int(position.label) ?? -1) }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [there], timeout: timeout), .completed, "\(message): \(position.exists ? position.label : "-") \(app.debugDescription)")
+    }
+    /// Leaves the last seconds of the one-minute clip to the test.
+    private func forward(past place: Int) {
+        let position = app.staticTexts["player.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 12), app.debugDescription)
+        for _ in 0..<6 where (Int(position.label) ?? 0) < place { openPlayerMenu("Playback options"); choosePlayerAction("Forward 10 seconds"); sleep(1) }
+    }
+    /// AVKit keeps its buttons over the video out of the test's tree, so these tests press them and
+    /// check what happened. They take the remote once the timeline is gone.
+    private func waitForControlsToHide() {
+        XCTAssertTrue(app.otherElements["Media Controls"].waitForNonExistence(timeout: 8), app.debugDescription)
+        usleep(400_000)
+    }
+    private func waitForFocus(_ id: String, timeout: TimeInterval, _ message: String) {
+        let focused = app.buttons.matching(NSPredicate(format: "identifier == %@ AND hasFocus == true", id)).firstMatch
+        XCTAssertTrue(focused.waitForExistence(timeout: timeout), "\(message): \(app.debugDescription)")
+    }
+    private func picture(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    func testIntroIsSkippedAndTheCreditsLeadToTheNextEpisode() throws {
+        openFirstEpisode("--skip-times")
+        waitForPosition(1...10, timeout: 12, "The opening has begun")
+        waitForControlsToHide()
+        picture("Skip intro")
+        XCUIRemote.shared.press(.select)
+        waitForPosition(29...44, timeout: 6, "One press goes to the end of the opening")
+        let countdown = app.staticTexts["player.next"]
+        XCTAssertTrue(countdown.waitForExistence(timeout: 24), app.debugDescription)
+        XCTAssertTrue(countdown.label.hasPrefix("Next episode in"), countdown.label)
+        picture("Next episode countdown")
+        waitForPosition(0...8, timeout: 20, "The next episode must start by itself")
+        XCTAssertTrue(app.otherElements["player.surface"].exists)
+        for _ in 0..<4 where !app.buttons["detail.episode.1"].isHittable { XCUIRemote.shared.press(.menu); sleep(2) }
+        waitForFocus("detail.episode.1", timeout: 6, "The page must stand on the episode that was playing")
+    }
+    func testCancelledCountdownLeavesTheEpisodeAloneAndGoesBackToIt() throws {
+        openFirstEpisode()
+        forward(past: 38)
+        let countdown = app.staticTexts["player.next"]
+        XCTAssertTrue(countdown.waitForExistence(timeout: 12), app.debugDescription)
+        waitForControlsToHide()
+        XCUIRemote.shared.press(.right)
+        picture("Cancel the countdown")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(countdown.waitForNonExistence(timeout: 3), app.debugDescription)
+        waitForFocus("detail.episode.0", timeout: 20, "The end closes the player on the episode that was playing")
+    }
+    func testMenuTakesTheCountdownAwayBeforeThePlayer() throws {
+        openFirstEpisode()
+        forward(past: 38)
+        let countdown = app.staticTexts["player.next"]
+        XCTAssertTrue(countdown.waitForExistence(timeout: 12), app.debugDescription)
+        waitForControlsToHide()
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(countdown.waitForNonExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["player.position"].exists, "The first press must not close the player")
+    }
+
+    func testSearchedSubtitlesPlayAndComeBackOnTheNextEpisode() throws {
+        openFirstEpisode("--subtitle-search")
+        openPlayerMenu("External subtitles"); choosePlayerAction("Search for subtitles…")
+        waitForFocus("subtitles.result.en.1", timeout: 10, "The best file must be one press away")
+        XCTAssertTrue(app.buttons["subtitles.result.ru.1"].exists)
+        picture("Subtitle search")
+        XCUIRemote.shared.press(.select)
+        let caption = app.staticTexts["player.sidecar.text"]
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in caption.exists && caption.label == "Local server subtitle" }, object: caption)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed, app.debugDescription)
+        openPlayerMenu("Playback options"); choosePlayerAction("Next episode")
+        let next = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'S2E2 · Chapter 2'")).matching(NSPredicate(format: "identifier != 'detail.episode.1'")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 10), app.debugDescription)
+        let again = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in caption.exists && caption.label == "Local server subtitle" }, object: caption)
+        XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: 15), .completed, "The next episode must look for the same language: \(app.debugDescription)")
+    }
+    func testSubtitlesAreTranslatedWhenNobodySharedTheLanguage() throws {
+        openFirstEpisode("--subtitle-search")
+        openPlayerMenu("External subtitles"); choosePlayerAction("Search for subtitles…")
+        waitForFocus("subtitles.result.en.1", timeout: 10, "Results first")
+        let language = app.buttons["subtitles.language"]
+        for _ in 0..<8 where !language.hasFocus {
+            XCUIRemote.shared.press(app.textFields["subtitles.title"].hasFocus ? .right : app.buttons["subtitles.search"].hasFocus ? .left : .up)
+        }
+        XCUIRemote.shared.press(.select)
+        let uzbek = app.cells.containing(NSPredicate(format: "label == 'Uzbek'")).firstMatch
+        XCTAssertTrue(uzbek.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !uzbek.hasFocus { XCUIRemote.shared.press(.down) }
+        XCUIRemote.shared.press(.select)
+        waitForFocus("subtitles.translate", timeout: 12, "Without an Uzbek file the translation comes first")
+        XCTAssertTrue(app.buttons["subtitles.translate"].label.contains("3 left today"), app.buttons["subtitles.translate"].label)
+        picture("Subtitle translation")
+        XCUIRemote.shared.press(.select)
+        let caption = app.staticTexts["player.sidecar.text"]
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in caption.exists && caption.label == "Oʻzbekcha tarjima" }, object: caption)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 12), .completed, app.debugDescription)
     }
 
     func testNextEpisodeSkipsOverlappingEpisodePage() throws {

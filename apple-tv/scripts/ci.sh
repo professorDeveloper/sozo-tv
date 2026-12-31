@@ -34,6 +34,7 @@ SOZO_TV_DESTINATION="platform=tvOS Simulator,id=$sozo_simulator" \
 SOZO_TV_DERIVED_DATA="$sozo_output/DerivedData" \
 SOZO_TV_RESULT_BUNDLE="$sozo_output/UI.xcresult" \
   scripts/check-playback.sh 2>&1 | tee "$sozo_output/ui.log"
+python3 scripts/check-localization.py "$sozo_output/DerivedData"
 xcrun xcresulttool get test-results summary --path "$sozo_output/UI.xcresult" --compact > "$sozo_output/ui-summary.json"
 python3 - "$sozo_output/ui-summary.json" <<'PY'
 import json, pathlib, re, sys
