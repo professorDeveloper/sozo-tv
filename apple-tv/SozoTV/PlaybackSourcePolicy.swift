@@ -23,16 +23,17 @@ enum PlaybackSourcePolicy {
         for source in sources {
             let type = (source.type ?? "").lowercased(), url = URL(sourceAddress: source.videoUrl), path = (url?.path ?? "").lowercased()
             let kind: String
-            if ["iframe", "embed", "html"].contains(type) { kind = "web pages" }
-            else if ["dash", "mpd"].contains(type) || path.hasSuffix(".mpd") { kind = "DASH streams" }
-            else if type == "torrent" || source.videoUrl.lowercased().hasPrefix("magnet:") { kind = "torrents" }
-            else if type == "mkv" || path.hasSuffix(".mkv") { kind = "MKV files" }
-            else if let url, isUnencrypted(url) { kind = "unencrypted (http) streams" }
-            else { kind = "files in another format" }
+            if ["iframe", "embed", "html"].contains(type) { kind = localized("web pages") }
+            else if ["dash", "mpd"].contains(type) || path.hasSuffix(".mpd") { kind = localized("DASH streams") }
+            else if type == "torrent" || source.videoUrl.lowercased().hasPrefix("magnet:") { kind = localized("torrents") }
+            else if type == "mkv" || path.hasSuffix(".mkv") { kind = localized("MKV files") }
+            else if let url, isUnencrypted(url) { kind = localized("unencrypted (http) streams") }
+            else { kind = localized("files in another format") }
             if !kinds.contains(kind) { kinds.append(kind) }
         }
-        guard !kinds.isEmpty else { return "The source has no video for this title." }
-        return "The source only offers \(kinds.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))), which this app cannot play on Apple TV."
+        guard !kinds.isEmpty else { return localized("The source has no video for this title.") }
+        let list = kinds.formatted(.list(type: .and).locale(AppLanguage.locale))
+        return localized("The source only offers \(list), which this app cannot play on Apple TV.")
     }
     static func headers(base: [String: String], source: [String: String]) -> [String: String] {
         var values = base
@@ -123,7 +124,8 @@ private struct EpisodeWire: Decodable {
         let integral = numeric.flatMap { Int(exactly: $0) }
         let label = try c.decodeIfPresent(String.self, forKey: .label)
         value = Episode(episode: integral,
-                        label: label ?? numeric.map { "Episode \($0)" },
+                        // A whole number is named where it is shown.
+                        label: label ?? (integral == nil ? numeric.map { localized("Episode \(String($0))") } : nil),
                         mediaRef: try c.decodeIfPresent(String.self, forKey: .mediaRef),
                         image: try c.decodeIfPresent(String.self, forKey: .image),
                         season: (try? c.decode(Int.self, forKey: .season)) ?? (try? c.decode(Int.self, forKey: .seasonNumber))
@@ -186,15 +188,15 @@ enum PlaybackFailure: Equatable {
 
     var message: String {
         switch self {
-        case .offline: return "Apple TV lost its internet connection. Check the network, then retry."
-        case .expired: return "The source refused this stream. Its link may have expired: retry to fetch a new one, or choose another source."
-        case .missing: return "This stream is no longer available from the source. Choose another source."
-        case .blocked: return "Couldn't open the video source. The server may have blocked it. Choose another source."
-        case .unsupported: return "This stream uses a format Apple TV cannot play. Choose another source."
-        case .insecure: return "This stream is not encrypted (http), so this app does not open it. Choose another source."
-        case .stalled: return "The stream stopped loading. Retry, or choose another source if it keeps happening."
-        case .timedOut: return "The stream did not start in time. Retry or choose another source."
-        case .generic: return "This stream could not be played. Retry or choose another source."
+        case .offline: return localized("Apple TV lost its internet connection. Check the network, then retry.")
+        case .expired: return localized("The source refused this stream. Its link may have expired: retry to fetch a new one, or choose another source.")
+        case .missing: return localized("This stream is no longer available from the source. Choose another source.")
+        case .blocked: return localized("Couldn't open the video source. The server may have blocked it. Choose another source.")
+        case .unsupported: return localized("This stream uses a format Apple TV cannot play. Choose another source.")
+        case .insecure: return localized("This stream is not encrypted (http), so this app does not open it. Choose another source.")
+        case .stalled: return localized("The stream stopped loading. Retry, or choose another source if it keeps happening.")
+        case .timedOut: return localized("The stream did not start in time. Retry or choose another source.")
+        case .generic: return localized("This stream could not be played. Retry or choose another source.")
         }
     }
 

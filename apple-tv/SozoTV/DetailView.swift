@@ -92,7 +92,7 @@ struct DetailView: View {
                                 }.scrollIndicators(.hidden).focusSection()
                                 Text("\(visibleEpisodes.count) episodes").font(.system(size: 22)).foregroundStyle(.secondary)
                             }
-                            if episodeList.isEmpty { SozoEmptyState(title: "No episodes", message: "No episodes are available from this source.", symbol: "film.stack") }
+                            if episodeList.isEmpty { SozoEmptyState(title: "No episodes", message: localized("No episodes are available from this source."), symbol: "film.stack") }
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 22)], spacing: 24) {
                                 ForEach(visibleEpisodes) { episode in
                                     episodeButton(episode, index: episodeList.firstIndex(where: { $0.id == episode.id }) ?? 0, primary: episode.id == primaryEpisodeID)
@@ -100,7 +100,7 @@ struct DetailView: View {
                             }
                             if hasMore { Button { run { await loadPage() } } label: { SozoActionLabel(title: loadingPage ? "Loading episodes…" : "Load more episodes", symbol: "plus") }.buttonStyle(SozoProfileButtonStyle()).disabled(busy).accessibilityIdentifier("detail.episodes.more") }
                         } else {
-                            episodeButton(Episode(episode: nil, label: resumePosition(for: nil) > 0 ? "Resume film" : "Play film", mediaRef: episodeList.first?.mediaRef ?? url, image: card.thumbnail), index: 0, primary: true)
+                            episodeButton(Episode(episode: nil, label: resumePosition(for: nil) > 0 ? localized("Resume film") : localized("Play film"), mediaRef: episodeList.first?.mediaRef ?? url, image: card.thumbnail), index: 0, primary: true)
                         }
                     }
                 }.padding(70)
@@ -152,10 +152,10 @@ struct DetailView: View {
                                 start(source)
                             } label: {
                                 HStack {
-                                    Text(source.quality ?? "Source \(index + 1)")
+                                    Text(source.quality ?? localized("Source \(index + 1)"))
                                     Spacer()
                                     if source.quality == UserDefaults.standard.string(forKey: choiceKey) { Image(systemName: "checkmark.circle.fill") }
-                                    Text(source.type?.uppercased() ?? "VIDEO").font(.caption)
+                                    Text(source.type?.uppercased() ?? localized("VIDEO")).font(.caption)
                                 }.padding(20)
                             }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.source.\(index)")
                         }
@@ -197,7 +197,7 @@ struct DetailView: View {
         sourceSwitchPositionMs = PlaybackPosition.milliseconds(trouble.position) ?? item.history?.positionMs
         guard var next = playbackItem(source) else { return .failed(reason: reason) }
         next.id = item.id; next.attempt = item.attempt + 1; next.autoPlay = trouble.wantsPlay ?? item.autoPlay
-        next.notice = "The last link did not play. Now trying: \(source.quality ?? "another link")"
+        next.notice = source.quality.map { localized("The last link did not play. Now trying: \($0)") } ?? localized("The last link did not play. Now trying another one.")
         playingSource = source
         return .play(next)
     }
@@ -344,7 +344,7 @@ struct DetailView: View {
         let preferences = HouseholdProfileSettings(scope: session.profileScopeIdentity)
         let eligible = PlaybackSourcePolicy.constrained(options, maximumHeight: preferences.maximumHeight, dataSaver: preferences.preferredPeakBitRate > 0)
         guard !eligible.isEmpty else {
-            throw SourceFailure(reason: PlaybackSourcePolicy.unique(options).isEmpty ? PlaybackSourcePolicy.unplayableReason(options) : "Every link for this title is above your maximum quality setting.")
+            throw SourceFailure(reason: PlaybackSourcePolicy.unique(options).isEmpty ? PlaybackSourcePolicy.unplayableReason(options) : localized("Every link for this title is above your maximum quality setting."))
         }
         return Links(playable: PlaybackSourcePolicy.preferred(eligible, quality: UserDefaults.standard.string(forKey: choiceKey)), headers: envelope.headers ?? [:], subtitles: envelope.subtitles ?? [])
     }

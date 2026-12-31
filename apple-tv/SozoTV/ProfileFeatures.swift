@@ -143,7 +143,7 @@ struct ProfileLibraryView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(item["title"].string).font(.headline).lineLimit(2)
                             Text(item["provider"].string).foregroundStyle(.secondary)
-                            if history && item["durationMs"].number > 0 { ProgressView(value: item.progress).frame(width: 380) }
+                            if history && item["durationMs"].number > 0 { ProgressView(value: item.progress).frame(width: 380).accessibilityLabel("Watched") }
                             if canOpen(item) {
                                 NavigationLink(history && item["positionMs"].number > 0 ? "Resume" : "Watch") { DetailView(card: MediaCard(provider: item["provider"].string, title: item["title"].string, contentUrl: item["contentUrl"].string, slug: nil, thumbnail: item["thumbnail"].string, type: nil), provider: item["provider"].string, resume: history ? resumeContext(item) : nil) }
                             } else { Text("This item needs its original source on your other device.").font(.callout).foregroundStyle(.secondary) }
@@ -189,7 +189,7 @@ struct ProfileLibraryView: View {
             let _: ProfileJSON = try await session.request(history ? "auth/history/item" : pending.path, method: "DELETE", body: body)
         } apply: { _ in
             if path == pending.path { items.removeAll { $0.libraryKey == item.libraryKey } }
-            request.notice = "Removed from this profile"
+            request.notice = localized("Removed from this profile")
         }
     }
 }
@@ -210,7 +210,7 @@ struct ProfileActivityView: View {
                     let e = entries[i]
                     VStack(alignment: .leading, spacing: 8) {
                         Text(e["title"].string).font(.headline)
-                        Text(e["watchedAt"].string.prefix(10)).foregroundStyle(.secondary)
+                        Text(verbatim: AppLanguage.day(e["watchedAt"].string)).foregroundStyle(.secondary)
                         if e["durationMs"].number > 0 { Text("\(Int(e.progress * 100))% progress") }
                     }.padding(.vertical, 16).focusable()
                 }
@@ -242,11 +242,11 @@ struct ProfileConnectionsView: View {
                     if devices.isEmpty && request.error == nil && !request.busy { Label("No linked devices", systemImage: "tv") }
                     ForEach(devices, id: \.identity) { device in
                         HStack(spacing: 28) {
-                            Image(systemName: "tv").font(.title2)
+                            Image(systemName: "tv").font(.title2).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(device["deviceName"].string.isEmpty ? "TV" : device["deviceName"].string)
+                                Text(verbatim: device["deviceName"].string.isEmpty ? "TV" : device["deviceName"].string)
                                 if session.profileScopeIdentity.hasPrefix(device.identity + ":") { Text("This Apple TV").foregroundStyle(SozoTheme.accent) }
-                                if !device["lastSeenAt"].string.isEmpty { Text("Last active: \(device["lastSeenAt"].string.prefix(10))").foregroundStyle(.secondary) }
+                                if !device["lastSeenAt"].string.isEmpty { Text("Last active: \(AppLanguage.day(device["lastSeenAt"].string))").foregroundStyle(.secondary) }
                             }
                             Spacer()
                             Button("Unlink", role: .destructive) { pending = Removal(id: device.identity, scope: session.profileScopeIdentity) }
@@ -274,7 +274,7 @@ struct ProfileConnectionsView: View {
         await request.run {
             let _: ProfileJSON = try await session.request("auth/devices/\(value.id)", method: "DELETE", profileScoped: false)
         } apply: { _ in
-            devices.removeAll { $0.identity == value.id }; request.notice = "Device unlinked"
+            devices.removeAll { $0.identity == value.id }; request.notice = localized("Device unlinked")
             if session.profileScopeIdentity.hasPrefix(value.id + ":") { session.signOut() }
         }
     }
@@ -284,8 +284,8 @@ struct ProfileConnectionsView: View {
 struct ProfileAboutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
-            Text("SOZO").font(.system(size: 64, weight: .black)).foregroundStyle(SozoTheme.accent)
-            Text("Apple TV").font(.largeTitle.bold())
+            Text(verbatim: "SOZO").font(.system(size: 64, weight: .black)).foregroundStyle(SozoTheme.accent)
+            Text(verbatim: "Apple TV").font(.largeTitle.bold())
             Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
             Text("Made for your big screen").foregroundStyle(.secondary)
             Text("One household, a space for everyone. Your Sozo account keeps supported saved titles and viewing history connected across your devices.").frame(maxWidth: 1000, alignment: .leading)

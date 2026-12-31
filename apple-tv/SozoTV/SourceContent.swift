@@ -92,7 +92,7 @@ struct SourceContent {
     }
 
     private func checkAvailable() throws {
-        if let reason = routing.unavailableReason(source) { throw SourceFailure(reason: "\(SourceCatalog.title(source)) is not available on Apple TV. \(reason)") }
+        if let reason = routing.unavailableReason(source) { throw SourceFailure(reason: localized("\(SourceCatalog.title(source)) is not available on Apple TV. \(reason)")) }
     }
     private var provider: URLQueryItem { .init(name: "provider", value: source.id) }
     static func isCancellation(_ error: Error) -> Bool {

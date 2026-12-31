@@ -61,7 +61,7 @@ struct NotificationsView: View {
             let updated: CommunityNotification = try await session.request("notifications/\(item.id)/read", method: "POST"); return updated
         } apply: { updated in
             if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = updated }
-            request.notice = "Marked as read"
+            request.notice = localized("Marked as read")
         }
     }
 }
@@ -102,16 +102,16 @@ struct FriendsView: View {
                         if searched && results.isEmpty && !loading { Text("No matching users.").foregroundStyle(.secondary) }
                         ForEach(results) { user in
                             HStack {
-                                VStack(alignment: .leading) { Text(user.name); Text("@\(user.username) · \(relationship(user.relation))").font(.caption).foregroundStyle(.secondary) }
+                                VStack(alignment: .leading) { Text(user.name); Text(verbatim: "@\(user.username) · \(relationship(user.relation))").font(.caption).foregroundStyle(.secondary) }
                                 Spacer()
-                                if user.relation == "none" { Button("Add friend") { Task { await mutate("social/requests", body: ["userId": user.id], notice: "Friend request sent") } } }
+                                if user.relation == "none" { Button("Add friend") { Task { await mutate("social/requests", body: ["userId": user.id], notice: localized("Friend request sent")) } } }
                             }
                         }
                     }
                     Section("Incoming requests") {
                         if incoming.isEmpty && !loading { Text("No incoming requests.").foregroundStyle(.secondary) }
                         ForEach(incoming) { request in
-                            HStack { Text(request.user.name); Spacer(); Button("Accept") { Task { await mutate("social/requests/\(request.id)/accept", notice: "Friend request accepted") } }; Button("Decline") { Task { await mutate("social/requests/\(request.id)", method: "DELETE") } } }
+                            HStack { Text(request.user.name); Spacer(); Button("Accept") { Task { await mutate("social/requests/\(request.id)/accept", notice: localized("Friend request accepted")) } }; Button("Decline") { Task { await mutate("social/requests/\(request.id)", method: "DELETE") } } }
                         }
                     }
                     Section("Friends") {
@@ -131,7 +131,7 @@ struct FriendsView: View {
         }.navigationTitle("Friends")
             .task(id: session.profileScopeIdentity) { friends = []; incoming = []; outgoing = []; results = []; searched = false; removal = nil; cursor = nil; request.notice = nil; await load() }
             .onDisappear { request.cancel() }
-            .confirmationDialog("Remove \(removal?.name ?? "friend") from your friends?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible) {
+            .confirmationDialog("Remove \(removal?.name ?? "") from your friends?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible) {
                 if let user = removal { Button("Remove friend", role: .destructive) { Task { await mutate("social/friends/\(user.id)", method: "DELETE") }; removal = nil } }
                 Button("Cancel", role: .cancel) { removal = nil }
             }
@@ -145,10 +145,10 @@ struct FriendsView: View {
     }
     private func relationship(_ value: String?) -> String {
         switch value {
-        case "friends": return "Friends"
-        case "outgoing", "pending_out": return "Request sent"
-        case "incoming", "pending_in": return "Wants to connect"
-        default: return "Sozo member"
+        case "friends": return localized("Friends")
+        case "outgoing", "pending_out": return localized("Request sent")
+        case "incoming", "pending_in": return localized("Wants to connect")
+        default: return localized("Sozo member")
         }
     }
     @MainActor private func load() async {
@@ -184,7 +184,7 @@ struct FriendsView: View {
             self.cursor = value.nextCursor == cursor ? nil : value.nextCursor
         }
     }
-    @MainActor private func mutate(_ path: String, method: String = "POST", body: [String: Any]? = nil, notice: String = "Friends updated") async {
+    @MainActor private func mutate(_ path: String, method: String = "POST", body: [String: Any]? = nil, notice: String = localized("Friends updated")) async {
         guard !isKids, !loading else { return }
         retryOperation = .refresh
         await request.run {

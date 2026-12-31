@@ -4,6 +4,7 @@ struct TVSettingsView: View {
     @FocusState private var appearanceFocus: String?
     @AppStorage("sozo.tv.glassEnabled") private var glassEnabled = true
     @AppStorage("sozo.tv.ambientColor") private var ambientColor = true
+    @AppStorage(AppLanguage.key) private var language = ""
     @EnvironmentObject private var session: SessionStore
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -30,6 +31,15 @@ struct TVSettingsView: View {
                     if reduceTransparency { Text("Reduce Transparency is enabled in Apple TV Accessibility settings. Surfaces stay solid.").foregroundStyle(.secondary).font(.system(size: 22)) }
                     if reduceMotion { Text("Reduce Motion is enabled. Focus remains visible without scaling.").foregroundStyle(.secondary).font(.system(size: 22)) }
                 }
+                Section("Language — this Apple TV") {
+                    Picker("App language", selection: Binding(get: { language }, set: { AppLanguage.choose($0.isEmpty ? nil : $0) })) {
+                        Text("Same as Apple TV").tag("")
+                        ForEach(AppLanguage.all, id: \.code) { Text(verbatim: $0.name).tag($0.code) }
+                    }.focused($appearanceFocus, equals: "language")
+                        .foregroundStyle(appearanceFocus == "language" ? Color.black : Color.white)
+                        .accessibilityIdentifier("settings.language")
+                    Text("The app goes back to Home in the new language. The player’s own buttons follow the next time the app starts.").foregroundStyle(.secondary).font(.system(size: 22))
+                }
                 ScopedPlaybackSettings(scope: session.profileScopeIdentity)
                     .id(session.profileScopeIdentity)
             }.padding(.horizontal, 40)
@@ -52,7 +62,7 @@ private struct ScopedPlaybackSettings: View {
         Section("Playback — current profile") {
             Picker("Maximum quality", selection: $maximumHeight) {
                 Text("Auto").tag(0)
-                ForEach([2160, 1080, 720, 480], id: \.self) { Text("\($0)p").tag($0) }
+                ForEach([2160, 1080, 720, 480], id: \.self) { Text(verbatim: "\($0)p").tag($0) }
             }.focused($playbackFocus, equals: "quality")
                 .foregroundStyle(playbackFocus == "quality" ? Color.black : Color.white)
                 .accessibilityIdentifier("settings.maximumQuality")
