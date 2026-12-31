@@ -80,19 +80,25 @@
     next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
     subtitles: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z',
     tune: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+    lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6z',
     audio: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z'
   };
 
-  function icon(name, cls) {
+  // One path on a square of size units.
+  function drawing(d, size, cls) {
     var ns = 'http://www.w3.org/2000/svg';
     var svg = doc.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('class', 'icon' + (cls ? ' ' + cls : ''));
+    svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size);
+    svg.setAttribute('class', cls);
     var path = doc.createElementNS(ns, 'path');
-    path.setAttribute('d', ICONS[name] || '');
+    path.setAttribute('d', d);
     path.setAttribute('fill', 'currentColor');
     svg.appendChild(path);
     return svg;
+  }
+
+  function icon(name, cls) {
+    return drawing(ICONS[name] || '', 24, 'icon' + (cls ? ' ' + cls : ''));
   }
 
   function setTransform(el, x, y) {
@@ -103,5 +109,5 @@
     el._ty = y || 0;
   }
 
-  Sozo.Dom = { h: h, add: add, clear: clear, replace: replace, remove: remove, disposeTree: disposeTree, lazyImage: lazyImage, icon: icon, setTransform: setTransform };
+  Sozo.Dom = { h: h, add: add, clear: clear, replace: replace, remove: remove, disposeTree: disposeTree, lazyImage: lazyImage, drawing: drawing, icon: icon, setTransform: setTransform };
 }(window));

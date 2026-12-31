@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AnimationUtils
+import androidx.annotation.StringRes
 import androidx.core.widget.ImageViewCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -26,7 +27,7 @@ class ProfileAdapter(
     private val isSignedIn: Boolean = false
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    private var accounType = ""
+    private var accounType = R.string.guest
     // Safe default: the Exit row is shown whenever the TV is linked, but the real listener is
     // only wired after the profile fetch succeeds. A no-op default prevents a crash (was
     // lateinit -> UninitializedPropertyAccessException) if Exit is pressed before/without it.
@@ -113,8 +114,8 @@ class ProfileAdapter(
 
     inner class AccountTypeViewHolder(private val binding: AccountTypeItemBinding) :
         RecyclerView.ViewHolder(binding.root) {
-        fun bind(type: String) {
-            binding.accountTypeTxt.text = type
+        fun bind(@StringRes type: Int) {
+            binding.accountTypeTxt.setText(type)
             binding.root.isFocusable = false
             binding.root.isFocusableInTouchMode = false
         }
@@ -289,7 +290,7 @@ class ProfileAdapter(
         }
     }
 
-    fun updateAccountType(newAccounType: String) {
+    fun updateAccountType(@StringRes newAccounType: Int) {
         accounType = newAccounType
         notifyItemChanged(accounts.size + 1)
     }
@@ -300,7 +301,7 @@ class ProfileAdapter(
      * replays its last value to every new observer, so an append would add a duplicate row on
      * each configuration change.
      */
-    fun setAccount(account: Profile = Profile(-1, "Guest", null, "")) {
+    fun setAccount(account: Profile) {
         if (accounts.isEmpty()) {
             accounts.add(account)
             notifyItemInserted(accounts.size)

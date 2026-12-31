@@ -9,10 +9,12 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.RecyclerView
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.local.pref.PreferenceManager
 import com.saikou.sozo_tv.databinding.DetailPageBinding
@@ -28,6 +30,7 @@ import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.LocalData.isBookmarkClicked
 import com.saikou.sozo_tv.utils.finishDeferred
 import com.saikou.sozo_tv.utils.gone
+import com.saikou.sozo_tv.utils.humanError
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.visible
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
@@ -92,14 +95,15 @@ class DetailPage : Fragment(), MovieDetailsAdapter.DetailsInterface {
             val fourItem = details.copy(viewType = MovieDetailsAdapter.DETAILS_ITEM_FOUR)
             currentList.addAll(listOf(headerItem, sectionItem, thirdItem, fourItem))
             detailsAdapter.submitList(currentList)
+            binding.vgvMovieDetails.doOnPreDraw { activity?.reportFullyDrawn() }
             claimFocusToPlay()
         }
 
 
-        detailModel.errorData.observe(viewLifecycleOwner) {
+        detailModel.errorData.observe(viewLifecycleOwner) { cause ->
             // Only show the full error/retry state if the detail itself never loaded; secondary
             // loads (cast / recommendations) can fail without blocking the whole screen.
-            if (detailModel.detailData.value == null) showDetailError()
+            if (detailModel.detailData.value == null) showDetailError(cause)
         }
     }
 
@@ -151,8 +155,10 @@ class DetailPage : Fragment(), MovieDetailsAdapter.DetailsInterface {
         binding.detailErrorLayout.gone()
     }
 
-    private fun showDetailError() {
+    private fun showDetailError(cause: Throwable? = null) {
         hideDetailLoading()
+        binding.detailErrorText.text =
+            cause?.let { requireContext().humanError(it) } ?: getString(R.string.detail_load_failed)
         binding.detailErrorLayout.visible()
         val title = detailModel.cardTitle
         binding.btnFindElsewhere.isVisible = title != null

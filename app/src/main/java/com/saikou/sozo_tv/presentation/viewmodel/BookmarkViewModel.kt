@@ -10,6 +10,7 @@ import com.saikou.sozo_tv.data.local.entity.AnimeBookmark
 import com.saikou.sozo_tv.data.local.entity.ChannelsEntity
 import com.saikou.sozo_tv.data.local.entity.CharacterEntity
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
+import com.saikou.sozo_tv.data.remote.lists.ListFolder
 import com.saikou.sozo_tv.data.remote.lists.UserListItem
 import com.saikou.sozo_tv.data.remote.lists.UserListKind
 import com.saikou.sozo_tv.data.repository.OldBookmarks
@@ -40,6 +41,7 @@ class BookmarkViewModel(
         val items: List<UserListItem>,
         val signedIn: Boolean,
         val reached: Boolean?,
+        val folders: List<ListFolder> = emptyList(),
     ) {
         val asking get() = signedIn && reached == null
     }
@@ -63,6 +65,7 @@ class BookmarkViewModel(
             showTitles()
             reached = lists.refresh(kind)
             showTitles()
+            if (kind == UserListKind.FAVORITES && lists.refreshFolders()) showTitles()
         }
     }
 
@@ -72,7 +75,8 @@ class BookmarkViewModel(
             val saved = lists.items(shown).filterNot { AccountSource.isReader(it.provider) }
             if (shown == UserListKind.FAVORITES) withOrphans(saved) else saved
         }
-        if (shown == kind) savedTitles.value = SavedTitles(shown, items, lists.isSignedIn, reached)
+        val folders = if (shown == UserListKind.FAVORITES && lists.isSignedIn) lists.folders() else emptyList()
+        if (shown == kind) savedTitles.value = SavedTitles(shown, items, lists.isSignedIn, reached, folders)
     }
 
     private suspend fun withOrphans(saved: List<UserListItem>): List<UserListItem> {

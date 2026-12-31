@@ -90,7 +90,8 @@ class AnilistStatusAdapter(
 
         fun bind(status: AnilistStatus) = with(binding.statusLabel) {
             val count = counts[status] ?: 0
-            text = if (count > 0) "${status.label}  $count" else status.label
+            val label = context.getString(status.label)
+            text = if (count > 0) "$label  $count" else label
             isSelected = status == selected
             setOnClickListener { onPick(status) }
         }

@@ -1,6 +1,10 @@
 package com.saikou.sozo_tv.adapters
 
 import android.content.Context
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit
+import android.icu.text.RelativeDateTimeFormatter.Direction
+import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -9,9 +13,8 @@ import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.local.pref.NewsPreferences
 import com.saikou.sozo_tv.data.model.NewsItem
 import com.saikou.sozo_tv.databinding.ItemFeaturedNewsBinding
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 class NewsAdapter(
     private val context: Context,
@@ -27,7 +30,7 @@ class NewsAdapter(
         fun bind(item: NewsItem, position: Int) {
             binding.newsTitle.text = item.title
             binding.newsDescription.text = item.description
-            binding.publishedTime.text = item.timestamp.toTimeAgo()
+            binding.publishedTime.text = timeAgo(item.timestamp)
             binding.actionButton.text = item.action
 
             val isRead = newsPreferences.isRead(item.id)
@@ -94,39 +97,23 @@ class NewsAdapter(
         return items.count { !newsPreferences.isRead(it.id) }
     }
 
-    fun Long.toTimeAgo(): String {
-        if (this <= 0) return "Unknown time"
-
-        val timestampMs = if (this < 10000000000L) {
-            this * 1000
-        } else {
-            this
+    private fun timeAgo(timestamp: Long): String {
+        if (timestamp <= 0) return ""
+        val then = if (timestamp < 10000000000L) timestamp * 1000 else timestamp
+        val minutes = (System.currentTimeMillis() - then) / 60_000
+        val days = minutes / (24 * 60)
+        val locale = context.resources.configuration.locales[0]
+        val words = RelativeDateTimeFormatter.getInstance(locale)
+        val (count, unit) = when {
+            minutes < 1 -> return words.format(Direction.PLAIN, AbsoluteUnit.NOW)
+            minutes < 60 -> minutes to RelativeUnit.MINUTES
+            days < 1 -> minutes / 60 to RelativeUnit.HOURS
+            days < 7 -> days to RelativeUnit.DAYS
+            days < 30 -> days / 7 to RelativeUnit.WEEKS
+            days < 365 -> days / 30 to RelativeUnit.MONTHS
+            days <= 365 * 5 -> days / 365 to RelativeUnit.YEARS
+            else -> return DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(then))
         }
-
-        val now = System.currentTimeMillis()
-        val diff = now - timestampMs
-
-        if (diff < 0) {
-            return "just now"
-        }
-
-        val seconds = diff / 1000
-        val minutes = seconds / 60
-        val hours = minutes / 60
-        val days = hours / 24
-
-        return when {
-            seconds < 60 -> "just now"
-            minutes < 60 -> "$minutes minute${if (minutes > 1) "s" else ""} ago"
-            hours < 24 -> "$hours hour${if (hours > 1) "s" else ""} ago"
-            days < 7 -> "$days day${if (days > 1) "s" else ""} ago"
-            days < 30 -> "${days / 7} week${if (days / 7 > 1) "s" else ""} ago"
-            days < 365 -> "${days / 30} month${if (days / 30 > 1) "s" else ""} ago"
-            days <= 365 * 5 -> "${days / 365} year${if (days / 365 > 1) "s" else ""} ago"
-            else -> {
-                val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-                sdf.format(Date(timestampMs))
-            }
-        }
+        return words.format(count.toDouble(), Direction.LAST, unit)
     }
 }

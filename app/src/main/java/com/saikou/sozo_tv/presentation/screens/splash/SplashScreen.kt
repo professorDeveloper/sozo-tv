@@ -75,6 +75,7 @@ class SplashScreen : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        engine.warmHomeAsync()
         loadingDialog = DialogUtils.loadingDialog(requireContext())
         setupNavigationLogic()
         viewModel.checkSubscribe()
@@ -227,8 +228,9 @@ class SplashScreen : Fragment() {
         val install = engine.installDefaultsAsync { name, current, total ->
             handler.post {
                 val b = self.get()?._binding ?: return@post
-                b.setupStatus.text = if (total > 0) "Setting up $name… $current/$total"
-                else "Setting up $name…"
+                val context = b.root.context
+                b.setupStatus.text = if (total > 0) context.getString(R.string.sources_setup_repo, name, current, total)
+                else context.getString(R.string.sources_setup_name, name)
             }
         }
         lifecycleScope.launch {

@@ -1,6 +1,9 @@
 package com.saikou.sozo_tv.data.remote.party
 
+import androidx.annotation.StringRes
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.domain.player.HistoryIdentity
+import com.saikou.sozo_tv.utils.AppFailure
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,7 +19,22 @@ internal object PartyWire {
         return event.takeIf { it.startsWith("party:") }?.let { it to payload }
     }
     fun normalizeCode(code: String): String = code.trim().uppercase(java.util.Locale.ROOT).also {
-        require(it.matches(Regex("[A-Z0-9]{4,12}"))) { "Enter the room code (4–12 letters or numbers)" }
+        if (!it.matches(Regex("[A-Z0-9]{4,12}"))) throw AppFailure(R.string.party_code_invalid, "not a room code")
+    }
+}
+
+/** The server words its refusals in one language: only the code or the HTTP status behind them is used. */
+internal object PartyErrors {
+    @StringRes
+    fun words(code: String?, status: Int = 0): Int = when {
+        code == "not_found" || status == 404 -> R.string.party_error_not_found
+        code == "bad_code" -> R.string.party_code_invalid
+        code == "banned" -> R.string.party_error_banned
+        code == "locked" -> R.string.party_error_locked
+        code == "full" -> R.string.party_error_full
+        code == "forbidden" || status == 403 -> R.string.party_error_forbidden
+        status == 401 -> R.string.party_sign_in
+        else -> R.string.party_request_failed
     }
 }
 
@@ -33,11 +51,13 @@ data class PartyPlayback(val positionMs: Long, val playing: Boolean, val rate: F
 /** Local film references mean nothing to other devices, and saved links are signed: share the catalog identity. */
 internal object PartyIdentity {
     fun reference(mediaRef: String, contentUrl: String?): String {
-        require(mediaRef.isNotBlank()) { "This video has no shareable episode reference" }
+        if (mediaRef.isBlank()) throw unshareable("no episode reference")
         val local = mediaRef.startsWith("direct::") || HistoryIdentity.filmUrl(mediaRef) != null
         val result = if (local) contentUrl?.takeIf { it.isNotBlank() && !it.startsWith("direct::") }
-            ?: error("This video has no shareable catalog identity") else mediaRef
-        require(result.length <= 500) { "This provider's episode reference is too long for watch parties" }
+            ?: throw unshareable("no catalogue identity") else mediaRef
+        if (result.length > 500) throw unshareable("the episode reference is too long")
         return result
     }
+
+    private fun unshareable(why: String) = AppFailure(R.string.party_not_shareable, why)
 }

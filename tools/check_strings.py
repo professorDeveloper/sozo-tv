@@ -21,6 +21,12 @@ build failure — someone here can fix it before merging. The other seven are
 machine-translated and topped up in batches; blocking a PR on them would not
 produce seven translations, it would produce seven copies of the English string
 pasted in to get the build green. Those are reported instead.
+
+## Text that never reached the resources
+
+A sentence typed straight into a layout or into the call that shows it is the
+same gap without a missing key, so both are looked for. This is a net with wide
+holes: a text that travels through an exception or a view model gets past it.
 """
 
 import re
@@ -28,7 +34,9 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-RES = Path(__file__).resolve().parent.parent / 'app/src/main/res'
+MAIN = Path(__file__).resolve().parent.parent / 'app/src/main'
+RES = MAIN / 'res'
+CODE = MAIN / 'java/com/saikou'
 BLOCKING = {'uz', 'ru'}
 
 # Deliberately the same in every language, so a locale file that omits them is
@@ -53,19 +61,58 @@ NEVER_TRANSLATED = {
 }
 FORMAT = re.compile(r'%(?:\d+\$)?[.\d]*[a-zA-Z]')
 
+SHOWN_IN_XML = {'{http://schemas.android.com/apk/res/android}' + name
+                for name in ('text', 'hint', 'title', 'summary', 'contentDescription')}
+SHOWN_IN_CODE = re.compile(
+    r'\.(?:text|hint|title|contentDescription)\s*=(?!=)'
+    r'|\b(?:text|hint|contentDescription)\s=\s'
+    r'|\b(?:setText|setHint|setTitle|setMessage|set(?:Positive|Negative|Neutral)Button'
+    r'|setContentTitle|setContentText|setDescription|snackString|showToast|toast|makeText)\(')
+LITERAL = re.compile(r'"((?:\\.|\$\{[^{}]*\}|[^"\\])*)"')
+TEMPLATE = re.compile(r'\$\{[^{}]*\}|\$\w+')
+WORD = re.compile(r'[^\W\d_]{3,}')
+# Names and key caps that read the same everywhere.
+NOT_TEXT = {'kbps', 'Sozo', 'AniList', 'Telegram', 'DEL', 'CLR'}
+
 
 def load(directory):
-    """name -> the text that carries the format specifiers."""
+    """name -> every text it stands for: one for a string, one per quantity for a plural."""
     out = {}
     for path in sorted(directory.glob('*.xml')):
         root = ET.parse(path).getroot()
         for node in root.findall('string'):
-            out[node.get('name')] = ''.join(node.itertext())
+            out[node.get('name')] = [''.join(node.itertext())]
         for node in root.findall('plurals'):
-            item = node.find("item[@quantity='other']") or node.find('item')
-            if item is not None:
-                out[node.get('name')] = ''.join(item.itertext())
+            items = sorted(node.findall('item'), key=lambda i: i.get('quantity') != 'other')
+            if items:
+                out[node.get('name')] = [''.join(item.itertext()) for item in items]
     return out
+
+
+def has_words(text):
+    """A sentence or a capitalised word; "party:chat" and "animeTitle" are names in the code."""
+    text = TEMPLATE.sub(' ', text).strip()
+    return (text[:1].isupper() or ' ' in text) and any(w not in NOT_TEXT for w in WORD.findall(text))
+
+
+def typed_into_xml():
+    for folder in ('layout', 'menu', 'xml'):
+        for path in sorted((RES / folder).glob('*.xml')):
+            for node in ET.parse(path).iter():
+                for name, value in node.attrib.items():
+                    if name in SHOWN_IN_XML and value[:1] not in '@?' and has_words(value):
+                        yield f'{path.relative_to(MAIN)}: "{value}"'
+
+
+def typed_into_code():
+    for path in sorted(CODE.rglob('*.kt')):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            if line.lstrip().startswith(('//', '*', '/*')):
+                continue
+            shown = SHOWN_IN_CODE.search(line)
+            for text in LITERAL.findall(line, shown.end()) if shown else ():
+                if has_words(text):
+                    yield f'{path.relative_to(CODE)}:{number}: "{text}"'
 
 
 def main():
@@ -85,16 +132,17 @@ def main():
         translated = load(directory)
 
         # 1. A format specifier that changed shape is a crash on that locale.
-        for name, text in translated.items():
+        for name, texts in translated.items():
             if name not in english:
                 print(f'✗ {locale}: "{name}" is not in values/')
                 failures += 1
                 continue
-            want = sorted(FORMAT.findall(english[name]))
-            got = sorted(FORMAT.findall(text))
-            if want != got:
-                print(f'✗ {locale}/{name}: format {got} does not match English {want}')
-                failures += 1
+            want = sorted(FORMAT.findall(english[name][0]))
+            for text in texts:
+                got = sorted(FORMAT.findall(text))
+                if want != got:
+                    print(f'✗ {locale}/{name}: format {got} does not match English {want}')
+                    failures += 1
 
         # 2. A missing key falls back to English — a gap, not a crash.
         missing = sorted(set(english) - set(translated))
@@ -111,6 +159,11 @@ def main():
                 failures += len(missing)
             else:
                 advisory += len(missing)
+
+    # 3. Text nobody could translate, because it never became a string.
+    for where in [*typed_into_xml(), *typed_into_code()]:
+        print(f'✗ typed in: {where}')
+        failures += 1
 
     locales = len(list(RES.glob('values-*')))
     print(f'\n{locales} translated locale(s), {len(english)} string(s) in values/.')

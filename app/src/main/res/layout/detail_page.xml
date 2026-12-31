@@ -122,6 +122,7 @@
             android:layout_marginBottom="16dp"
             android:fontFamily="@font/days"
             android:gravity="center"
+            android:maxWidth="640dp"
             android:text="@string/detail_load_failed"
             android:textColor="@color/lb_tv_white"
             android:textSize="18sp" />

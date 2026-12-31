@@ -2,13 +2,13 @@ package com.saikou.sozo_tv.presentation.activities
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -45,7 +45,6 @@ class LiveTvActivity : AppCompatActivity() {
         binding = ActivityLiveTvBinding.inflate(layoutInflater)
         enableEdgeToEdge()
         setContentView(binding.root)
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val title = intent.getStringExtra("title") ?: ""
         val data = intent.getSerializableExtra("data") as Channel
@@ -169,17 +168,15 @@ class LiveTvActivity : AppCompatActivity() {
         binding.pvPlayer.visibility = View.GONE
         binding.errorLayout.visibility = View.VISIBLE
 
+        Log.w("LiveTvActivity", "playback failed: ${error.errorCodeName}", error)
         val errorMessage = when (error.errorCode) {
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "Network connection failed. Please check your internet connection."
-
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Connection timeout. Please try again."
-
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> "Stream format error. The live stream may be temporarily unavailable."
-
-            else -> "Playback error: ${error.message}"
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> R.string.error_network
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> R.string.error_timeout
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> R.string.player_error_live_stream
+            else -> R.string.player_error_live_generic
         }
 
-        binding.errorText.text = errorMessage
+        binding.errorText.setText(errorMessage)
         Toast.makeText(this, errorMessage, Toast.LENGTH_LONG).show()
     }
 

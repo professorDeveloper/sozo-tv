@@ -6,7 +6,6 @@ import android.os.Bundle
 import com.saikou.sozo_tv.presentation.screens.search.SearchScreen
 import android.util.Log
 import android.view.View
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.widget.ImageViewCompat
 import androidx.activity.addCallback
 import androidx.core.view.isVisible
@@ -53,7 +52,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         model.loadProfile()
         setupNavigation()
         setupBackBehaviour()
@@ -251,7 +249,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleUserDataState(header: ContentHeaderMenuMainTvBinding) {
         model.profileData.observe(this) { account ->
             if (householdProfiles.state.value.active == null) {
-                header.tvNavigationHeaderTitle.text = account.name
+                header.tvNavigationHeaderTitle.text = account.nameOr(getString(R.string.guest))
                 if (!account.avatarUrl.isNullOrBlank()) {
                     ImageViewCompat.setImageTintList(header.ivNavigationHeaderIcon, null)
                     header.ivNavigationHeaderIcon.loadImage(account.avatarUrl)

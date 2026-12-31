@@ -7,17 +7,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from release_banner import banner_text, render, still
-from release_page import changes, compose, generate, telegram_caption
+from release_page import compose, generate
+from release_post import block_words, changes, read_log
+from release_post_test import *  # noqa: F403 CI runs this one file
 
 SHA = "abc123"
 REPO = "o/r"
 RAW = f"https://raw.githubusercontent.com/{REPO}/{SHA}/"
-LOG = [
+LOG = changes([
     "Player: keep focus on the seek bar (#40)",
     "chore: 1.0.4 (4)",
     "Release: a banner and a Telegram post (#41)",
     "Search: clearing the error is not an error",
-]
+])
 
 
 class PageTest(unittest.TestCase):
@@ -66,17 +68,25 @@ class PageTest(unittest.TestCase):
         for part in ("install it on an Android TV", "install it on an Apple TV",
                      "install it on an LG TV", "ares-install --device tv sozo-tv-1.0.4-webos.ipk"):
             self.assertIn(part, out)
-        cap = telegram_caption("1.0.4", "", LOG, platforms=["androidtv", "appletv", "webos"])
-        self.assertIn("🖥 Android TV · Apple TV · LG webOS", cap)
-        self.assertIn("⬇️ Fayllar shu xabar ostida", cap)
+        self.assertEqual(block_words(out)[1], ["**Search.** Clearing the error is not an error",
+                                               "**Player.** Keep focus on the seek bar"])
 
-    def test_caption(self):
-        out = telegram_caption("1.0.4", "", LOG, "Bugun")
-        self.assertTrue(out.startswith("📺 <b>Sozo TV v1.0.4</b> · yamoq (patch)"))
-        self.assertIn("▶️ <b>Player</b>: Keep focus on the seek bar", out)
-        self.assertIn("📝 Bugun", out)
-        self.assertLessEqual(len(out), 1024)
-        self.assertEqual(changes(["chore: x"]), [])
+    def test_the_real_log_since_1_0_4(self):
+        # Merge commits: this used to come out empty.
+        self.assertEqual(changes(read_log(Path(__file__).parent / "testdata/merged_since_v1.0.4.txt")), [
+            ("Android TV", "No more closing by itself, more sources, real Continue Watching", "49"),
+            ("LG webOS", "VixSrc plays again, eleven more sources, and clear reasons", "50"),
+            ("Apple TV", "VixSrc and the phone sources play, and a dead link is replaced by itself", "51"),
+        ])
+
+    def test_install_guides_only_for_what_is_attached(self):
+        (self.root / "release/notes/next.md").write_text("Sozo TV v{version}\n\n<!-- install -->\n")
+        (self.assets / "sozo-tv-1.0.4-webos.ipk").write_bytes(b"x")
+        out = compose("1.0.4", SHA, REPO, "v1.0.4", self.assets, self.root, self.warnings.append)
+        self.assertTrue(out.startswith("Sozo TV v1.0.4\n"))
+        self.assertIn("install it on an Android TV", out)
+        self.assertIn("ares-install --device tv sozo-tv-1.0.4-webos.ipk", out)
+        self.assertNotIn("install it on an Apple TV", out)
 
 
 TEMPLATE = Path(__file__).resolve().parent / "banner-template.svg"

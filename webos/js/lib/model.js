@@ -135,6 +135,12 @@
     return isFinite(n) ? n : null;
   }
 
+  // Specials after the last season, and what has no season after everything.
+  function seasonRank(season) {
+    if (season === null) return 1e9;
+    return season === 0 ? 1e9 - 1 : season;
+  }
+
   // Keeps server order inside a season. A missing season joins a single unnamed group.
   function groupSeasons(episodes) {
     var groups = [];
@@ -149,12 +155,13 @@
       }
       map[key].episodes.push(list[i]);
     }
-    groups.sort(function (a, b) {
-      if (a.season === null) return b.season === null ? 0 : 1;
-      if (b.season === null) return -1;
-      return a.season - b.season;
-    });
+    groups.sort(function (a, b) { return seasonRank(a.season) - seasonRank(b.season); });
     return groups;
+  }
+
+  // Every episode, season after season: the order they are watched in.
+  function inOrder(episodes) {
+    return groupSeasons(episodes).reduce(function (all, g) { return all.concat(g.episodes); }, []);
   }
 
   function episodeNumber(ep) {
@@ -189,21 +196,104 @@
     return str(ep.episode) === str(saved.episode) && seasonOf(ep) === seasonOf(saved);
   }
 
+  // The number and place the phone files each episode under. Two seasons that both start at 1 are counted
+  // on in season order, as in EpisodeSeasons.number there: the account's key has no season in it.
+  function episodePlaces(episodes) {
+    var list = Array.isArray(episodes) ? episodes : [];
+    var numbers = list.map(function (e) {
+      var n = Number(str(e && e.episode) || NaN);
+      return isFinite(n) ? n : null;
+    });
+    var seasons = {};
+    var used = {};
+    var collide = false;
+    for (var i = 0; i < list.length; i++) {
+      var s = seasonOf(list[i]);
+      if (s !== null) seasons[s] = true;
+      if (used['$' + numbers[i]]) collide = true;
+      used['$' + numbers[i]] = true;
+    }
+    if (Object.keys(seasons).length < 2) {
+      return numbers.map(function (n, at) { return { number: n, index: at }; });
+    }
+    var order = list.map(function (e, at) { return at; }).sort(function (a, b) {
+      return seasonRank(seasonOf(list[a])) - seasonRank(seasonOf(list[b])) || (numbers[a] || 0) - (numbers[b] || 0) || a - b;
+    });
+    var out = [];
+    order.forEach(function (at, place) { out[at] = { number: collide ? place + 1 : numbers[at], index: place }; });
+    return out;
+  }
+
+  // Labels that say no more than the number does, as "Episode 5", "5-qism" and "12".
+  var ONLY_NUMBER = /^(?:(?:episode|ep|e|qism|seriya|серия|эпизод|выпуск|bölüm|folge|episodio)?[\s.:#№-]*\d+[\s.:-]*(?:qism|seriya|серия|эпизод|выпуск|bölüm|folge)?)?$/;
+  var LABEL_SEASON = /\bs\s*(\d{1,2})\s*[.\-_ ]?\s*e\s*\d{1,3}\b|(?:^|[^a-zа-яё])(?:season|сезона?|fasl|mavsum)\s*[:.\-]?\s*(\d{1,2})(?!\d)|(?:^|\D)(\d{1,2})\s*-?\s*(?:fasl|mavsum|сезон)/i;
+
+  function telling(label) {
+    var s = str(label).toLowerCase();
+    return s && !ONLY_NUMBER.test(s) ? s : '';
+  }
+
+  function labelSeason(label) {
+    var m = LABEL_SEASON.exec(str(label));
+    return m ? parseInt(m[1] || m[2] || m[3], 10) : null;
+  }
+
+  function labelsAgree(a, b) {
+    var x = telling(a);
+    var y = telling(b);
+    if (!x || !y || x === y) return true;
+    var season = labelSeason(a);
+    return season !== null && season === labelSeason(b);
+  }
+
+  // Where in episodes the saved one is, or -1. An entry of this TV names its video. One from another device
+  // has a number, a label and a place in that device's list, and two seasons can share a number.
+  function findEpisode(episodes, saved) {
+    var list = Array.isArray(episodes) ? episodes : [];
+    var i;
+    if (!saved) return -1;
+    if (saved.mediaRef || saved.index === undefined) {
+      for (i = 0; i < list.length; i++) if (sameEpisode(list[i], saved)) return i;
+      if (saved.index === undefined) return -1;
+    }
+    var number = saved.number === undefined ? saved.episode : saved.number;
+    var places = episodePlaces(list);
+    var numbered = [];
+    var named = [];
+    var wanted = telling(saved.label);
+    for (i = 0; i < list.length; i++) {
+      var fits = labelsAgree(list[i].label, saved.label);
+      if (places[i].index === saved.index && fits && (places[i].number === number || Number(str(list[i].episode)) === number)) return i;
+      if (places[i].number === number) numbered.push(i);
+      if (wanted && telling(list[i].label) === wanted) named.push(i);
+    }
+    for (i = 0; i < numbered.length; i++) if (labelsAgree(list[numbered[i]].label, saved.label)) return numbered[i];
+    if (named.length === 1) return named[0];
+    // Renamed since, unless the names say these are two seasons.
+    var season = labelSeason(saved.label);
+    for (i = 0; i < numbered.length; i++) {
+      var its = labelSeason(list[numbered[i]].label);
+      if (its === null) its = seasonOf(list[numbered[i]]);
+      if (season === null || its === null || season === its) return numbered[i];
+    }
+    return -1;
+  }
+
   // What Play should do for a series, given a saved progress entry.
   // incomplete: later pages are still to come, so a saved episode that is missing, or a finished one
   // with nothing after it yet, is an open question. The answer is {pending: true}.
   function resumeTarget(episodes, entry, incomplete) {
-    var list = Array.isArray(episodes) ? episodes : [];
+    var list = inOrder(episodes);
     if (!list.length) return null;
     if (entry && entry.episode) {
-      for (var i = 0; i < list.length; i++) {
-        if (!sameEpisode(list[i], entry.episode)) continue;
+      var i = findEpisode(list, entry.episode);
+      if (i >= 0) {
         if (entry.finished) {
           if (i + 1 < list.length) return { episode: list[i + 1], index: i + 1, position: 0, resume: true };
           if (incomplete) return { pending: true, episode: null, position: 0, resume: false };
           return { episode: list[0], index: 0, position: 0, resume: false };
         }
-        return { episode: list[i], index: i, position: entry.position || 0, resume: (entry.position || 0) > 0 };
+        return { episode: list[i], index: i, position: entry.position || 0, resume: (entry.position || 0) > 0 || !!entry.upNext };
       }
       if (incomplete) return { pending: true, episode: null, position: 0, resume: false };
     }
@@ -211,8 +301,8 @@
   }
 
   function seriesDone(episodes, entry) {
-    var list = Array.isArray(episodes) ? episodes : [];
-    return !!entry && !!entry.finished && list.length > 0 && sameEpisode(list[list.length - 1], entry.episode);
+    var list = inOrder(episodes);
+    return !!entry && !!entry.finished && list.length > 0 && findEpisode(list, entry.episode) === list.length - 1;
   }
 
   function clock(seconds) {
@@ -234,9 +324,9 @@
     str: str, cleanText: cleanText, cardUrl: cardUrl, cardKey: cardKey, year: year, rating: rating,
     parseUrl: parseUrl, isPrivateHost: isPrivateHost, isPublicUrl: isPublicUrl,
     safeImage: safeImage, posterUrl: posterUrl, bannerUrl: bannerUrl, toggleSlash: toggleSlash,
-    listPath: listPath, nameList: nameList, seasonOf: seasonOf, groupSeasons: groupSeasons,
+    listPath: listPath, nameList: nameList, seasonOf: seasonOf, groupSeasons: groupSeasons, inOrder: inOrder,
     episodeNumber: episodeNumber, isFilmEnvelope: isFilmEnvelope, hasMore: hasMore, mergeCards: mergeCards,
-    sameEpisode: sameEpisode, resumeTarget: resumeTarget, seriesDone: seriesDone, clock: clock, progressRatio: progressRatio
+    sameEpisode: sameEpisode, episodePlaces: episodePlaces, findEpisode: findEpisode, resumeTarget: resumeTarget, seriesDone: seriesDone, clock: clock, progressRatio: progressRatio
   };
   Sozo.Model = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -46,9 +46,11 @@
     return { title: t(key + '.t'), body: body, reason: reasonLine(err) };
   }
 
-  // What the source itself said, or null when it gave no reason.
+  // Why the source could not, or null when it gave no reason.
   function reasonLine(err) {
-    return err && err.reason ? h('div', 'status-reason', t('err.reason', { text: err.reason })) : null;
+    if (!err || !err.reason) return null;
+    var key = Sozo.Api.reasonKey(err.reason);
+    return h('div', 'status-reason', key ? t(key) : t('err.reason', { text: err.reason }));
   }
 
   // actions always starts with Retry when retry is given. extra: more buttons after it.
@@ -142,7 +144,7 @@
     var el = h('div', 'card fc', [
       h('div', 'card-frame', [placeholder(title), img, progress]),
       h('div', 'card-title', title),
-      h('div', 'card-sub', Model.year(card.year))
+      h('div', 'card-sub', o.sub === undefined ? Model.year(card.year) : o.sub)
     ]);
     el._onOk = onOk;
     return el;
@@ -176,6 +178,24 @@
     ]);
   }
 
+  // A profile as a disc in its colour with its first letter.
+  function avatar(profile, cls) {
+    var color = profile.color || '#fe4545';
+    var el = h('div', 'avatar ' + cls, profile.name.charAt(0).toUpperCase());
+    var rgb = [1, 3, 5].map(function (i) { return parseInt(color.slice(i, i + 2), 16); });
+    el.style.background = color;
+    el.style.color = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 > 150 ? '#141414' : '#fff';
+    return el;
+  }
+
+  // What a Continue watching card says under its title.
+  function continueNote(entry) {
+    var ep = entry.episode;
+    if (!entry.isSerial || !ep) return Model.year(entry.year);
+    if (entry.finished) return t('player.next');
+    return Model.cleanText(ep.label) || (ep.episode === null || ep.episode === undefined ? '' : t('detail.episodeN', { n: ep.episode }));
+  }
+
   // A labelled horizontal row, ready to add to a Page.
   function row(label, collection) {
     return h('div', 'row reveal-unit', [h('div', 'row-label', label), collection.root]);
@@ -189,7 +209,7 @@
     t: t, button: button, setButtonLabel: setButtonLabel, spinner: spinner, message: message,
     errorView: errorView, errorMessage: errorMessage, reasonLine: reasonLine, staticGroup: staticGroup, requests: requests,
     describeFocus: describeFocus, restoreFocus: restoreFocus, withoutAnimation: withoutAnimation,
-    posterCard: posterCard, wideCard: wideCard, moreCard: moreCard, cardTitle: cardTitle, header: header, row: row,
+    posterCard: posterCard, wideCard: wideCard, moreCard: moreCard, cardTitle: cardTitle, avatar: avatar, continueNote: continueNote, header: header, row: row,
     POSTER: POSTER, WIDE: WIDE
   };
 }(window));

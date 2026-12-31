@@ -3,6 +3,10 @@ package com.saikou.sozo_tv.data.extensions
 import android.content.Context
 import com.saikou.sozo_tv.app.MyApp
 import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Bridges the extension world (keyed by `provider` + `contentUrl` strings) to the
@@ -35,6 +39,12 @@ object ExtensionContentRegistry {
     private var seq = 1000
     @Volatile private var loaded = false
 
+    // Every card of a new row is new, and each used to write out all the ones before it, on the
+    // main thread: a Home of 200 cards wrote the whole map 200 times.
+    private val saving = WriteSoon(SAVE_DELAY_MS, ::write) {
+        Executors.newSingleThreadScheduledExecutor { Thread(it, "title-ids").apply { isDaemon = true } }
+    }
+
     private fun key(provider: String, url: String) = "$provider|$url"
 
     @Synchronized
@@ -60,10 +70,13 @@ object ExtensionContentRegistry {
         }
     }
 
-    @Synchronized
-    private fun persist() {
+    /** Reads the map ahead of the first card. Not on the main thread. */
+    fun warm() = ensureLoaded()
+
+    private fun write() {
+        val (entries, last) = synchronized(this) { byId.values.toList() to seq }
         val obj = JSONObject()
-        byId.values.forEach { e ->
+        entries.forEach { e ->
             obj.put(
                 e.id.toString(),
                 JSONObject().apply {
@@ -72,7 +85,7 @@ object ExtensionContentRegistry {
                 },
             )
         }
-        prefs.edit().putString(KEY_MAP, obj.toString()).putInt(KEY_SEQ, seq).apply()
+        prefs.edit().putString(KEY_MAP, obj.toString()).putInt(KEY_SEQ, last).apply()
     }
 
     /** Assign (or reuse) the stable Int id for a card / detail target. */
@@ -85,7 +98,7 @@ object ExtensionContentRegistry {
             val cur = byId[existing]
             if (cur != null && (cur.thumbnail.isNullOrEmpty() && !thumbnail.isNullOrEmpty())) {
                 byId[existing] = cur.copy(thumbnail = thumbnail, title = title ?: cur.title)
-                persist()
+                saving.request()
             }
             return existing
         }
@@ -93,15 +106,33 @@ object ExtensionContentRegistry {
         val e = Entry(id, provider, url, isAnime, thumbnail, title)
         byId[id] = e
         byKey[k] = id
-        persist()
+        saving.request()
         return id
     }
 
     fun encode(card: ExtCard): Int =
         encode(card.provider, card.contentUrl, card.isAnime, card.thumbnail, card.title)
 
+    @Synchronized
     fun resolve(id: Int): Entry? {
         ensureLoaded()
         return byId[id]
+    }
+
+    private const val SAVE_DELAY_MS = 500L
+}
+
+/** Runs [write] once, [delayMs] after it was first asked for, however often that is until then. */
+internal class WriteSoon(
+    private val delayMs: Long,
+    private val write: () -> Unit,
+    executor: () -> ScheduledExecutorService,
+) {
+    private val thread by lazy(executor)
+    private val asked = AtomicBoolean()
+
+    fun request() {
+        if (!asked.compareAndSet(false, true)) return
+        thread.schedule({ asked.set(false); write() }, delayMs, TimeUnit.MILLISECONDS)
     }
 }

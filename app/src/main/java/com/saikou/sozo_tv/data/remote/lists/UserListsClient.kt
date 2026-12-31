@@ -19,6 +19,17 @@ data class UserListItem(
     val thumbnail: String? = null,
 )
 
+/** A folder the viewer keeps on the phone: some of the titles of My List, by their url. */
+data class ListFolder(
+    val id: String? = null,
+    val name: String? = null,
+    val items: List<UserListItem>? = null,
+    /** Set on a folder that was deleted; the server still sends it along. */
+    val deletedAt: String? = null,
+)
+
+private data class ListFoldersResponse(val folders: List<ListFolder?>? = null)
+
 private data class UserListResponse(
     val kind: String? = null,
     val items: List<UserListItem>? = null,
@@ -55,21 +66,28 @@ class UserListsClient(
 ) {
 
     suspend fun get(kind: UserListKind, profile: ProfileRequestScope? = null): ApiResult<List<UserListItem>> =
-        request(kind, "GET", null, UserListResponse::class.java, profile)
+        request(kind.path, "GET", null, UserListResponse::class.java, profile)
             .map { it.items.orEmpty().filter { i -> !i.contentUrl.isNullOrBlank() } }
+
+    /** Read only: folders are made and filled on the phone. */
+    suspend fun folders(profile: ProfileRequestScope? = null): ApiResult<List<ListFolder>> =
+        request(FOLDERS, "GET", null, ListFoldersResponse::class.java, profile).map { answer ->
+            answer.folders.orEmpty().filterNotNull()
+                .filter { !it.id.isNullOrBlank() && !it.name.isNullOrBlank() && it.deletedAt == null }
+        }
 
     suspend fun add(kind: UserListKind, item: UserListItem, profile: ProfileRequestScope? = null): ApiResult<Unit> {
         val provider = item.provider ?: return ApiResult.Http(400, "provider required", null)
         val contentUrl = item.contentUrl ?: return ApiResult.Http(400, "contentUrl required", null)
         return request(
-            kind, "POST",
+            kind.path, "POST",
             AddRequest(provider, contentUrl, item.title, item.thumbnail),
             ApiMessage::class.java, profile,
         ).map { }
     }
 
     suspend fun remove(kind: UserListKind, contentUrl: String, profile: ProfileRequestScope? = null): ApiResult<Unit> =
-        request(kind, "DELETE", RemoveRequest(contentUrl), ApiMessage::class.java, profile).map { }
+        request(kind.path, "DELETE", RemoveRequest(contentUrl), ApiMessage::class.java, profile).map { }
 
     private inline fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> = when (this) {
         is ApiResult.Ok -> ApiResult.Ok(transform(body))
@@ -78,7 +96,7 @@ class UserListsClient(
     }
 
     private suspend fun <T> request(
-        kind: UserListKind,
+        path: String,
         method: String,
         body: Any?,
         type: Class<T>,
@@ -92,7 +110,7 @@ class UserListsClient(
         try {
             val payload = body?.let { gson.toJson(it).toRequestBody(JSON) }
             val builder = Request.Builder()
-                .url("${baseUrl.trimEnd('/')}${kind.path}")
+                .url("${baseUrl.trimEnd('/')}$path")
                 .tag(ProfileRequestScope::class.java, profile)
                 .addHeader("Authorization", "Bearer $token")
                 .addHeader("Accept", "application/json")
@@ -124,6 +142,7 @@ class UserListsClient(
     }
 
     private companion object {
+        const val FOLDERS = "/auth/list-folders"
         val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }

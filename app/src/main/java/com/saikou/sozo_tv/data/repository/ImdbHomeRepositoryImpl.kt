@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.data.repository
 
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.extensions.toBannerData
 import com.saikou.sozo_tv.data.extensions.toCategory
@@ -8,6 +9,7 @@ import com.saikou.sozo_tv.domain.model.BannerModel
 import com.saikou.sozo_tv.domain.model.Category
 import com.saikou.sozo_tv.domain.model.GenreTmdbModel
 import com.saikou.sozo_tv.domain.repository.TMDBHomeRepository
+import com.saikou.sozo_tv.utils.AppFailure
 
 /**
  * The "movie/TMDB" home path is also served by the extension engine now, so the
@@ -18,7 +20,7 @@ class ImdbHomeRepositoryImpl(
 ) : TMDBHomeRepository {
 
     private fun noSource(): Exception =
-        IllegalStateException("No source selected. Open Sources to install one.")
+        AppFailure(R.string.empty_no_source, "no source selected")
 
     override suspend fun loadGenres(): Result<List<GenreTmdbModel>> {
         return try {

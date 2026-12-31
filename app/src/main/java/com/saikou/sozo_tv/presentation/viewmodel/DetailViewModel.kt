@@ -39,7 +39,7 @@ class DetailViewModel(
     /** The YouTube id of the title's trailer, posted only when there is one. */
     val trailerData = MutableLiveData<String>()
     val standing = MutableLiveData(Standing())
-    val errorData = MutableLiveData<String>()
+    val errorData = MutableLiveData<Throwable?>()
 
     /** [SystemClock.elapsedRealtime] at the start of the load being waited for. */
     var loadStartedAt = SystemClock.elapsedRealtime()
@@ -140,7 +140,7 @@ class DetailViewModel(
         load {
             val result = repo.loadAnimeDetail(id)
             if (result.isSuccess) detailData.postValue(DetailCategory(content = result.getOrNull()!!))
-            else errorData.postValue(result.exceptionOrNull()?.message)
+            else errorData.postValue(result.exceptionOrNull())
         }
     }
 
@@ -148,7 +148,7 @@ class DetailViewModel(
         load {
             val result = repo.loadSeriesDetail(id)
             if (result.isSuccess) detailData.postValue(DetailCategory(content = result.getOrNull()!!))
-            else errorData.postValue(result.exceptionOrNull()?.message)
+            else errorData.postValue(result.exceptionOrNull())
         }
     }
 
@@ -158,7 +158,7 @@ class DetailViewModel(
             if (result.isSuccess) {
                 val list = result.getOrNull().orEmpty()
                         relationsData.postValue(list)
-            } else errorData.postValue(result.exceptionOrNull()?.message)
+            } else errorData.postValue(result.exceptionOrNull())
         }
     }
 
@@ -168,7 +168,7 @@ class DetailViewModel(
             if (result.isSuccess) {
                 val list = result.getOrNull().orEmpty()
                 if (list.size > 5) relationsData.postValue(list)
-            } else errorData.postValue(result.exceptionOrNull()?.message)
+            } else errorData.postValue(result.exceptionOrNull())
         }
     }
 

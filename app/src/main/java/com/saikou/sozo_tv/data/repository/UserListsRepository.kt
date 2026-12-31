@@ -6,6 +6,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
 import com.saikou.sozo_tv.data.remote.device.ApiResult
+import com.saikou.sozo_tv.data.remote.lists.ListFolder
 import com.saikou.sozo_tv.data.remote.lists.UserListItem
 import com.saikou.sozo_tv.data.remote.lists.UserListKind
 import com.saikou.sozo_tv.data.remote.lists.UserListsClient
@@ -79,6 +80,8 @@ class UserListsRepository internal constructor(
     private val itemsType = object : TypeToken<List<UserListItem>>() {}.type
     private val changesType = object : TypeToken<List<ListChange>>() {}.type
 
+    private val foldersType = object : TypeToken<List<ListFolder>>() {}.type
+
     private val _revision = MutableStateFlow(0L)
 
     /** Moves whenever any list may read differently. */
@@ -92,6 +95,24 @@ class UserListsRepository internal constructor(
     suspend fun items(kind: UserListKind): List<UserListItem> = withContext(Dispatchers.IO) {
         adoptBookmarks(profileStore.namespace())
         cached(kind)
+    }
+
+    /** The folders of My List, as the account last gave them. */
+    fun folders(): List<ListFolder> = read(key(FOLDERS, profileStore.namespace()), foldersType)
+
+    /** False when nothing new was learnt: signed out, no answer, or a server without folders. */
+    suspend fun refreshFolders(): Boolean = withContext(Dispatchers.IO) {
+        val user = account() ?: return@withContext false
+        val profile = profileStore.current()
+        val generation = accountGeneration.get()
+        val answer = client.folders(ProfileRequestScope(profile?.id)) as? ApiResult.Ok ?: return@withContext false
+        synchronized(guard) {
+            if (generation != accountGeneration.get() || account() != user || profileStore.profileId() != profile?.id) {
+                return@withContext false
+            }
+            prefs.edit().putString(key(FOLDERS, profile?.localNamespace), gson.toJson(answer.body)).apply()
+        }
+        true
     }
 
     /** The lists that hold a title known by any of [urls]. */
@@ -303,6 +324,7 @@ class UserListsRepository internal constructor(
     private companion object {
         const val FILE = "sozo_user_lists"
         const val CHANGES = "__changes"
+        const val FOLDERS = "__folders"
         const val ADOPTED = "__bookmarks_adopted"
         const val SETTLE_MS = 500L
         const val FRESH_NS = 5 * 60 * 1_000_000_000L

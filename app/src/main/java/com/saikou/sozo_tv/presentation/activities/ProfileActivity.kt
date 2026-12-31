@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -42,7 +41,6 @@ class ProfileActivity : AppCompatActivity(), MyAccountPage.AuthNavigator {
         super.onCreate(savedInstanceState)
         viewBinding = ActivityProfileBinding.inflate(layoutInflater)
         setContentView(viewBinding.root)
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         model.loadProfile()
 
         // Deliberately NOT `navProfile.isFocusedByDefault = true`. This screen is a
@@ -122,7 +120,7 @@ class ProfileActivity : AppCompatActivity(), MyAccountPage.AuthNavigator {
             // guest would add a second account row on top of it.
             if (!deviceAuth.isSignedIn()) return@observe
             profileAdapter.setAccount(it)
-            profileAdapter.updateAccountType("Basic")
+            profileAdapter.updateAccountType(R.string.account_signed_in)
             profileAdapter.setOnExitClickListener {
                 val dialog = ExitDialog.newInstance(it)
                 dialog.setNoClearListener {
@@ -172,8 +170,8 @@ class ProfileActivity : AppCompatActivity(), MyAccountPage.AuthNavigator {
         // and issued conflicting scrolls.
         focusRailToPosition(accountList.size + 2)
         if (!isSignedIn) {
-            profileAdapter.updateAccountType("Guest")
-            profileAdapter.setAccount()
+            profileAdapter.updateAccountType(R.string.guest)
+            profileAdapter.setAccount(Profile(-1, getString(R.string.guest), null, ""))
         }
 
         // Index 1 is Sources (LocalData.sectionList: 0 My info, 1 Sources, 2 History,

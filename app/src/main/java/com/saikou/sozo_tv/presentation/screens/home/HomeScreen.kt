@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -106,6 +107,7 @@ class HomeScreen : Fragment() {
                         if (firstRow > 0) binding.vgvHome.selectedPosition = firstRow
                     }
                     binding.vgvHome.requestInitialFocus()
+                    binding.vgvHome.doOnPreDraw { activity?.reportFullyDrawn() }
                 }
             }
             LocalData.setFocusedGenreClickListener {
@@ -120,7 +122,7 @@ class HomeScreen : Fragment() {
             LocalData.setonClickedlistenerItemBanner {
                 if (homeViewModel.preferenceManager.isModeAnimeEnabled()) {
                     if (it.contentItem.mal_id != -1) {
-                        WaitDialog.show(requireActivity(), "Loading...")
+                        WaitDialog.show(requireActivity(), getString(R.string.player_loading))
                         homeViewModel.getMalId(it.contentItem.mal_id)
                     } else {
                         WaitDialog.dismiss(requireActivity())
@@ -198,7 +200,7 @@ class HomeScreen : Fragment() {
                     homeViewModel.aniId.postValue(Resource.Idle)
                     Toast.makeText(
                         requireContext(),
-                        "Couldn't open this title. Please try again.",
+                        R.string.title_open_failed,
                         Toast.LENGTH_SHORT
                     ).show()
                 }

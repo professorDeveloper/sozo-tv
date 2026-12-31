@@ -36,7 +36,7 @@ import com.saikou.sozo_tv.parser.models.Part
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import com.saikou.sozo_tv.parser.models.ShowResponse
 import com.saikou.sozo_tv.presentation.activities.ProfileActivity
-import com.saikou.sozo_tv.presentation.screens.detail.reason
+import com.saikou.sozo_tv.presentation.screens.detail.words
 import com.saikou.sozo_tv.presentation.viewmodel.EpisodeViewModel
 import com.saikou.sozo_tv.utils.autoFitColumns
 import com.saikou.sozo_tv.utils.LocalData
@@ -255,7 +255,8 @@ class EpisodeScreen : Fragment() {
                     else bindPartTabs(lastPage, result.data.total)
                     if (episodes.isEmpty()) {
                         val why = Unplayable.from(result.data.playable, result.data.playableReason)
-                        showEpisodeError(getString(why?.reason ?: R.string.episodes_none), ::retryPart)
+                        val words = why?.words(result.data.playableReason) ?: R.string.episodes_none
+                        showEpisodeError(getString(words), ::retryPart)
                         return@observe
                     }
                     binding.placeHolder.root.gone()

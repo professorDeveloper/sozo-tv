@@ -164,6 +164,53 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .settings-body { padding: 0 80px; }
 .settings-text { font-size: 28px; color: #b3b3b3; margin-bottom: 6px; }
 
+/* Account */
+.avatar { border-radius: 50%; text-align: center; font-weight: 700; background: #3a3a3a; }
+.who { margin-left: 20px; padding: 6px; border-radius: 50%; }
+.who-avatar { width: 56px; height: 56px; line-height: 56px; font-size: 30px; }
+.who-avatar .icon { width: 30px; height: 30px; vertical-align: -4px; }
+.who.is-focus { background: #fff; }
+.mylist-note { padding: 24px 80px 0; font-size: 28px; color: #b3b3b3; }
+.mylist-account { padding: 32px 80px 60px; }
+.mylist-account .settings-text { margin-bottom: 20px; }
+.mylist.is-empty .mylist-note, .mylist.is-empty .mylist-account { text-align: center; }
+.mylist.is-empty .btn { margin-right: 0; }
+.settings-body .settings-text + .btn { margin-top: 14px; }
+.settings-text + .btn + .btn { margin-top: 14px; }
+.signin { display: flex; align-items: center; padding: 0 100px; box-sizing: border-box; }
+.signin-left { flex: 1; min-width: 0; padding-right: 100px; }
+.signin-title { white-space: normal; margin-bottom: 44px; }
+.signin-step { display: flex; align-items: flex-start; margin-bottom: 30px; }
+.signin-number { width: 60px; height: 60px; line-height: 60px; flex: none; border-radius: 50%; background: #2f2f2f; text-align: center; font-size: 30px; font-weight: 700; margin-right: 28px; }
+.signin-text { font-size: 34px; line-height: 46px; padding-top: 7px; color: #e0e0e0; }
+.signin-actions { margin-top: 48px; }
+.signin-card { width: 640px; min-height: 780px; flex: none; background: #232323; border-radius: 28px; padding: 48px 40px; box-sizing: border-box; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.signin-card .status { padding: 0; }
+.signin-qr { background: #fff; border-radius: 20px; padding: 6px; color: #000; margin-bottom: 28px; }
+.signin-drawing { width: 370px; height: 370px; display: block; shape-rendering: crispEdges; }
+.signin-note { font-size: 28px; color: #b3b3b3; }
+.signin-code { font-size: 76px; line-height: 96px; font-weight: 800; letter-spacing: 6px; white-space: nowrap; }
+.signin-wait { font-size: 30px; color: #e0e0e0; margin: 14px 0 6px; }
+.signin-problem { font-size: 38px; font-weight: 700; margin-bottom: 16px; }
+.profiles { text-align: center; padding-top: 170px; box-sizing: border-box; }
+.profiles-title { margin-bottom: 64px; }
+.profiles-row { display: flex; justify-content: center; }
+.profile { width: 300px; padding: 32px 16px 24px; margin: 0 16px; border-radius: 24px; box-sizing: border-box; }
+.profile.is-focus { background: #fff; color: #141414; }
+.profile-avatar { width: 190px; height: 190px; line-height: 190px; font-size: 92px; margin: 0 auto 24px; }
+.profile-name { font-size: 34px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-note { font-size: 26px; min-height: 36px; color: #9a9a9a; margin-top: 6px; }
+.profile-note .icon { width: 26px; height: 26px; vertical-align: -3px; margin-right: 8px; }
+.profile.is-focus .profile-note { color: #333; }
+.profiles-actions { margin-top: 72px; }
+.profiles-actions .btn:last-child { margin-right: 0; }
+.pin-dots { display: flex; justify-content: center; height: 32px; }
+.pin-dot { width: 28px; height: 28px; margin: 0 12px; border-radius: 50%; box-shadow: inset 0 0 0 3px #8c8c8c; }
+.pin-dot.is-on { background: #fff; box-shadow: none; }
+.pin-note { min-height: 42px; font-size: 30px; color: #ffb0b0; margin: 24px 0; }
+.pin-pad { width: 456px; margin: 0 auto; }
+.pin-pad .key { width: 144px; height: 88px; }
+
 /* Dialog */
 .dialog-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0,0,0,0.78); z-index: 60; display: flex; align-items: center; justify-content: center; }
 .dialog { width: 860px; background: #232323; border-radius: 20px; padding: 56px; box-sizing: border-box; text-align: center; }
@@ -200,6 +247,8 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .pl-bar.is-focus .pl-bar-knob { display: block; }
 .pl-buttons .btn { background: rgba(60,60,60,0.9); }
 .pl-buttons .btn.is-focus { background: #fff; }
+.pl-skip { position: absolute; right: 80px; bottom: 260px; margin: 0; z-index: 5; }
+.player.controls-on .pl-skip { bottom: 480px; }
 .pl-next { position: absolute; right: 80px; bottom: 80px; width: 760px; background: rgba(28,28,28,0.96); border-radius: 20px; padding: 40px; box-sizing: border-box; z-index: 7; }
 .pl-next-title { font-size: 38px; font-weight: 700; margin-bottom: 8px; }
 .pl-next-name { font-size: 30px; color: #c8c8c8; margin-bottom: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

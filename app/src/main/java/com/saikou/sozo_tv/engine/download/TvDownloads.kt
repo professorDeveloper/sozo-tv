@@ -18,14 +18,16 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.offline.*
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
 import com.saikou.sozo_tv.data.model.VodMovieResponse
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
 import com.saikou.sozo_tv.engine.player.StreamHttp
+import com.saikou.sozo_tv.utils.AppFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import org.koin.core.context.GlobalContext
@@ -89,9 +91,9 @@ object TvDownloads {
 
     suspend fun enqueue(context: Context, title: String, vod: VodMovieResponse): String = withContext(Dispatchers.Main) {
         DownloadRules.rejectReason(vod.urlobj, vod.drm, vod.audioTracks.isNotEmpty())?.let {
-            throw IllegalArgumentException(it)
+            throw AppFailure(it, "this source cannot be downloaded")
         }
-        require(context.filesDir.usableSpace > 128L * 1024 * 1024) { "Not enough free space for a download." }
+        if (context.filesDir.usableSpace <= 128L * 1024 * 1024) throw AppFailure(R.string.download_error_space, "no space")
         val mime = when (vod.type.lowercase()) {
             "hls", "m3u8", MimeTypes.APPLICATION_M3U8 -> MimeTypes.APPLICATION_M3U8
             "dash", "mpd", MimeTypes.APPLICATION_MPD -> MimeTypes.APPLICATION_MPD
@@ -105,7 +107,7 @@ object TvDownloads {
         withContext(Dispatchers.IO) { cache(context) }
         val index = manager(context).downloadIndex
         val existing = withContext(Dispatchers.IO) { index.getDownload(id) }
-        check(ownerToken() == ownerAtStart) { "Profile changed. Start the download again." }
+        if (ownerToken() != ownerAtStart) throw profileChanged()
         if (existing?.state == Download.STATE_COMPLETED) return@withContext id
         val upstream = DownloadUpstream(context.applicationContext, metadata)
         val pref = context.getSharedPreferences("playback_quality", Context.MODE_PRIVATE)
@@ -119,7 +121,7 @@ object TvDownloads {
         val helper = DownloadHelper.forMediaItem(item, parameters, DefaultRenderersFactory(context),
             cacheFactory(context, id).setUpstreamDataSourceFactory(upstream.factory))
         try {
-            val request = withTimeout(30_000) {
+            val request = withTimeoutOrNull(30_000) {
                 suspendCancellableCoroutine<DownloadRequest> { continuation ->
                     helper.prepare(object : DownloadHelper.Callback {
                         override fun onPrepared(helper: DownloadHelper, tracksInfoAvailable: Boolean) {
@@ -130,9 +132,9 @@ object TvDownloads {
                         }
                     })
                 }
-            }
+            } ?: throw AppFailure(R.string.error_timeout, "the source did not answer in 30 s")
             // Profile switch while resolving must never queue this under another household member.
-            check(ownerToken() == ownerAtStart) { "Profile changed. Start the download again in the selected profile." }
+            if (ownerToken() != ownerAtStart) throw profileChanged()
             DownloadService.sendAddDownload(context, TvDownloadService::class.java, request, true)
             DownloadService.sendResumeDownloads(context, TvDownloadService::class.java, true)
             id
@@ -156,16 +158,18 @@ object TvDownloads {
         return if (ownerToken() == owner) result else emptyList()
     }
 
-    fun title(download: Download): String = runCatching {
+    private fun profileChanged() = AppFailure(R.string.download_error_profile_changed, "the profile changed meanwhile")
+
+    fun title(download: Download): String? = runCatching {
         DownloadMetadata.decode(download.request.data).title
-    }.getOrDefault("Download")
+    }.getOrNull()
 
     private suspend fun ownedDownload(context: Context, id: String): Download {
         val owner = ownerToken()
         val index = withContext(Dispatchers.Main) { manager(context).downloadIndex }
         val download = withContext(Dispatchers.IO) { index.getDownload(id) }
-        check(download != null && DownloadMetadata.decode(download.request.data).owner == owner.first && ownerToken() == owner) {
-            "This download is not available in the selected profile."
+        if (download == null || DownloadMetadata.decode(download.request.data).owner != owner.first || ownerToken() != owner) {
+            throw AppFailure(R.string.download_error_not_here, "not a download of this profile")
         }
         return download
     }

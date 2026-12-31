@@ -1,9 +1,11 @@
 package com.saikou.sozo_tv.data.repository
 
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.extensions.toSearchModel
 import com.saikou.sozo_tv.domain.model.SearchModel
 import com.saikou.sozo_tv.domain.repository.SearchRepository
+import com.saikou.sozo_tv.utils.AppFailure
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.Flow
 import com.saikou.sozo_tv.domain.repository.SearchSourceLeg
@@ -16,7 +18,7 @@ class SearchRepositoryImpl(
     private suspend fun run(query: String): Result<List<SearchModel>> {
         return try {
             val page = engine.search(null, query)
-                ?: return Result.failure(IllegalStateException("No source selected."))
+                ?: return Result.failure(AppFailure(R.string.empty_no_source, "no source selected"))
             Result.success(page.items.map { it.toSearchModel() })
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c

@@ -1,12 +1,16 @@
 package com.saikou.sozo_tv.presentation.viewmodel
 
+import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.remote.anilist.AnilistException
 import com.saikou.sozo_tv.data.remote.anilist.AnilistListEntry
 import com.saikou.sozo_tv.data.remote.anilist.AnilistStatus
 import com.saikou.sozo_tv.data.repository.AnilistConnection
 import com.saikou.sozo_tv.data.repository.AnilistRepository
+import com.saikou.sozo_tv.utils.errorWords
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,8 +26,8 @@ class AnilistViewModel(
     private val _state = MutableStateFlow(AnilistLibraryState())
     val state: StateFlow<AnilistLibraryState> = _state.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    val messages: SharedFlow<Int> = _messages.asSharedFlow()
 
     val connection: StateFlow<AnilistConnection> = repository.connection
 
@@ -44,7 +48,7 @@ class AnilistViewModel(
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(
                     loading = false,
-                    error = (t as? AnilistException)?.message ?: "Could not load your AniList list",
+                    error = failureWords(t, R.string.anilist_load_failed),
                 )
             }
         }
@@ -80,7 +84,7 @@ class AnilistViewModel(
                 )
             } catch (t: Throwable) {
                 replace(previous, busy = _state.value.busy - entry.id)
-                _messages.tryEmit((t as? AnilistException)?.message ?: "Could not save to AniList")
+                _messages.tryEmit(failureWords(t, R.string.anilist_save_failed))
             }
         }
     }
@@ -103,9 +107,16 @@ class AnilistViewModel(
                 )
             } catch (t: Throwable) {
                 replace(previous, busy = _state.value.busy - entry.id)
-                _messages.tryEmit((t as? AnilistException)?.message ?: "Could not save to AniList")
+                _messages.tryEmit(failureWords(t, R.string.anilist_save_failed))
             }
         }
+    }
+
+    /** AniList answers in English, so only what stopped the request on the way is told apart. */
+    @StringRes
+    private fun failureWords(t: Throwable, @StringRes otherwise: Int): Int {
+        Log.w("AnilistViewModel", "AniList request failed", t)
+        return errorWords((t as? AnilistException)?.cause) ?: otherwise
     }
 
     private fun replace(updated: AnilistListEntry, busy: Set<Int>) {
@@ -120,7 +131,7 @@ data class AnilistLibraryState(
     val entries: List<AnilistListEntry> = emptyList(),
     val status: AnilistStatus = AnilistStatus.CURRENT,
     val loading: Boolean = false,
-    val error: String? = null,
+    @StringRes val error: Int? = null,
     val busy: Set<Int> = emptySet(),
 ) {
     val visible: List<AnilistListEntry>

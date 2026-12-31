@@ -1,21 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Store, Playback } = require('./helper.js');
-
-function memoryStorage(limit) {
-  const data = {};
-  return {
-    data,
-    getItem: (k) => (Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null),
-    setItem: (k, v) => {
-      const size = Object.keys(data).reduce((n, x) => (x === k ? n : n + data[x].length), 0) + v.length;
-      if (limit !== undefined && size > limit) throw new Error('QuotaExceededError');
-      data[k] = v;
-    },
-    removeItem: (k) => { delete data[k]; }
-  };
-}
+const { Store, Playback, memoryStorage } = require('./helper.js');
 
 const card = (id) => ({ provider: 'uzbeklar', url: 'u' + id, title: 'T' + id, thumbnail: '', year: '2026' });
 
@@ -149,13 +135,13 @@ test('a place inside the end margin counts as finished, as Playback.resumeAt sta
   assert.equal(s.progress(card(3).provider, card(3).url).position, 20);
 });
 
-test('removeProgress takes one entry and leaves the rest', () => {
+test('finishSeries takes one entry and leaves the rest', () => {
   const s = Store.create(memoryStorage());
   s.saveProgress({ ...card(1), position: 100, duration: 1000 });
   s.saveProgress({ ...card(2), position: 100, duration: 1000 });
-  s.removeProgress(card(1).provider, card(1).url);
+  s.finishSeries(card(1).provider, card(1).url);
   assert.equal(s.progress(card(1).provider, card(1).url), null);
   assert.ok(s.progress(card(2).provider, card(2).url));
-  s.removeProgress('uzbeklar', 'nothing');
+  s.finishSeries('uzbeklar', 'nothing');
   assert.equal(s.continueList().length, 1);
 });

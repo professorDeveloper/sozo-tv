@@ -10,11 +10,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.saikou.sozo_tv.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,13 +35,13 @@ class UpdateViewModel : ViewModel() {
         data class Downloading(val progress1000: Int) : UiState()
 
         object DownloadComplete : UiState()
-        data class DownloadFailed(val error: String) : UiState()
+        data class DownloadFailed(@StringRes val words: Int) : UiState()
     }
 
     sealed class InstallEvent {
         object RequestUnknownSources : InstallEvent()
         data class StartInstall(val primary: Intent, val fallback: Intent) : InstallEvent()
-        data class Error(val message: String) : InstallEvent()
+        data class Error(@StringRes val words: Int) : InstallEvent()
     }
 
     private val _uiState = MutableLiveData<UiState>(UiState.Idle)
@@ -107,7 +109,7 @@ class UpdateViewModel : ViewModel() {
         // The build we are about to install replaces this app, so it must not arrive over a
         // connection anything on the path can rewrite.
         if (!apkUrl.trim().startsWith("https://", ignoreCase = true)) {
-            _uiState.value = UiState.DownloadFailed("Update link is not secure (https required)")
+            _uiState.value = UiState.DownloadFailed(R.string.update_error_link)
             return
         }
 
@@ -139,8 +141,8 @@ class UpdateViewModel : ViewModel() {
             lastApkFile = apkFile
 
             val req = DownloadManager.Request(Uri.parse(apkUrl)).apply {
-                setTitle("Sozo TV Update")
-                setDescription("Downloading new version...")
+                setTitle(context.getString(R.string.app_name))
+                setDescription(context.getString(R.string.update_downloading))
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
 
                 setAllowedNetworkTypes(
@@ -170,7 +172,7 @@ class UpdateViewModel : ViewModel() {
 
         } catch (e: Exception) {
             Log.e("UpdateVM", "Failed to start download", e)
-            _uiState.value = UiState.DownloadFailed("Failed to start download: ${e.message}")
+            _uiState.value = UiState.DownloadFailed(R.string.update_error_download)
         }
     }
 
@@ -218,9 +220,8 @@ class UpdateViewModel : ViewModel() {
 
                         DownloadManager.STATUS_FAILED -> {
                             val reason = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_REASON))
-                            val msg = dmReasonToText(reason)
-                            Log.e("UpdateVM", "Download failed: $msg")
-                            _uiState.postValue(UiState.DownloadFailed(msg))
+                            Log.e("UpdateVM", "Download failed, reason $reason")
+                            _uiState.postValue(UiState.DownloadFailed(failureWords(reason)))
                             shouldContinue = false
                         }
 
@@ -246,8 +247,7 @@ class UpdateViewModel : ViewModel() {
 
                     DownloadManager.STATUS_FAILED -> {
                         val reason = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_REASON))
-                        val msg = dmReasonToText(reason)
-                        _uiState.postValue(UiState.DownloadFailed(msg))
+                        _uiState.postValue(UiState.DownloadFailed(failureWords(reason)))
                         isDownloadCompleted = true
                     }
                 }
@@ -255,18 +255,10 @@ class UpdateViewModel : ViewModel() {
         }
     }
 
-    private fun dmReasonToText(reason: Int): String {
-        return when (reason) {
-            DownloadManager.ERROR_CANNOT_RESUME -> "Download cannot resume"
-            DownloadManager.ERROR_DEVICE_NOT_FOUND -> "Storage not found"
-            DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "File already exists"
-            DownloadManager.ERROR_FILE_ERROR -> "File error"
-            DownloadManager.ERROR_HTTP_DATA_ERROR -> "HTTP error"
-            DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Insufficient space"
-            DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "Too many redirects"
-            DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "HTTP code error"
-            else -> "Error code: $reason"
-        }
+    @StringRes
+    private fun failureWords(reason: Int): Int = when (reason) {
+        DownloadManager.ERROR_INSUFFICIENT_SPACE -> R.string.download_error_space
+        else -> R.string.update_error_download
     }
 
     fun getDownloadedFile(): File? {
@@ -287,7 +279,7 @@ class UpdateViewModel : ViewModel() {
 
             val apkFile = getDownloadedFile()
             if (apkFile == null) {
-                triggerInstallEvent(InstallEvent.Error("Downloaded APK not found. Download again."))
+                triggerInstallEvent(InstallEvent.Error(R.string.update_error_file_gone))
                 return
             }
 
@@ -298,7 +290,7 @@ class UpdateViewModel : ViewModel() {
             }.getOrNull()
             if (archivePackage != context.packageName) {
                 runCatching { apkFile.delete() }
-                triggerInstallEvent(InstallEvent.Error("Downloaded file is not a Sozo TV build."))
+                triggerInstallEvent(InstallEvent.Error(R.string.update_error_wrong_file))
                 return
             }
 
@@ -322,9 +314,7 @@ class UpdateViewModel : ViewModel() {
 
         } catch (e: Exception) {
             Log.e("UpdateVM", "installApk error", e)
-            triggerInstallEvent(
-                InstallEvent.Error("Installation failed: ${e.localizedMessage ?: "Unknown error"}")
-            )
+            triggerInstallEvent(InstallEvent.Error(R.string.update_error_install))
         }
     }
 

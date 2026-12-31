@@ -37,6 +37,27 @@
             android:paddingVertical="4dp" />
     </HorizontalScrollView>
 
+    <HorizontalScrollView
+        android:id="@+id/folderBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="8dp"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/folderChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="horizontal"
+            android:paddingVertical="4dp" />
+    </HorizontalScrollView>
+
     <TextView
         android:id="@+id/listNotice"
         android:layout_width="match_parent"

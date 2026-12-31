@@ -14,6 +14,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.saikou.sozo_tv.adapters.ChannelsAdapter
 import com.saikou.sozo_tv.data.model.Category
 import com.saikou.sozo_tv.data.model.Country
+import com.saikou.sozo_tv.data.model.namedFor
 import com.saikou.sozo_tv.databinding.TvGardenScreenBinding
 import com.saikou.sozo_tv.presentation.activities.LiveTvActivity
 import com.saikou.sozo_tv.presentation.screens.category.CategoryTabAdapter
@@ -91,7 +92,7 @@ class TvGardenScreen : Fragment() {
                 }
 
                 is Resource.Success -> {
-                    val countries = it.data
+                    val countries = it.data.namedFor(resources.configuration.locales[0])
                     binding.progressBar.pbIsLoading.gone()
                     binding.progressBar.root.gone()
                     binding.tabRv.visible()
