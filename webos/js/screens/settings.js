@@ -26,7 +26,7 @@
     function confirmClear(title, action, button) {
       Sozo.Dialog.show({
         title: title,
-        message: View.t('settings.confirmHint'),
+        message: View.t(app.session.account.state() === 'ready' ? 'settings.confirmAccount' : 'settings.confirmHint'),
         actions: [
           { label: View.t('common.cancel'), primary: true, focus: true },
           {
@@ -38,6 +38,27 @@
           }
         ]
       });
+    }
+
+    // The first button of the section keeps the focus when signing in or out replaces it.
+    function accountSection() {
+      var account = app.session.account;
+      if (account.state() === 'guest') {
+        return [
+          h('div', 'settings-text', View.t('account.guest')),
+          View.button(View.t('account.signIn'), function () { app.push('signin', {}); }, { primary: true, fid: 'account' })
+        ];
+      }
+      var profile = account.profile();
+      var out = View.button(View.t('account.signOut'), function () { app.askSignOut(out); }, { fid: 'sign-out' });
+      return [
+        h('div', 'settings-text', [
+          View.t('account.signedIn', { name: account.user().name }), '  ·  ',
+          profile ? View.t('account.profile', { name: profile.name }) : View.t('account.noProfile')
+        ]),
+        View.button(View.t('account.switch'), function () { app.push('profiles', {}); }, { fid: 'account' }),
+        out
+      ];
     }
 
     return {
@@ -57,15 +78,18 @@
         }, { fid: 'clear-list' });
         var source = View.button(app.provider ? app.provider.name : '', function () { app.push('sources', {}); }, { icon: 'source', fid: 'source' });
 
+        page.add(section(View.t('account.title'), accountSection()));
         page.add(section(View.t('settings.language'), langs));
         page.add(section(View.t('settings.source'), source));
-        page.add(section(View.t('settings.data'), [history, mine]));
+        page.add(section(View.t(app.session.account.state() === 'ready' ? 'settings.dataAccount' : 'settings.data'), [history, mine]));
         page.add(section(View.t('settings.about'), [
           h('div', 'settings-text', View.t('settings.version', { v: app.VERSION })),
           h('div', 'settings-text', View.t('settings.safety'))
         ]));
         el.appendChild(page.root);
-        if (saved.focus) View.restoreFocus(saved.focus, el, {});
+        // From the top bar into the first row, though the tab above it is far to the right.
+        View.staticGroup(page.root, page.root.querySelector('.fc'));
+        if (saved.focus && !View.restoreFocus(saved.focus, el, {}) && saved.focus.fid === 'sign-out') View.restoreFocus({ fid: 'account' }, el, {});
       },
       capture: function () { return {}; },
       destroy: function () {}

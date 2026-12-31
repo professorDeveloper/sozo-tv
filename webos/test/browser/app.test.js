@@ -972,7 +972,7 @@ test('Settings changes the language at once and keeps it; TV language is the def
   await press(page, 'ArrowRight', 4);
   await waitFocus(page, /Sozlamalar/);
   await press(page, 'Enter');
-  await press(page, 'ArrowDown');
+  await press(page, 'ArrowDown', 2);
   await shot(page, '13-settings');
   assert.match(await focusText(page), /Televizor tili|English|O'zbekcha|Русский/);
   await press(page, 'ArrowRight', 3);

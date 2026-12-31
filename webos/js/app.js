@@ -18,6 +18,7 @@
     router: Sozo.Router.create(),
     api: null,
     device: null,
+    session: null,
     topbar: null,
     providers: [],
     provider: null,
@@ -30,6 +31,10 @@
   var splashEl;
   var wasOffline = false;
   var bootRetry = null;
+  // The account signed this TV out, which the viewer has not been told yet.
+  var notice = false;
+  // The viewer has been asked once who is watching, and may have gone Back.
+  var choosing = false;
 
   function isTabScreen(name) {
     return name === 'home' || name === 'search' || name === 'categories' || name === 'mylist' || name === 'settings';
@@ -117,6 +122,103 @@
     open(app.router.back());
   };
 
+  /* The account */
+
+  function refreshWho() {
+    app.topbar.setProfile(app.session.account.profile(), app.session.account.state() !== 'guest');
+  }
+
+  // Back to where the viewer was when they went to sign in or to change profile.
+  app.leaveAccount = function () {
+    var cur = app.router.current();
+    if (!cur || (cur.name !== 'signin' && cur.name !== 'profiles') || app.session.account.state() !== 'ready') return;
+    destroyCurrent();
+    open(app.router.back());
+  };
+
+  function openProfiles() {
+    var cur = app.router.current();
+    choosing = true;
+    if (cur && cur.name === 'profiles') return;
+    if (cur && cur.name === 'signin') {
+      destroyCurrent();
+      app.router.back();
+    }
+    app.push('profiles', {});
+  }
+
+  // What the account did to this TV while something was playing waits for the player to close.
+  function catchUp() {
+    if (!app.screen || Sozo.Player.isOpen()) return;
+    var state = app.session.account.state();
+    if (state === 'guest' && notice) {
+      notice = false;
+      Sozo.Dialog.show({
+        title: View.t('account.expired.t'),
+        message: View.t('account.expired.m'),
+        actions: [
+          { label: View.t('account.signIn'), primary: true, focus: true, onOk: function () { app.push('signin', {}); } },
+          { label: View.t('common.close') }
+        ]
+      });
+    }
+    if (state === 'choose' && !choosing) openProfiles();
+    if (app.screen.onLibrary) app.screen.onLibrary();
+  }
+
+  function onAccount(why) {
+    refreshWho();
+    if (why === 'expired') notice = true;
+    if (why === 'signedIn') {
+      if (app.screen && app.screen.onAccepted) app.screen.onAccepted();
+      app.session.account.loadProfiles(function () {
+        if (app.session.account.state() === 'choose') openProfiles();
+      });
+      return;
+    }
+    if (why === 'profile') choosing = false;
+    app.leaveAccount();
+    var cur = app.router.current();
+    if (cur && cur.name === 'profiles' && app.session.account.state() === 'guest') {
+      destroyCurrent();
+      open(app.router.back());
+    } else if (cur && cur.name === 'settings' && why !== 'library') {
+      reopen();
+    }
+    catchUp();
+  }
+
+  app.playerClosed = function () {
+    app.session.flush();
+    catchUp();
+  };
+
+  app.askSignOut = function (button) {
+    function leave(anyway) {
+      View.setButtonLabel(button, View.t('account.signingOut'));
+      app.session.signOut(anyway, function (left) {
+        if (!left) return;
+        View.setButtonLabel(button, View.t('account.signOut'));
+        Sozo.Dialog.show({
+          title: View.t('account.unsent.t'),
+          message: View.t('account.unsent.m', { n: left }),
+          actions: [
+            { label: View.t('common.cancel'), primary: true, focus: true },
+            { label: View.t('account.outAnyway'), onOk: function () { leave(true); } }
+          ]
+        });
+      });
+    }
+    Sozo.Dialog.show({
+      title: View.t('account.out.t'),
+      message: View.t('account.out.m'),
+      actions: [
+        { label: View.t('common.cancel'), primary: true, focus: true },
+        { label: View.t('account.signOut'), onOk: function () { leave(false); } }
+      ]
+    });
+  };
+
   function askExit() {
     Sozo.Dialog.show({
       title: View.t('exit.title'),
@@ -186,9 +288,14 @@
     applyLanguage();
     app.topbar.rebuild();
     if (app.provider) app.topbar.setSource(app.provider.name);
+    refreshWho();
+    reopen();
+  };
+
+  function reopen() {
     saveCurrent();
     open(app.router.current());
-  };
+  }
 
   function applyLanguage() {
     var override = app.store.getSetting('language', 'auto');
@@ -207,6 +314,7 @@
     offlineEl.textContent = View.t('offline.banner');
     offlineEl.style.display = offline ? '' : 'none';
     if (wasOffline && !offline) {
+      app.session.flush();
       if (app.screen && app.screen.onOnline) app.screen.onOnline();
       else if (!app.screen && bootRetry) bootRetry();
     }
@@ -270,6 +378,7 @@
       }
       app.liveProviders = items;
       open(app.router.reset('home', {}));
+      catchUp();
       app.api.health(function (herr, health) {
         if (herr) return;
         app.health = health;
@@ -298,6 +407,10 @@
     app.relabel.start();
     app.device.start();
     app.topbar = Sozo.Topbar.create(app);
+    app.session = Sozo.Session.create({ store: app.store, onChange: onAccount });
+    app.session.start();
+    refreshWho();
+    doc.addEventListener('visibilitychange', function () { if (!doc.hidden) app.session.wake(); }, false);
     Nav.init(doc.getElementById('app'));
     Nav.onBack(function () { app.back(); });
     root.addEventListener('online', function () { setOffline(false); }, false);

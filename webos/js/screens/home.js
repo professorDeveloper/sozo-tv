@@ -44,6 +44,7 @@
     var cols = {};
     var page = null;
     var startedAt = 0;
+    var shownHistory = '';
     var provider = app.provider;
     var isLive = provider && provider.kind === 'live';
 
@@ -52,7 +53,7 @@
     function continueCard(entry) {
       var card = { provider: entry.provider, contentUrl: entry.url, title: entry.title, thumbnail: entry.thumbnail, year: entry.year };
       return View.posterCard(card, function () { app.openDetail(card, entry.provider); }, {
-        progress: Model.progressRatio(entry.position, entry.duration)
+        progress: Model.progressRatio(entry.position, entry.duration), sub: View.continueNote(entry)
       });
     }
 
@@ -79,7 +80,13 @@
       return col;
     }
 
-    function render() {
+    function continueEntries() {
+      return app.store.continueList().filter(function (e) { return app.isVisible(e.provider); });
+    }
+
+    // outside: the viewer is on the top bar, and stays there.
+    function render(outside) {
+      Dom.disposeTree(el);
       Dom.clear(el);
       cols = {};
       page = new Sozo.Page({ viewH: app.contentH(true) });
@@ -96,7 +103,8 @@
         page.snapNode = heroRow;
       }
 
-      var history = app.store.continueList().filter(function (e) { return app.isVisible(e.provider); });
+      var history = continueEntries();
+      shownHistory = JSON.stringify(history);
       if (history.length) {
         addRow('continue', View.t('home.continue'), history, continueCard, View.POSTER);
       }
@@ -114,7 +122,7 @@
         el.appendChild(View.message(View.t('home.empty'), [
           View.button(View.t('common.changeSource'), function () { app.push('sources', {}); }, { primary: true })
         ]));
-        app.focusWhenIdle(startedAt, el.querySelector('.fc'));
+        if (!outside) app.focusWhenIdle(startedAt, el.querySelector('.fc'));
         return;
       }
       el.appendChild(page.root);
@@ -122,9 +130,27 @@
 
       var last = saved.focus || (saved.lastKey ? { col: saved.lastKey } : null);
       saved.focus = null;
-      if (last && View.restoreFocus(last, root.document.getElementById('screen'), cols)) return;
+      if (outside || (last && View.restoreFocus(last, root.document.getElementById('screen'), cols))) return;
       var first = cols.hero || cols[Object.keys(cols)[0]];
       app.focusWhenIdle(startedAt, first ? first.restore() : null);
+    }
+
+    // The account brought something new. The card in focus stays in focus, also when its place changed.
+    function refreshHistory() {
+      if (!data || JSON.stringify(continueEntries()) === shownHistory) return;
+      var cur = Nav.current();
+      var inside = !!cur && el.contains(cur);
+      var row = cols['continue'];
+      var held = row && row.items[row.index];
+      Object.keys(cols).forEach(function (k) { indices[k] = cols[k].index; });
+      indices['continue'] = 0;
+      if (held && inside && Nav.groupOf(cur) === row) {
+        continueEntries().forEach(function (e, i) { if (e.provider === held.provider && e.url === held.url) indices['continue'] = i; });
+      }
+      saved.focus = inside ? View.describeFocus() : null;
+      saved.lastKey = page ? page.lastKey : null;
+      startedAt = Nav.moves();
+      View.withoutAnimation(el, function () { render(!inside); });
     }
 
     function load() {
@@ -159,6 +185,7 @@
         return { data: data, indices: idx, lastKey: page ? page.lastKey : null };
       },
       onOnline: function () { if (!data) load(); },
+      onLibrary: refreshHistory,
       destroy: function () { reqs.abortAll(); }
     };
   };

@@ -906,6 +906,11 @@
 
     /* Saving */
 
+    function placeOf(episode) {
+      var list = allEpisodes();
+      return request.isSerial ? Model.episodePlaces(list)[list.indexOf(episode)] || null : null;
+    }
+
     function save() {
       if (isLive || !everStarted) return;
       var pos = pendingTarget !== null ? pendingTarget : position;
@@ -914,7 +919,7 @@
       lastSaveAt = Date.now();
       store.saveProgress({
         provider: provider.id, url: request.contentUrl, title: request.title, thumbnail: request.poster,
-        year: request.year, isSerial: !!request.isSerial, position: pos, duration: duration, episode: ep
+        year: request.year, isSerial: !!request.isSerial, position: pos, duration: duration, episode: ep, place: placeOf(ep)
       });
     }
 
@@ -1266,6 +1271,8 @@
       if (doc.hidden) {
         resumeOnVisible = wantPlay && hasSource;
         save();
+        // The TV may be on its way off.
+        app.session.flush();
         try { video.pause(); } catch (e) { resumeOnVisible = false; }
         return;
       }
@@ -1372,6 +1379,7 @@
       Nav.popScope(el);
       active = null;
       if (request.onExit) request.onExit();
+      app.playerClosed();
     };
 
     return S;
