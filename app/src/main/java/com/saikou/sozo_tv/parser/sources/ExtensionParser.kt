@@ -65,6 +65,7 @@ class ExtensionParser : BaseParser() {
         val (encoded, url) = untag(id)
         val p = encoded ?: activeProvider() ?: return null
         val detail = engine.load(p, url) ?: return null
+        if (detail.episodes.isEmpty()) detail.episodesError?.let { throw it }
         synchronized(contentKinds) {
             contentKinds[id] = ContentKind(detail.isSerial, p.startsWith("an:") || detail.type?.contains("anime", true) == true)
         }

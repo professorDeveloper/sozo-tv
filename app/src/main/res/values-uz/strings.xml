@@ -120,6 +120,7 @@
     <string name="error_no_internet">Internet aloqasi yo‘q.</string>
     <string name="error_timeout">Server juda uzoq javob bermadi.</string>
     <string name="error_secure_connection">Xavfsiz ulanish amalga oshmadi.</string>
+    <string name="error_source_down">Bu manbaning sayti javob bermayapti. Qaytadan urinib ko‘ring yoki boshqa manba tanlang.</string>
     <string name="empty_no_characters">Hozircha saqlangan personaj yo‘q</string>
     <string name="empty_no_channels">Hozircha saqlangan kanal yo‘q</string>
     <string name="empty_no_results">Hech narsa topilmadi</string>

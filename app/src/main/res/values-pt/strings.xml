@@ -120,6 +120,7 @@
     <string name="error_no_internet">Sem conexão com a internet.</string>
     <string name="error_timeout">O servidor demorou demais para responder.</string>
     <string name="error_secure_connection">A conexão segura falhou.</string>
+    <string name="error_source_down">O site desta fonte não está respondendo. Tente novamente ou escolha outra fonte.</string>
     <string name="empty_no_characters">Ainda sem personagens salvos</string>
     <string name="empty_no_channels">Ainda sem canais salvos</string>
     <string name="empty_no_results">Nenhum resultado encontrado</string>

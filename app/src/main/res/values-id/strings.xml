@@ -120,6 +120,7 @@
     <string name="error_no_internet">Tidak ada koneksi internet.</string>
     <string name="error_timeout">Server terlalu lama menjawab.</string>
     <string name="error_secure_connection">Koneksi aman gagal.</string>
+    <string name="error_source_down">Situs sumber ini tidak merespons. Coba lagi atau pilih sumber lain.</string>
     <string name="empty_no_characters">Belum ada tokoh yang disimpan</string>
     <string name="empty_no_channels">Belum ada kanal yang disimpan</string>
     <string name="empty_no_results">Tidak ada hasil</string>

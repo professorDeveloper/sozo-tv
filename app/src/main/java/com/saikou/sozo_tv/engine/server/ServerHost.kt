@@ -2,6 +2,7 @@ package com.saikou.sozo_tv.engine.server
 
 import android.content.Context
 import com.saikou.sozo_tv.engine.webjs.WebJsRuntime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,8 +41,7 @@ class ServerHost(
     }
 
     fun providersJson(): String {
-        val body = client.get("/contents/providers")
-            ?: throw IllegalStateException("Server unreachable — check your connection")
+        val body = client.fetch("/contents/providers")
         val arr = parseArray(body)
         val out = JSONArray()
         for (i in 0 until arr.length()) {
@@ -85,7 +85,7 @@ class ServerHost(
         val soplay = if (usesJsCatalog(m)) {
             webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getHome", JSONArray())
         } else {
-            client.get("/contents/home", mapOf("provider" to b))
+            client.fetch("/contents/home", mapOf("provider" to b))
         }
         return translateHome(soplay, b)
     }
@@ -102,7 +102,7 @@ class ServerHost(
             webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getCategory", JSONArray().put(token).put(page))
         } else {
             val path = if (slug.isEmpty()) "/contents/$type" else "/contents/$type/$slug"
-            client.get(path, mapOf("provider" to b, "page" to page.toString()))
+            client.fetch(path, mapOf("provider" to b, "page" to page.toString()))
         }
         return translatePage(soplay, b)
     }
@@ -115,7 +115,7 @@ class ServerHost(
         val soplay = if (usesJsCatalog(m)) {
             webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "search", JSONArray().put(query).put(1))
         } else {
-            client.get("/contents/search", mapOf("provider" to b, "q" to query, "page" to "1"))
+            client.fetch("/contents/search", mapOf("provider" to b, "q" to query, "page" to "1"))
         }
         return translatePage(soplay, b)
     }
@@ -148,16 +148,19 @@ class ServerHost(
         ensureMeta()
         val m = meta[b]
         val detail: String?
-        val episodes: String?
+        val episodes: Result<String?>
         android.util.Log.i("ServerHost", "load $b via ${if (usesJsCatalog(m)) "JS(${m?.extractorName})" else "REST"}")
         if (usesJsCatalog(m)) {
             detail = webjs.callProvider(m!!.extractorName!!, m.extractorVersion, "getDetail", JSONArray().put(url))
-            episodes = webjs.callProvider(m.extractorName!!, m.extractorVersion, "getEpisodes", JSONArray().put(url))
+            episodes = runCatching {
+                webjs.callProvider(m.extractorName!!, m.extractorVersion, "getEpisodes", JSONArray().put(url))
+            }
         } else {
             detail = fetchDetail(b, url)
-            episodes = fetchAllEpisodes(b, url)
+            episodes = runCatching { fetchAllEpisodes(b, url) }
         }
-        return translateDetail(detail, episodes, b, url)
+        episodes.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        return translateDetail(detail, episodes.getOrNull(), b, url, episodes.exceptionOrNull())
     }
 
     /**
@@ -168,17 +171,17 @@ class ServerHost(
      * off the app entirely. The retry costs one request on a path that has
      * already failed, and nothing at all on the ones that work.
      */
-    private suspend fun fetchDetail(bareProvider: String, url: String): String? {
+    private fun fetchDetail(bareProvider: String, url: String): String {
         val first = runCatching {
-            client.get("/contents/detail", mapOf("provider" to bareProvider, "url" to url))
-        }.getOrNull()
-        if (!first.isNullOrBlank() && parseObject(first).optString("title").isNotEmpty()) return first
+            client.fetch("/contents/detail", mapOf("provider" to bareProvider, "url" to url))
+        }
+        first.getOrNull()?.let { if (parseObject(it).optString("title").isNotEmpty()) return it }
 
         val alt = if (url.endsWith("/")) url.dropLast(1) else "$url/"
         android.util.Log.w("ServerHost", "detail empty for $url — retrying as $alt")
         return runCatching {
-            client.get("/contents/detail", mapOf("provider" to bareProvider, "url" to alt))
-        }.getOrNull() ?: first
+            client.fetch("/contents/detail", mapOf("provider" to bareProvider, "url" to alt))
+        }.getOrElse { first.getOrThrow() }
     }
 
     /**
@@ -189,9 +192,9 @@ class ServerHost(
      * that there was more. The first page reports how many there are; the rest
      * are fetched in order and appended.
      */
-    private suspend fun fetchAllEpisodes(bareProvider: String, url: String): String? {
-        suspend fun page(n: Int, target: String) = runCatching {
-            client.get(
+    private fun fetchAllEpisodes(bareProvider: String, url: String): String {
+        fun page(n: Int, target: String) = runCatching {
+            client.fetch(
                 "/contents/episodes",
                 mapOf(
                     "provider" to bareProvider,
@@ -201,13 +204,13 @@ class ServerHost(
                     "sort" to "asc",
                 ),
             )
-        }.getOrNull()
+        }
 
         var target = url
-        var firstBody = page(1, target)
-        if (firstBody.isNullOrBlank()) {
+        val asked = page(1, target)
+        val firstBody = asked.getOrNull()?.ifBlank { null } ?: run {
             target = if (url.endsWith("/")) url.dropLast(1) else "$url/"
-            firstBody = page(1, target) ?: return null
+            page(1, target).getOrElse { asked.getOrThrow() }
         }
 
         val first = parseObject(firstBody)
@@ -217,7 +220,7 @@ class ServerHost(
         // turn one screen into a thousand requests.
         val last = minOf(totalPages, MAX_EPISODE_PAGES)
         for (n in 2..last) {
-            val body = page(n, target) ?: break
+            val body = page(n, target).getOrNull() ?: break
             val arr = parseObject(body).optJSONArray("episodes") ?: break
             if (arr.length() == 0) break
             for (i in 0 until arr.length()) merged.put(arr.opt(i))
@@ -273,8 +276,8 @@ class ServerHost(
         return MediaLanguages.merge(resolved)
     }
 
-    private suspend fun resolve(b: String, m: Meta?, data: String, lang: String): String? =
-        if (usesJsResolve(m)) {
+    private suspend fun resolve(b: String, m: Meta?, data: String, lang: String): String? {
+        val media = if (usesJsResolve(m)) {
             webjs.callProvider(
                 m!!.extractorName!!,
                 m.extractorVersion,
@@ -282,8 +285,19 @@ class ServerHost(
                 JSONArray().put(data).put(JSONObject().put("lang", lang)),
             )
         } else {
-            client.get("/contents/media", mapOf("provider" to b, "ref" to data, "lang" to lang))
+            client.fetch("/contents/media", mapOf("provider" to b, "ref" to data, "lang" to lang))
         }
+        media?.let { refusal(parseObject(it)) }?.let { throw it }
+        return media
+    }
+
+    /** What to say when an answer that came through fine is that there is nothing to play. */
+    private fun refusal(answer: JSONObject): ApisozoException? {
+        if (answer.optBoolean("playable", true) || (answer.optJSONArray("videoSources")?.length() ?: 0) > 0) return null
+        val reason = unplayableReason(answer)
+        val code = reason?.takeIf(REASON_CODE::matches)
+        return ApisozoException(200, code, reason?.takeIf { code == null } ?: "This source has nothing to play here.")
+    }
 
     private fun usesJsCatalog(m: Meta?) = m?.scope == "all" && !m.extractorName.isNullOrEmpty()
 
@@ -337,7 +351,10 @@ class ServerHost(
         }.toString()
     }
 
-    internal fun translateDetail(detail: String?, episodes: String?, bareProvider: String, url: String): String {
+    /** [failure] is why [episodes] is missing, when it is. */
+    internal fun translateDetail(
+        detail: String?, episodes: String?, bareProvider: String, url: String, failure: Throwable? = null,
+    ): String {
         val d = parseObject(detail ?: return "{}")
         val ep = parseObject(episodes ?: "{}")
         val epsIn = ep.optJSONArray("episodes") ?: d.optJSONArray("episodes") ?: JSONArray()
@@ -371,8 +388,9 @@ class ServerHost(
             })
         }
         val isSerial = d.optBoolean("isSerial", false) || ep.optBoolean("isSerial", false) || epsOut.length() > 1
-        val playable = ep.optBoolean("playable", true)
-        if (epsOut.length() == 0 && playable && !isSerial) {
+        val refused = if (epsOut.length() == 0) failure?.let(::sourceCode) else null
+        val playable = refused == null && ep.optBoolean("playable", true)
+        if (epsOut.length() == 0 && playable && !isSerial && failure == null) {
             // Movie: the /contents/episodes response ALREADY carries the resolved streams
             // (videoSources + playerSrc). Embed them in the mediaRef as a "direct::" payload so
             // playback uses them straight — re-resolving via /contents/media returns an unplayable
@@ -412,7 +430,12 @@ class ServerHost(
             put("episodes", epsOut)
             if (!playable) {
                 put("playable", false)
-                unplayableReason(ep)?.let { put("playableReason", it) }
+                (refused ?: unplayableReason(ep))?.let { put("playableReason", it) }
+            } else if (failure != null && epsOut.length() == 0) {
+                put("episodesError", JSONObject().apply {
+                    (failure as? ApisozoException)?.let { put("status", it.status); put("code", it.code) }
+                    put("message", failure.message.orEmpty())
+                })
             }
         }.toString()
     }
@@ -545,6 +568,12 @@ class ServerHost(
 }
 
 private val REASON_CODE = Regex("[A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
+
+private val SOURCE_CODE = Regex("\\bSOURCE_[A-Z_]+")
+
+/** The code of a call that failed because the source has nothing for this title, not because it broke. */
+private fun sourceCode(failure: Throwable): String? =
+    ((failure as? ApisozoException)?.code ?: failure.message)?.let { SOURCE_CODE.find(it)?.value }
 
 /** Why the server says a title cannot play: a code alone where it sent one, else its sentence. */
 internal fun unplayableReason(response: JSONObject): String? {

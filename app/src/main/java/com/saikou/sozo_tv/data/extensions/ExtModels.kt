@@ -2,6 +2,7 @@ package com.saikou.sozo_tv.data.extensions
 
 import android.util.Log
 import com.saikou.sozo_tv.domain.player.SubtitleCipher
+import com.saikou.sozo_tv.engine.server.ApisozoException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -117,6 +118,8 @@ data class ExtDetail(
     val playable: Boolean = true,
     /** A code such as "SOURCE_NO_PLAYER" to word for the viewer, or the source's own sentence. */
     val playableReason: String? = null,
+    /** Set when the title loaded but the call for its episodes failed. */
+    val episodesError: Exception? = null,
 )
 
 data class ExtVideoSource(
@@ -353,6 +356,9 @@ internal object ExtParser {
             episodes = eps,
             playable = o.optBoolean("playable", true),
             playableReason = o.strOrNull("playableReason"),
+            episodesError = o.optJSONObject("episodesError")?.let {
+                ApisozoException(it.intOrNull("status"), it.strOrNull("code"), it.optString("message"))
+            },
         )
     }
 

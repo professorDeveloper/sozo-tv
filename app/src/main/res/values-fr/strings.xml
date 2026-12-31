@@ -120,6 +120,7 @@
     <string name="error_no_internet">Pas de connexion internet.</string>
     <string name="error_timeout">Le serveur a mis trop de temps à répondre.</string>
     <string name="error_secure_connection">La connexion sécurisée a échoué.</string>
+    <string name="error_source_down">Le site de cette source ne répond pas. Réessayez ou choisissez une autre source.</string>
     <string name="empty_no_characters">Aucun personnage enregistré pour l’instant</string>
     <string name="empty_no_channels">Aucune chaîne enregistrée pour l’instant</string>
     <string name="empty_no_results">Aucun résultat</string>

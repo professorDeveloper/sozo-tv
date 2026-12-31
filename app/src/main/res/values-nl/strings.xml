@@ -120,6 +120,7 @@
     <string name="error_no_internet">Geen internetverbinding.</string>
     <string name="error_timeout">De server deed er te lang over.</string>
     <string name="error_secure_connection">De beveiligde verbinding is mislukt.</string>
+    <string name="error_source_down">De site van deze bron reageert niet. Probeer het opnieuw of kies een andere bron.</string>
     <string name="empty_no_characters">Nog geen opgeslagen personages</string>
     <string name="empty_no_channels">Nog geen opgeslagen kanalen</string>
     <string name="empty_no_results">Geen resultaten gevonden</string>

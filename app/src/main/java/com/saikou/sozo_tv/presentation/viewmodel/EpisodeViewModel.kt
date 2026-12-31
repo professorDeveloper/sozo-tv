@@ -13,6 +13,7 @@ import com.saikou.sozo_tv.parser.sources.AnimeSources
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.Resource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class EpisodeViewModel(
@@ -28,11 +29,13 @@ class EpisodeViewModel(
     fun loadEpisodeByPage(page: Int, id: String, showResponse: ShowResponse) {
         episodeData.value = Resource.Loading
         viewModelScope.launch {
-            val result = parser.loadEpisodes(id, page, showResponse)
-            if (result != null) {
-                episodeData.value = Resource.Success(result)
-            } else {
-                episodeData.value = Resource.Error(Exception("Episode not found"))
+            episodeData.value = try {
+                val result = parser.loadEpisodes(id, page, showResponse)
+                if (result != null) Resource.Success(result) else Resource.Error(Exception("Episode not found"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Resource.Error(e)
             }
         }
     }
@@ -48,7 +51,7 @@ class EpisodeViewModel(
     fun findEpisodes(title: String, isAdult: Boolean = false) {
         viewModelScope.launch {
             dataFound.value = Resource.Loading
-            val medias = parser.search(title)
+            val medias = runCatching { parser.search(title) }.getOrDefault(emptyList())
             if (medias.isNotEmpty()) {
                 getEpisodesLocal()
                 dataFound.value = Resource.Success(medias[0])
@@ -79,7 +82,7 @@ class EpisodeViewModel(
                     )
                 )
             } else {
-                val medias = parser.search(fallbackTitle)
+                val medias = runCatching { parser.search(fallbackTitle) }.getOrDefault(emptyList())
                 if (medias.isNotEmpty()) {
                     getEpisodesLocal()
                     dataFound.value = Resource.Success(medias[0])

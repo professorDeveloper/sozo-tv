@@ -120,6 +120,7 @@
     <string name="error_no_internet">Keine Internetverbindung.</string>
     <string name="error_timeout">Der Server hat zu lange gebraucht.</string>
     <string name="error_secure_connection">Die sichere Verbindung ist fehlgeschlagen.</string>
+    <string name="error_source_down">Die Website dieser Quelle antwortet nicht. Versuche es erneut oder wähle eine andere Quelle.</string>
     <string name="empty_no_characters">Noch keine gespeicherten Figuren</string>
     <string name="empty_no_channels">Noch keine gespeicherten Sender</string>
     <string name="empty_no_results">Keine Ergebnisse gefunden</string>

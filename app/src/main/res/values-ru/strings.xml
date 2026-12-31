@@ -120,6 +120,7 @@
     <string name="error_no_internet">Нет подключения к интернету.</string>
     <string name="error_timeout">Сервер слишком долго не отвечал.</string>
     <string name="error_secure_connection">Защищённое соединение не установлено.</string>
+    <string name="error_source_down">Сайт этого источника не отвечает. Попробуйте ещё раз или выберите другой источник.</string>
     <string name="empty_no_characters">Сохранённых персонажей пока нет</string>
     <string name="empty_no_channels">Сохранённых каналов пока нет</string>
     <string name="empty_no_results">Ничего не найдено</string>
