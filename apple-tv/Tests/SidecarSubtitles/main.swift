@@ -61,3 +61,16 @@ func refusesKey(_ key: String, alg: String = "aes-128-cbc") {
 refusesKey("8056483646328763")
 refusesKey("AmSmZVcH93UQUezi", alg: "aes-256-gcm")
 print("PASS: encrypted cue text decrypts; wrong keys and unknown algorithms are refused")
+
+let oneBroken = try parse("1\n00:00:01,000 --> 00:00:02,000\nFirst\n\n2\n00:00:09,000 --> 00:00:09,000\nNo time at all\n\n3\n00:00:03,000 --> 00:00:04,000\nThird")
+precondition(oneBroken.map(\.text) == ["First", "Third"], "One impossible cue must not cost the whole file")
+func firstText(_ data: Data, language: String? = nil) -> String? { try? SidecarSubtitles.parse(data, language: language)[0].text }
+let russian = "1\n00:00:01,000 --> 00:00:02,000\nПривет, как дела\n", old = russian.data(using: .windowsCP1251)!
+precondition(firstText(old, language: "ru") == "Привет, как дела")
+let long = "1\n00:00:01,000 --> 00:00:02,000\nЗдравствуйте\n".data(using: .windowsCP1251)!
+precondition(firstText(long) == "Здравствуйте", "Cyrillic is told apart without a language")
+let greek = "1\n00:00:01,000 --> 00:00:02,000\nΚαλημέρα\n".data(using: .windowsCP1253)!
+precondition(firstText(greek, language: "el") == "Καλημέρα")
+let french = "1\n00:00:01,000 --> 00:00:02,000\nÇa été\n".data(using: .windowsCP1252)!
+precondition(firstText(french) == "Ça été")
+print("PASS: a file with one bad cue still opens; files older than Unicode are read by their language")
