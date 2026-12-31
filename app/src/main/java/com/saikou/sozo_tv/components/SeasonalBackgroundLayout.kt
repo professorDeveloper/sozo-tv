@@ -69,6 +69,8 @@ class SeasonalBackgroundLayout @JvmOverloads constructor(
             interpolator = LinearInterpolator()
             addUpdateListener {
                 val now = SystemClock.uptimeMillis()
+                // Snow falls as well at thirty frames, and leaves the box time for the rest.
+                if (now - lastFrame < 30) return@addUpdateListener
                 val dt = (now - lastFrame).coerceIn(0, 40)
                 lastFrame = now
 
