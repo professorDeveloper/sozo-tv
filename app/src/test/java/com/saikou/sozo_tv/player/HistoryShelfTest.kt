@@ -51,6 +51,15 @@ class HistoryShelfTest {
     }
 
     @Test
+    fun `films and anime are one history`() {
+        val rows = listOf(
+            row("film", link = "sv:p\u0001/a", series = false, at = 1).copy(isAnime = false),
+            row("anime", link = "an:1\u0001/b", at = 2).copy(isAnime = true),
+        )
+        assertEquals(listOf("anime", "film"), HistoryShelf.titles(rows).map { it.row.session })
+    }
+
+    @Test
     fun `rows without a title link are never merged`() {
         val rows = listOf(row("a", link = null, at = 1), row("b", link = "", at = 2))
         assertEquals(2, HistoryShelf.titles(rows).size)

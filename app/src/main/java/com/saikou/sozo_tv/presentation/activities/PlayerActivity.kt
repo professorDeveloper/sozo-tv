@@ -1,5 +1,7 @@
 package com.saikou.sozo_tv.presentation.activities
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -12,6 +14,7 @@ import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionContentRegistry
+import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.databinding.ActivityPlayerBinding
 import com.saikou.sozo_tv.domain.player.HistoryIdentity
@@ -133,5 +136,20 @@ class PlayerActivity : AppCompatActivity() {
                 currentEpisode = (episode.index + 1).toString()
             ).toBundle()
         )
+    }
+
+    companion object {
+        /** Goes on with what [row] says was being watched. */
+        fun historyIntent(context: Context, row: WatchHistoryEntity) =
+            Intent(context, PlayerActivity::class.java)
+                .putExtra("isHistory", true)
+                .putExtra("session", row.session)
+                .putExtra("page", row.page)
+                .putExtra("epIndex", row.epIndex)
+                .putExtra("mediaId", row.categoryid)
+                .putExtra("image", row.image)
+                .putExtra("animeTitle", row.mediaName)
+                .putExtra("isSeries", row.isSeries)
+                .putExtra("isAnime", row.isAnime)
     }
 }

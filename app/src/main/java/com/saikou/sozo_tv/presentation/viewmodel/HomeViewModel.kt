@@ -68,8 +68,7 @@ class HomeViewModel(
     private val historyFlow: Flow<HistoryHome?> = continueWatching(homeShown) {
         if (!preferenceManager.isHistoryEnabled()) flowOf(null)
         else historyRepository.observeHistory().map { rows ->
-            val anime = preferenceManager.isModeAnimeEnabled()
-            HistoryHome(list = HistoryShelf.titles(rows.filter { it.isAnime == anime })
+            HistoryHome(list = HistoryShelf.titles(rows)
                 .map { HistoryHomeItem(content = it.row, place = it.place) })
         }.flowOn(Dispatchers.Default)
     }
@@ -101,6 +100,11 @@ class HomeViewModel(
                 val preferenceManager = PreferenceManager()
                 val homeDataList = mutableListOf<HomeAdapter.HomeData>()
                 homeDataList.add(bannerState.data)
+                if (preferenceManager.isHistoryEnabled() && historyData != null && historyData.list.isNotEmpty()) {
+                    homeDataList.add(
+                        historyData
+                    )
+                }
                 // Only show the Genres row when the active provider actually returns genres.
                 // An empty row renders a bare "Genres" title with an empty list that traps
                 // D-pad focus, so hide it entirely when empty.
@@ -109,11 +113,6 @@ class HomeViewModel(
                 }
                 if (preferenceManager.isChannelEnabled() && channelsData != null) {
                     homeDataList.add(channelsData)
-                }
-                if (preferenceManager.isHistoryEnabled() && historyData != null && historyData.list.isNotEmpty()) {
-                    homeDataList.add(
-                        historyData
-                    )
                 }
                 // Same focus-trap guard for content rows: drop any empty category.
                 homeDataList.addAll(categoryState.data.filter { it.list.isNotEmpty() })

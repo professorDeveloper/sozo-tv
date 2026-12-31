@@ -24,7 +24,6 @@ import com.saikou.sozo_tv.presentation.viewmodel.HomeViewModel
 import com.saikou.sozo_tv.presentation.viewmodel.SettingsViewModel
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.humanError
-import com.saikou.sozo_tv.utils.LocalData.isAnimeEnabled
 import com.saikou.sozo_tv.utils.Resource
 import com.saikou.sozo_tv.utils.UiState
 import com.saikou.sozo_tv.utils.animationTransaction
@@ -146,34 +145,7 @@ class HomeScreen : Fragment() {
                 )
             }
             LocalData.setHistoryItemClickListener {
-                if (it.isEpisode) {
-                    if (isAnimeEnabled) {
-                        val intent = Intent(binding.root.context, PlayerActivity::class.java)
-                        intent.putExtra("session", it.session)
-                        intent.putExtra("page", it.page)
-                        intent.putExtra("epIndex", it.epIndex)
-                        intent.putExtra("mediaId", it.categoryid)
-                        intent.putExtra("image", it.image)
-                        intent.putExtra("animeTitle", it.mediaName)
-                        intent.putExtra("isHistory", true)
-                        intent.putExtra("isSeries", it.isSeries)
-                        intent.putExtra("isAnime", it.isAnime)
-                        requireContext().startActivity(intent)
-                    } else {
-                        val intent = Intent(binding.root.context, PlayerActivity::class.java)
-                        intent.putExtra("session", it.session)
-                        intent.putExtra("page", it.page)
-                        intent.putExtra("epIndex", it.epIndex)
-                        intent.putExtra("mediaId", it.categoryid)
-                        intent.putExtra("imdb", it.imdbID)
-                        intent.putExtra("image", it.image)
-                        intent.putExtra("animeTitle", it.mediaName)
-                        intent.putExtra("isHistory", true)
-                        intent.putExtra("isSeries", it.isSeries)
-                        intent.putExtra("currentSource", it.currentSourceName)
-                        requireContext().startActivity(intent)
-                    }
-                }
+                if (it.isEpisode) startActivity(PlayerActivity.historyIntent(requireContext(), it))
             }
             LocalData.setonClickedListenerItemCategory {
 

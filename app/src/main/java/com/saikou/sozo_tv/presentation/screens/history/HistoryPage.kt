@@ -1,7 +1,6 @@
 package com.saikou.sozo_tv.presentation.screens.history
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -19,7 +18,6 @@ import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
 import com.saikou.sozo_tv.presentation.activities.PlayerActivity
 import com.saikou.sozo_tv.presentation.viewmodel.PlayAnimeViewModel
 import com.saikou.sozo_tv.utils.keepFocusAlive
-import com.saikou.sozo_tv.utils.LocalData.isAnimeEnabled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -49,7 +47,7 @@ class HistoryPage : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 history.observeHistory()
-                    .map { rows -> HistoryShelf.all(rows.filter { it.isAnime == isAnimeEnabled }) }
+                    .map { rows -> HistoryShelf.all(rows) }
                     .flowOn(Dispatchers.Default)
                     .collect(::renderHistory)
             }
@@ -79,36 +77,7 @@ class HistoryPage : Fragment() {
                     }
                 }
                 historyAdapter.setItemHistoryListener {
-                    if (it.isEpisode) {
-                        if (isAnimeEnabled) {
-                            val intent = Intent(binding.root.context, PlayerActivity::class.java)
-                            intent.putExtra("session", it.session)
-                            intent.putExtra("page", it.page)
-                            intent.putExtra("epIndex", it.epIndex)
-                            intent.putExtra("mediaId", it.categoryid)
-                            intent.putExtra("image", it.image)
-                            intent.putExtra("animeTitle", it.mediaName)
-                            intent.putExtra("isHistory", true)
-                            intent.putExtra("isSeries", it.isSeries)
-                            intent.putExtra("isAnime", it.isAnime)
-//                        LocalData.itemMovieWatch = it
-//                        LocalData.isSeries = true
-                            requireContext().startActivity(intent)
-                        } else {
-                            val intent = Intent(binding.root.context, PlayerActivity::class.java)
-                            intent.putExtra("session", it.session)
-                            intent.putExtra("page", it.page)
-                            intent.putExtra("epIndex", it.epIndex)
-                            intent.putExtra("mediaId", it.categoryid)
-                            intent.putExtra("imdb", it.imdbID)
-                            intent.putExtra("image", it.image)
-                            intent.putExtra("animeTitle", it.mediaName)
-                            intent.putExtra("isHistory", true)
-                            intent.putExtra("currentSource", it.currentSourceName)
-                            intent.putExtra("isSeries", it.isSeries)
-                            requireContext().startActivity(intent)
-                        }
-                    }
+                    if (it.isEpisode) startActivity(PlayerActivity.historyIntent(requireContext(), it))
                 }
 
         } else {
