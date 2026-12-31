@@ -7,7 +7,7 @@ internal class FakeApisozo(
     private val category: String = "movies",
     private val answer: (path: String, query: Map<String, String?>) -> String,
 ) : ApisozoClient("https://api.test") {
-    val asked = mutableListOf<Pair<String, Map<String, String?>>>()
+    val asked: MutableList<Pair<String, Map<String, String?>>> = java.util.Collections.synchronizedList(mutableListOf())
 
     override fun fetch(path: String, query: Map<String, String?>): String {
         if (path == "/contents/providers") return """[{"id":"films","mode":"server","category":"$category"}]"""
