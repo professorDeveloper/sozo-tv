@@ -84,7 +84,6 @@ import com.saikou.sozo_tv.engine.player.StreamHttp
 import com.saikou.sozo_tv.engine.player.SubtitleSideloader
 import com.saikou.sozo_tv.parser.models.Data
 import com.saikou.sozo_tv.parser.models.ShowResponse
-import com.saikou.sozo_tv.presentation.activities.ProfileActivity
 import com.saikou.sozo_tv.presentation.screens.play.dialog.PlayerSettingsPopup
 import com.saikou.sozo_tv.presentation.screens.play.dialog.SubtitleChooserDialog
 import com.saikou.sozo_tv.presentation.viewmodel.PlayAnimeViewModel
@@ -1219,12 +1218,10 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun navigateBack() {
         if (!isAdded) return
-        if (LocalData.isHistoryItemClicked) {
-            startActivity(Intent(context, ProfileActivity::class.java))
-            activity?.finishDeferred()
-        } else {
-            runCatching { findNavController().navigateUp() }.onFailure { it.printStackTrace() }
-        }
+        val nav = runCatching { findNavController() }.getOrNull() ?: return
+        // Opened from history, the player is all this activity holds: whatever is under it is where
+        // the viewer came from.
+        if (nav.previousBackStackEntry == null) activity?.finishDeferred() else nav.navigateUp()
     }
 
     private class Setting(
