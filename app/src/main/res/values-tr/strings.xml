@@ -123,7 +123,7 @@
     <string name="error_no_internet">İnternet bağlantısı yok.</string>
     <string name="error_timeout">Sunucu yanıt vermekte çok gecikti.</string>
     <string name="error_secure_connection">Güvenli bağlantı kurulamadı.</string>
-    <string name="error_source_down">Bu kaynağın sitesi yanıt vermiyor. Tekrar deneyin veya başka bir kaynak seçin.</string>
+    <string name="error_source_down">Bu kaynağın sitesi yanıt vermiyor. Tekrar dene ya da başka bir kaynak seç.</string>
     <string name="empty_no_characters">Henüz kayıtlı karakter yok</string>
     <string name="empty_no_channels">Henüz kayıtlı kanal yok</string>
     <string name="empty_no_results">Sonuç bulunamadı</string>
