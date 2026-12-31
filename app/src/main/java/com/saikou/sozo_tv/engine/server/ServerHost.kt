@@ -21,6 +21,7 @@ class ServerHost(
         val scope: String?,
         val extractorName: String?,
         val extractorVersion: Int,
+        val category: String,
     )
 
     // Filled by providersJson() on one thread while catalogue calls read it on others; lookups
@@ -58,7 +59,8 @@ class ServerHost(
             val ext = o.optJSONObject("extractor")
             val mode = o.optString("mode").ifEmpty { "server" }
             val scope = ext?.let { it.optString("scope").ifEmpty { "resolveMedia" } }
-            meta[id] = Meta(mode, scope, ext?.optString("name"), ext?.optInt("version", 0) ?: 0)
+            val category = str(o, "category")
+            meta[id] = Meta(mode, scope, ext?.optString("name"), ext?.optInt("version", 0) ?: 0, category)
             out.put(JSONObject().apply {
                 put("id", "sv:$id")
                 put("name", o.optString("name").ifEmpty { id })
@@ -67,6 +69,7 @@ class ServerHost(
                 put("group", "server")
                 put("nsfw", false)
                 put("mode", mode)
+                put("category", category)
                 // Forwarded raw: the backend is the only thing that knows a
                 // source's media has gone away while its catalog still answers,
                 // and dropping the flag here is what kept it invisible.
@@ -412,7 +415,7 @@ class ServerHost(
             }
             epsOut.put(JSONObject().apply {
                 put("episode", e.optInt("episode", i + 1))
-                if (e.optInt("season") > 0) put("season", e.optInt("season"))
+                if (!e.isNull("season")) put("season", e.optInt("season"))
                 put("label", str(e, "label"))
                 put("mediaRef", if (film || (ref.isEmpty() && hasLinks(ep))) HistoryIdentity.filmReference(url) else ref)
                 put("image", str(e, "image"))
@@ -449,7 +452,9 @@ class ServerHost(
             put("description", str(d, "description"))
             put("thumbnail", str(d, "thumbnail"))
             put("banner", str(d, "banner"))
-            put("type", str(d, "type").ifEmpty { str(d, "category") })
+            // Few sources say what a title is; the server knows which of them carry only anime.
+            put("type", str(d, "type").ifEmpty { str(d, "category") }
+                .ifEmpty { meta[bareProvider]?.category?.takeIf { it == "anime" }.orEmpty() })
             if (d.has("year") && !d.isNull("year")) put("year", d.opt("year"))
             put("duration", str(d, "duration"))
             put("director", str(d, "director"))

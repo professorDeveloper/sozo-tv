@@ -35,6 +35,8 @@ data class ExtProvider(
     val browseOnlyReason: String? = null,
     val extractorName: String? = null,
     val extractorScope: String? = null,
+    /** What a server source carries: "anime", "movies", "tmdb" or "other". */
+    val category: String? = null,
 ) {
     val isAniyomi get() = id.startsWith("an:")
     val isServer get() = mode == "server"
@@ -234,6 +236,7 @@ internal object ExtParser {
                 browseOnlyReason = o.strOrNull("browseOnlyReason"),
                 extractorName = extractor?.strOrNull("name"),
                 extractorScope = extractor?.strOrNull("scope"),
+                category = o.strOrNull("category"),
             )
         }
     }
