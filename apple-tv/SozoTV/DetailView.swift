@@ -233,7 +233,7 @@ struct DetailView: View {
         loading = true; error = nil; notice = nil; primaryFocused = false; loadComplete = false; episodeList = []; selectedSeason = nil; page = 0; hasMore = false; detail = nil; movieSources = []; movieSubtitles = []; movieHeaders = [:]; episodeSerial = nil; hasExternalSubtitles = false
         defer { loading = false }
         do {
-            let value: MediaDetail = try await session.request("contents/detail", query: [.init(name: "provider", value: provider), .init(name: "url", value: url)])
+            let value = try await content().detail(url)
             guard current(scope) else { return }
             detail = value
             await loadPage()
@@ -252,7 +252,7 @@ struct DetailView: View {
         loadingPage = true
         defer { loadingPage = false }
         do {
-            let value: EpisodePage = try await session.request("contents/episodes", query: [.init(name: "provider", value: provider), .init(name: "url", value: url), .init(name: "page", value: String(next)), .init(name: "size", value: "100")])
+            let value = try await content().episodes(url, page: next)
             guard current(scope) else { return }
             let incoming = value.episodes ?? []
             var ids = Set(episodeList.map(\.id))
@@ -263,7 +263,7 @@ struct DetailView: View {
             else if let resumed, fresh.contains(where: { $0.id == resumed.id }) {
                 selectedSeason = EpisodeCatalog.season(of: resumed)
             }
-            hasMore = CatalogPagination.hasMore(page: next, newCount: fresh.count, incomingCount: incoming.count, explicit: value.hasMore, totalPages: value.totalPages, pageSize: 100)
+            hasMore = CatalogPagination.hasMore(page: next, newCount: fresh.count, incomingCount: incoming.count, explicit: value.hasMore, totalPages: value.totalPages, pageSize: SourceContent.episodePageSize)
             if next == 1 {
                 let movie = value.movieEnvelope
                 movieSources = movie.videoSources ?? []; movieSubtitles = movie.subtitles ?? []
@@ -286,7 +286,7 @@ struct DetailView: View {
                 envelope = MediaEnvelope(videoUrl: nil, type: nil, headers: movieHeaders, videoSources: movieSources, subtitles: movieSubtitles)
             } else {
                 guard let ref = episode.mediaRef, !ref.isEmpty else { throw APIError.noPlayableSource }
-                envelope = try await session.request("contents/media", query: [.init(name: "provider", value: provider), .init(name: "ref", value: ref), .init(name: "lang", value: "sub")], timeout: APIClient.mediaTimeout)
+                envelope = try await content().media(ref)
             }
             guard current(scope) else { return }
             let options = envelope.playbackSources
@@ -309,10 +309,13 @@ struct DetailView: View {
             self.error = error.localizedDescription
         }
     }
+    private func content() async throws -> SourceContent {
+        SourceContent(source: try await SourceDirectory.shared.source(provider, for: session.profileScopeIdentity, from: session), server: session)
+    }
     /// A film's links come with the first episode page; fetch it again so a retry gets fresh ones.
     private func refreshMovieSources() async {
         let scope = session.profileScopeIdentity
-        guard let value: EpisodePage = try? await session.request("contents/episodes", query: [.init(name: "provider", value: provider), .init(name: "url", value: url), .init(name: "page", value: "1"), .init(name: "size", value: "100")]),
+        guard let value = try? await content().episodes(url, page: 1),
               current(scope), let sources = value.movieEnvelope.videoSources, !sources.isEmpty else { return }
         let movie = value.movieEnvelope
         movieSources = sources; movieSubtitles = movie.subtitles ?? []; movieHeaders = movie.headers ?? [:]

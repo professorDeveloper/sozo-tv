@@ -10,6 +10,10 @@ settings:
     CURRENT_PROJECT_VERSION: "4"
     DEVELOPMENT_LANGUAGE: en
     DEVELOPMENT_TEAM: ""
+    # YES: source scripts are downloaded from the Sozo API and run on the Apple TV.
+    # NO: that code is not compiled in and only the sources Sozo's server resolves are shown.
+    # App Store guideline 2.5.2 covers downloaded code; see README before a store build.
+    SOZO_DEVICE_RESOLVERS: "YES"
 targets:
   SozoTV:
     type: application
@@ -37,6 +41,9 @@ targets:
         GENERATE_INFOPLIST_FILE: false
         CODE_SIGNING_ALLOWED: true
         "CODE_SIGN_IDENTITY[sdk=appletvsimulator*]": "-"
+        SOZO_DEVICE_RESOLVERS_YES: SOZO_DEVICE_RESOLVERS
+        SOZO_DEVICE_RESOLVERS_NO: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(SOZO_DEVICE_RESOLVERS_$(SOZO_DEVICE_RESOLVERS))"
   SozoTVUITests:
     type: bundle.ui-testing
     platform: tvOS

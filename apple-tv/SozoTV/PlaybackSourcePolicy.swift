@@ -2,8 +2,8 @@ import Foundation
 
 enum PlaybackSourcePolicy {
     static func playableURL(_ value: String, type: String?) -> URL? {
-        guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              url.host != nil, url.user == nil, url.password == nil else { return nil }
+        guard let url = URL(sourceAddress: value), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host != nil, url.user == nil, url.password == nil, !isUnencrypted(url) else { return nil }
         let kind = (type ?? "").lowercased()
         if ["iframe", "embed", "html", "dash", "mpd", "torrent"].contains(kind) { return nil }
         let path = url.path.lowercased()
@@ -12,6 +12,27 @@ enum PlaybackSourcePolicy {
         guard ["hls", "m3u8", "mp4", "progressive", "video"].contains(kind)
                 || ["m3u8", "mp4", "m4v", "mov"].contains(url.pathExtension.lowercased()) else { return nil }
         return url
+    }
+    /// App Transport Security refuses plain http, also for video; only this device itself is exempt.
+    static func isUnencrypted(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "http" && !["127.0.0.1", "localhost", "::1"].contains(url.host ?? "")
+    }
+    /// Says what a source offered when none of it opens on Apple TV.
+    static func unplayableReason(_ sources: [VideoSource]) -> String {
+        var kinds: [String] = []
+        for source in sources {
+            let type = (source.type ?? "").lowercased(), url = URL(sourceAddress: source.videoUrl), path = (url?.path ?? "").lowercased()
+            let kind: String
+            if ["iframe", "embed", "html"].contains(type) { kind = "web pages" }
+            else if ["dash", "mpd"].contains(type) || path.hasSuffix(".mpd") { kind = "DASH streams" }
+            else if type == "torrent" || source.videoUrl.lowercased().hasPrefix("magnet:") { kind = "torrents" }
+            else if type == "mkv" || path.hasSuffix(".mkv") { kind = "MKV files" }
+            else if let url, isUnencrypted(url) { kind = "unencrypted (http) streams" }
+            else { kind = "files in another format" }
+            if !kinds.contains(kind) { kinds.append(kind) }
+        }
+        guard !kinds.isEmpty else { return "The source has no video for this title." }
+        return "The source only offers \(kinds.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))), which this app cannot play on Apple TV."
     }
     static func headers(base: [String: String], source: [String: String]) -> [String: String] {
         var values = base
@@ -77,13 +98,13 @@ struct EpisodePage: Decodable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         episodes = try c.decodeIfPresent([EpisodeWire].self, forKey: .episodes)?.map(\.value)
-        videoSources = try c.decodeIfPresent([VideoSource].self, forKey: .videoSources)
-        subtitles = try c.decodeIfPresent([SubtitleTrack].self, forKey: .subtitles)
+        videoSources = try c.decodeIfPresent(LossyList<VideoSource>.self, forKey: .videoSources)?.items
+        subtitles = (try? c.decodeIfPresent(LossyList<SubtitleTrack>.self, forKey: .subtitles))?.items
         hasMore = try c.decodeIfPresent(Bool.self, forKey: .hasMore)
         totalPages = try c.decodeIfPresent(Int.self, forKey: .totalPages)
         playerSrc = try c.decodeIfPresent(String.self, forKey: .playerSrc)
         type = try c.decodeIfPresent(String.self, forKey: .type)
-        headers = try c.decodeIfPresent([String: String].self, forKey: .headers)
+        headers = (try? c.decodeIfPresent(LossyHeaders.self, forKey: .headers))?.values
         isSerial = try c.decodeIfPresent(Bool.self, forKey: .isSerial)
     }
 }
@@ -144,7 +165,7 @@ struct PlaybackStartupState {
 
 /// Turns AVFoundation errors and access-log details into a reason the viewer can act on.
 enum PlaybackFailure: Equatable {
-    case offline, expired, missing, blocked, unsupported, stalled, timedOut, generic
+    case offline, expired, missing, blocked, unsupported, insecure, stalled, timedOut, generic
 
     /// The error chain wins; an error-log entry only explains an error that maps to nothing.
     init(error: Error?, logStatus: Int? = nil, logComment: String? = nil) {
@@ -158,7 +179,7 @@ enum PlaybackFailure: Equatable {
         self = Self.httpStatus(code: logStatus, comment: logComment).flatMap(Self.forHTTP) ?? .generic
     }
 
-    var isRetryable: Bool { self != .unsupported && self != .missing && self != .blocked }
+    var isRetryable: Bool { ![.unsupported, .insecure, .missing, .blocked].contains(self) }
 
     var message: String {
         switch self {
@@ -167,6 +188,7 @@ enum PlaybackFailure: Equatable {
         case .missing: return "This stream is no longer available from the source. Choose another source."
         case .blocked: return "Couldn't open the video source. The server may have blocked it. Choose another source."
         case .unsupported: return "This stream uses a format Apple TV cannot play. Choose another source."
+        case .insecure: return "This stream is not encrypted (http), so this app does not open it. Choose another source."
         case .stalled: return "The stream stopped loading. Retry, or choose another source if it keeps happening."
         case .timedOut: return "The stream did not start in time. Retry or choose another source."
         case .generic: return "This stream could not be played. Retry or choose another source."
@@ -199,6 +221,7 @@ enum PlaybackFailure: Equatable {
              (NSURLErrorDomain, NSURLErrorDataNotAllowed), (NSURLErrorDomain, NSURLErrorInternationalRoamingOff):
             return .offline
         case (NSURLErrorDomain, NSURLErrorTimedOut): return .timedOut
+        case (NSURLErrorDomain, NSURLErrorAppTransportSecurityRequiresSecureConnection): return .insecure
         case (NSURLErrorDomain, NSURLErrorFileDoesNotExist), (NSURLErrorDomain, NSURLErrorResourceUnavailable): return .missing
         case (NSURLErrorDomain, NSURLErrorUserAuthenticationRequired), (NSURLErrorDomain, NSURLErrorNoPermissionsToReadFile): return .expired
         // fileFormatNotRecognized: usually a block or challenge page served instead of media.

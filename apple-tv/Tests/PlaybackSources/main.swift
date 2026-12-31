@@ -94,3 +94,15 @@ assert(PlaybackFailure(error: NSError(domain: "CoreMediaErrorDomain", code: -126
 assert(PlaybackFailure(error: NSError(domain: "AVFoundationErrorDomain", code: -11800)) == .generic)
 assert(!PlaybackFailure.generic.message.contains("Error Domain"))
 print("Playback failures: network, refused, missing and unsupported streams map to friendly reasons")
+
+func link(_ url: String, _ type: String?) -> VideoSource { VideoSource(quality: nil, videoUrl: url, type: type, isDefault: nil, headers: nil) }
+assert(PlaybackSourcePolicy.playableURL("http://media.test/live.m3u8", type: "hls") == nil, "Transport security would refuse it anyway")
+assert(PlaybackSourcePolicy.playableURL("http://127.0.0.1:38657/clip.mp4", type: "mp4") != nil)
+assert(PlaybackSourcePolicy.playableURL("https://media.test/a b/%20c.m3u8", type: "hls")?.absoluteString == "https://media.test/a%20b/%20c.m3u8")
+assert(PlaybackSourcePolicy.unplayableReason([link("https://a.test/e/1", "iframe"), link("https://a.test/x.mkv", "mkv"), link("https://a.test/e/2", "iframe")]) == "The source only offers web pages and MKV files, which this app cannot play on Apple TV.")
+assert(PlaybackSourcePolicy.unplayableReason([link("http://a.test/live.m3u8", "hls")]).contains("unencrypted (http) streams"))
+assert(PlaybackSourcePolicy.unplayableReason([link("magnet:?xt=1", nil)]).contains("torrents"))
+assert(PlaybackSourcePolicy.unplayableReason([]) == "The source has no video for this title.")
+let insecure = PlaybackFailure(error: NSError(domain: NSURLErrorDomain, code: NSURLErrorAppTransportSecurityRequiresSecureConnection), logStatus: nil, logComment: nil)
+assert(insecure == .insecure && !insecure.isRetryable)
+print("Unplayable answers: web pages, MKV, torrents and http streams are named")

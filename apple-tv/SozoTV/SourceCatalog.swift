@@ -32,17 +32,25 @@ enum SourceCatalog {
         default: return Locale(identifier: "en").localizedString(forLanguageCode: value) ?? value.uppercased()
         }
     }
-    static func defaultID(_ sources: [Provider]) -> String? {
-        let available = unique(sources).filter(\.supportsServerBrowsing)
+    static func available(_ sources: [Provider], routing: SourceRouting = .current) -> [Provider] {
+        unique(sources).filter(routing.isAvailable)
+    }
+    static func defaultID(_ sources: [Provider], routing: SourceRouting = .current) -> String? {
+        let available = available(sources, routing: routing)
         return (available.first { $0.id == "vidapi" } ?? available.first)?.id
     }
-    static func selectedID(_ sources: [Provider], preferred: String?) -> String? {
-        sources.first { $0.id == preferred && $0.supportsServerBrowsing }?.id ?? defaultID(sources)
+    static func selectedID(_ sources: [Provider], preferred: String?, routing: SourceRouting = .current) -> String? {
+        available(sources, routing: routing).first { $0.id == preferred }?.id ?? defaultID(sources, routing: routing)
     }
-    static func filtered(_ sources: [Provider], query: String, category: String = "all", language: String = "all") -> [Provider] {
+    /// The sources that are not offered, each with the reason to show.
+    static func leftOut(_ sources: [Provider], routing: SourceRouting = .current) -> [(source: Provider, reason: String)] {
+        unique(sources).compactMap { source in routing.unavailableReason(source).map { (source, $0) } }
+            .sorted { title($0.source).localizedStandardCompare(title($1.source)) == .orderedAscending }
+    }
+    static func filtered(_ sources: [Provider], query: String, category: String = "all", language: String = "all", routing: SourceRouting = .current) -> [Provider] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return unique(sources).filter { source in
-            source.supportsServerBrowsing && (category == "all" || self.category(source) == category)
+        return available(sources, routing: routing).filter { source in
+            (category == "all" || self.category(source) == category)
                 && (language == "all" || self.language(source) == language)
                 && (text.isEmpty || [title(source), source.id, source.description ?? "", languageName(self.language(source)), categoryName(self.category(source))].contains { $0.localizedCaseInsensitiveContains(text) })
         }.sorted { title($0).localizedStandardCompare(title($1)) == .orderedAscending }

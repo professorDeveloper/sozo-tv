@@ -63,7 +63,52 @@ struct Provider: Decodable, Identifiable, Hashable {
     var lang: String? = nil
     var description: String? = nil
     var url: String? = nil
-    var supportsServerBrowsing: Bool { browseOnly != true && mode != "client" }
+    var requiresCfBypass: Bool? = nil
+    var extractor: SourceExtractor? = nil
+}
+
+/// The script the Sozo API serves for a source, and how much of the source it covers.
+struct SourceExtractor: Decodable, Hashable {
+    let name: String
+    let version: Int
+    let scope: String
+    var coversCatalogue: Bool { scope == "all" }
+
+    init(name: String, version: Int, scope: String) { self.name = name; self.version = version; self.scope = scope }
+    private enum CodingKeys: String, CodingKey { case name, version, scope }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        version = (try? c.decode(Int.self, forKey: .version)) ?? 0
+        scope = (try? c.decode(String.self, forKey: .scope)) ?? "resolveMedia"
+    }
+}
+
+/// Rows and header maps are filled in by each source, so one odd entry is skipped
+/// instead of failing the whole answer.
+struct LossyList<Element: Decodable>: Decodable {
+    let items: [Element]
+    private struct Row: Decodable {
+        let value: Element?
+        init(from decoder: Decoder) { value = try? Element(from: decoder) }
+    }
+    init(from decoder: Decoder) throws {
+        items = try decoder.singleValueContainer().decode([Row].self).compactMap(\.value)
+    }
+}
+
+struct LossyHeaders: Decodable {
+    let values: [String: String]
+    private struct Value: Decodable {
+        let text: String?
+        init(from decoder: Decoder) throws {
+            let box = try decoder.singleValueContainer()
+            text = (try? box.decode(String.self)) ?? (try? box.decode(Int.self)).map { String($0) }
+        }
+    }
+    init(from decoder: Decoder) throws {
+        values = try decoder.singleValueContainer().decode([String: Value].self).compactMapValues(\.text)
+    }
 }
 
 struct ProviderCatalog: Decodable {
@@ -96,6 +141,12 @@ struct HomeSection: Decodable, Identifiable {
 struct HomePayload: Decodable {
     let banner: [MediaCard]?
     let sections: [HomeSection]
+}
+
+struct CatalogPage: Decodable {
+    let items: [MediaCard]
+    let hasMore: Bool?
+    let totalPages: Int?
 }
 
 struct Episode: Decodable, Identifiable {
@@ -146,6 +197,18 @@ struct VideoSource: Decodable, Identifiable, Hashable {
     let headers: [String: String]?
 }
 
+extension VideoSource {
+    private enum CodingKeys: String, CodingKey { case quality, videoUrl, type, isDefault, headers }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        quality = try? c.decodeIfPresent(String.self, forKey: .quality)
+        videoUrl = URL.absoluteWeb(try c.decode(String.self, forKey: .videoUrl))
+        type = try? c.decodeIfPresent(String.self, forKey: .type)
+        isDefault = try? c.decodeIfPresent(Bool.self, forKey: .isDefault)
+        headers = (try? c.decodeIfPresent(LossyHeaders.self, forKey: .headers))?.values
+    }
+}
+
 struct SubtitleTrack: Decodable, Identifiable, Hashable {
     var id: String { file }
     let label: String?
@@ -154,11 +217,14 @@ struct SubtitleTrack: Decodable, Identifiable, Hashable {
 }
 
 extension SubtitleTrack {
-    private enum CodingKeys: String, CodingKey { case label, file, cipher }
+    private enum CodingKeys: String, CodingKey { case label, lang, file, url, src, cipher }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        label = try c.decodeIfPresent(String.self, forKey: .label)
-        file = try c.decode(String.self, forKey: .file)
+        label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? (try? c.decodeIfPresent(String.self, forKey: .lang))
+        // The server sends `file`; a source's own script may say `url` or `src`.
+        let named = [CodingKeys.file, .url, .src].lazy.compactMap { try? c.decode(String.self, forKey: $0) }.first { !$0.isEmpty }
+        guard let named else { throw DecodingError.valueNotFound(String.self, .init(codingPath: c.codingPath, debugDescription: "subtitle address")) }
+        file = URL.absoluteWeb(named)
         cipher = try? c.decodeIfPresent(SubtitleCipher.self, forKey: .cipher)
     }
 }
@@ -189,4 +255,39 @@ struct MediaEnvelope: Decodable {
     let headers: [String: String]?
     let videoSources: [VideoSource]?
     let subtitles: [SubtitleTrack]?
+}
+
+extension MediaEnvelope {
+    private enum CodingKeys: String, CodingKey { case videoUrl, type, headers, videoSources, subtitles }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        videoUrl = try? c.decodeIfPresent(String.self, forKey: .videoUrl)
+        type = try? c.decodeIfPresent(String.self, forKey: .type)
+        headers = (try? c.decodeIfPresent(LossyHeaders.self, forKey: .headers))?.values
+        videoSources = try c.decodeIfPresent(LossyList<VideoSource>.self, forKey: .videoSources)?.items
+        subtitles = (try? c.decodeIfPresent(LossyList<SubtitleTrack>.self, forKey: .subtitles))?.items
+    }
+}
+
+extension URL {
+    /// Some sources copy `//host/file` straight out of a page.
+    static func absoluteWeb(_ text: String) -> String { text.hasPrefix("//") ? "https:" + text : text }
+
+    /// Reads an address the way a browser does: spaces and the like are encoded, and what is
+    /// already encoded stays as it is. `URL(string:)` would turn its `%20` into `%2520`.
+    init?(sourceAddress text: String, relativeTo base: URL? = nil) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let authority = trimmed.range(of: #"^([A-Za-z][A-Za-z0-9+.\-]*:)?//[^/?#\\]*"#, options: .regularExpression)?.upperBound ?? trimmed.startIndex
+        let bytes = Array(trimmed[authority...].utf8), hex = Set("0123456789abcdefABCDEF".utf8)
+        let kept = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#@!$&'()*+,;=".utf8)
+        var rest = "", fragment = false
+        for (index, byte) in bytes.enumerated() {
+            let escape = byte == UInt8(ascii: "%") && index + 2 < bytes.count && hex.contains(bytes[index + 1]) && hex.contains(bytes[index + 2])
+            let secondHash = byte == UInt8(ascii: "#") && fragment
+            if byte == UInt8(ascii: "#") { fragment = true }
+            if escape || (kept.contains(byte) && !secondHash) { rest.unicodeScalars.append(Unicode.Scalar(byte)) }
+            else { rest += String(format: "%%%02X", byte) }
+        }
+        self.init(string: trimmed[..<authority] + rest, relativeTo: base)
+    }
 }
