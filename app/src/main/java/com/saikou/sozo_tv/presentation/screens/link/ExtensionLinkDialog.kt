@@ -14,6 +14,7 @@ import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.databinding.DialogExtensionLinkBinding
 import com.saikou.sozo_tv.engine.link.ExtensionLinkServer
 import com.saikou.sozo_tv.utils.QrCodeUtil
+import com.saikou.sozo_tv.utils.humanError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +77,7 @@ class ExtensionLinkDialog : DialogFragment() {
         binding.btnClose.requestFocus()
 
         val s = ExtensionLinkServer(
+            pageTexts(),
             onSubmit = ::install,
             // The server closed itself after its lifetime; the code on screen no longer works.
             onExpired = { activity?.runOnUiThread { if (_binding != null) dismissAllowingStateLoss() } },
@@ -139,7 +141,7 @@ class ExtensionLinkDialog : DialogFragment() {
                     }
                 }
                 if (added.isFailure) {
-                    val message = added.exceptionOrNull()?.message.orEmpty()
+                    val message = activity.humanError(added.exceptionOrNull())
                     s.publish(ExtensionLinkServer.Status.Failed(url, message))
                     if (_binding == null) return@launch
                     binding.tvStatus.text = getString(R.string.link_ext_failed, message)
@@ -160,6 +162,26 @@ class ExtensionLinkDialog : DialogFragment() {
             }
         }
     }
+
+    private fun pageTexts(): Map<String, String> = mapOf(
+        "title" to R.string.link_page_title,
+        "intro" to R.string.link_page_intro,
+        "code" to R.string.link_page_code,
+        "link" to R.string.link_page_link,
+        "engine" to R.string.link_page_engine,
+        "detect" to R.string.link_page_detect,
+        "send" to R.string.link_page_send,
+        "sending" to R.string.link_page_sending,
+        "installing" to R.string.link_page_installing,
+        "added" to R.string.link_page_added,
+        "empty" to R.string.link_ext_installed_empty,
+        "failed" to R.string.link_page_failed,
+        "badUrl" to R.string.link_page_bad_url,
+        "badEngine" to R.string.link_page_bad_engine,
+        "busy" to R.string.link_page_busy,
+        "badCode" to R.string.link_page_bad_code,
+        "unreachable" to R.string.link_page_unreachable,
+    ).mapValues { getString(it.value) }
 
     private fun shortUrl(url: String): String =
         runCatching { android.net.Uri.parse(url).host ?: url }.getOrDefault(url)

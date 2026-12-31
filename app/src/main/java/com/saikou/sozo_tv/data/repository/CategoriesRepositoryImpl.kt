@@ -1,10 +1,12 @@
 package com.saikou.sozo_tv.data.repository
 
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.extensions.toMainModel
 import com.saikou.sozo_tv.domain.model.CategoryChip
 import com.saikou.sozo_tv.domain.model.SearchResults
 import com.saikou.sozo_tv.domain.repository.CategoriesRepository
+import com.saikou.sozo_tv.utils.AppFailure
 
 /**
  * Genre/category browsing driven by the ACTIVE provider's real catalog. Chips come from
@@ -24,7 +26,7 @@ class CategoriesRepositoryImpl(
             if (!slug.isNullOrEmpty()) {
                 // Provider-driven: page the real catalog section/genre (proven via View-All).
                 val page = engine.section(provider = null, slug = slug, page = sr.currentPage)
-                    ?: return Result.failure(IllegalStateException("No source selected."))
+                    ?: return Result.failure(AppFailure(R.string.empty_no_source, "no source selected"))
                 sr.results = page.items.map { it.toMainModel() }
                 sr.currentPage = page.page
                 sr.hasNextPage = page.page < page.totalPages
@@ -33,7 +35,7 @@ class CategoriesRepositoryImpl(
             // Fallback (AniList / hardcoded genres): title text-search on the genre name.
             val query = sr.genre?.takeIf { it.isNotBlank() } ?: sr.tag
             val page = engine.search(null, query)
-                ?: return Result.failure(IllegalStateException("No source selected."))
+                ?: return Result.failure(AppFailure(R.string.empty_no_source, "no source selected"))
             sr.results = page.items.map { it.toMainModel() }
             sr.hasNextPage = false
             sr.currentPage = 1

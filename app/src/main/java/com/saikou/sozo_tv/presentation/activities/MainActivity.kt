@@ -249,7 +249,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleUserDataState(header: ContentHeaderMenuMainTvBinding) {
         model.profileData.observe(this) { account ->
             if (householdProfiles.state.value.active == null) {
-                header.tvNavigationHeaderTitle.text = account.name
+                header.tvNavigationHeaderTitle.text = account.nameOr(getString(R.string.guest))
                 if (!account.avatarUrl.isNullOrBlank()) {
                     ImageViewCompat.setImageTintList(header.ivNavigationHeaderIcon, null)
                     header.ivNavigationHeaderIcon.loadImage(account.avatarUrl)

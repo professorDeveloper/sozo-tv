@@ -20,9 +20,6 @@ object SubtitleMenu {
     /** How `subtitle_ai_label` ends in each of our languages. */
     private val AI_SUFFIXES = listOf("(AI)", "(IA)", "(KI)", "(YZ)", "(ИИ)")
 
-    /** What a track's own description adds beyond "it is inside the video". */
-    private val TELLING = setOf("CC", "Forced")
-
     sealed class Focus {
         data class Row(val index: Int) : Focus()
         object Search : Focus()
@@ -31,10 +28,7 @@ object SubtitleMenu {
 
     fun rows(files: List<SubTitle>, builtIn: List<NativeTracks.Option>): List<SubtitleRow> =
         files.map { SubtitleRow(it.label, originOf(it), flag = it.flag) } +
-            builtIn.map { track ->
-                val detail = track.detail.split(" · ").filter { it in TELLING }.joinToString(" · ")
-                SubtitleRow(track.label, SubtitleRow.Origin.BUILT_IN, detail)
-            }
+            builtIn.map { SubtitleRow(it.label, SubtitleRow.Origin.BUILT_IN, it.detail) }
 
     /** The row on screen now: a track inside the video wins over the file it replaced. */
     fun current(enabled: Boolean, fileCount: Int, file: Int, builtIn: Int): Int = when {

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct SozoTVApp: App {
     @StateObject private var session: SessionStore
+    @AppStorage(AppLanguage.key) private var language = ""
 
     init() {
         #if DEBUG
@@ -32,6 +33,7 @@ struct SozoTVApp: App {
             appContent
                 .background { SozoBackdrop() }
                 .environmentObject(session)
+                .environment(\.locale, AppLanguage.locale(chosen: language))
                 .preferredColorScheme(.dark)
         }
     }

@@ -51,6 +51,7 @@ class PlayAnimeViewModel(
 
     var contentIsSeries: Boolean? = null
     var contentIsAnime: Boolean? = null
+    var contentYear: Int? = null
     private val playbackPreferences by lazy {
         com.saikou.sozo_tv.app.MyApp.context.getSharedPreferences("playback_quality", android.content.Context.MODE_PRIVATE)
     }
@@ -117,6 +118,7 @@ class PlayAnimeViewModel(
                     (parser as? ExtensionParser)?.contentKind(mediaId)?.let {
                         contentIsSeries = it.isSeries
                         contentIsAnime = it.isAnime
+                        contentYear = it.year
                     }
                     allEpisodeData.postValue(Resource.Success(data))
                 } else {
@@ -334,6 +336,7 @@ class PlayAnimeViewModel(
         (parser as? ExtensionParser)?.contentKind(mediaId)?.let {
             contentIsSeries = it.isSeries
             contentIsAnime = it.isAnime
+            contentYear = it.year
         }
         videoOptionsData.postValue(options)
         videoOptions.clear()

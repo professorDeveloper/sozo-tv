@@ -18,6 +18,9 @@ WEBVTT
 00:00:00.000 --> 00:01:00.000
 Local server subtitle
 CAPTIONS
+for sozo_caption in 'ru Русские субтитры' 'uz Oʻzbekcha tarjima'; do
+  printf 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\n%s\n' "${sozo_caption#* }" > "/tmp/sozo-player-fixtures/captions-${sozo_caption%% *}.vtt"
+done
 python3 scripts/playback-fixture-server.py > /tmp/sozo-playback-fixture.log 2>&1 &
 sozo_fixture_pid=$!
 trap 'kill "$sozo_fixture_pid" 2>/dev/null || true' EXIT INT TERM

@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.data.repository
 
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.extensions.toBannerData
 import com.saikou.sozo_tv.data.extensions.toCategory
@@ -8,6 +9,7 @@ import com.saikou.sozo_tv.domain.model.BannerModel
 import com.saikou.sozo_tv.domain.model.Category
 import com.saikou.sozo_tv.domain.model.GenreModel
 import com.saikou.sozo_tv.domain.repository.HomeRepository
+import com.saikou.sozo_tv.utils.AppFailure
 
 /**
  * Home data now comes from the active extension provider's main page
@@ -19,7 +21,7 @@ class HomeRepositoryImpl(
 ) : HomeRepository {
 
     private fun noSource(): Exception =
-        IllegalStateException("No source selected. Open Sources to install one.")
+        AppFailure(R.string.empty_no_source, "no source selected")
 
     override suspend fun getTopBannerAnime(): Result<BannerModel> {
         return try {
@@ -43,9 +45,7 @@ class HomeRepositoryImpl(
                 // "no content" and "the source is down" look identical from here, and
                 // the user's next move differs: wait, or pick another source.
                 return Result.failure(
-                    IllegalStateException(
-                        "This source has no home page right now. It may be down — try another source.",
-                    )
+                    AppFailure(R.string.error_source_home, "the source has an empty home page")
                 )
             }
             Result.success(home.sections.map { it.toCategory() })

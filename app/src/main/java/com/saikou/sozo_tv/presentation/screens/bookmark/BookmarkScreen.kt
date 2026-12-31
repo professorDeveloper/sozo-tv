@@ -20,9 +20,11 @@ import com.saikou.sozo_tv.adapters.CharactersPageAdapter
 import com.saikou.sozo_tv.components.TvOptionChipView
 import com.saikou.sozo_tv.data.model.BookmarkType
 import com.saikou.sozo_tv.data.model.Channel
+import com.saikou.sozo_tv.data.remote.lists.ListFolder
 import com.saikou.sozo_tv.data.remote.lists.UserListItem
 import com.saikou.sozo_tv.data.remote.lists.UserListKind
 import com.saikou.sozo_tv.databinding.BookmarkScreenBinding
+import com.saikou.sozo_tv.domain.lists.ListRules
 import com.saikou.sozo_tv.domain.model.MainModel
 import com.saikou.sozo_tv.presentation.activities.LiveTvActivity
 import com.saikou.sozo_tv.presentation.activities.MainActivity
@@ -54,6 +56,11 @@ class BookmarkScreen : Fragment() {
 
     private var titles: BookmarkViewModel.SavedTitles? = null
 
+    /** The folder of My List on screen, or null for all of it. */
+    private var folderId: String? = null
+    private var folderChips: List<Pair<String?, String?>> = emptyList()
+    private var shown: List<UserListItem> = emptyList()
+
     /**
      * All tabs share one grid and one placeholder, and all the observers
      * fire whether or not their tab is showing. Each used to set that shared
@@ -81,7 +88,7 @@ class BookmarkScreen : Fragment() {
     private fun renderTab() {
         val b = _binding ?: return
         val count = when (bookmarkType) {
-            BookmarkType.MEDIA -> titles?.items.orEmpty().size
+            BookmarkType.MEDIA -> shown.size
             BookmarkType.CHARACTER -> characterCount
             BookmarkType.TV_CHANNEL -> channelCount
         }
@@ -115,6 +122,7 @@ class BookmarkScreen : Fragment() {
                 BookmarkType.MEDIA -> when {
                     guest -> R.string.list_empty_signed_out
                     unreachable -> R.string.list_unreachable
+                    folderId != null -> R.string.folder_empty
                     else -> R.string.list_empty
                 }
                 BookmarkType.CHARACTER -> R.string.empty_no_characters
@@ -136,7 +144,7 @@ class BookmarkScreen : Fragment() {
         setupTabs()
         setupVerticalGridView()
 
-        titlesAdapter.setClickDetail { card -> titles?.items?.getOrNull(card.id)?.let(::openTitle) }
+        titlesAdapter.setClickDetail { card -> shown.getOrNull(card.id)?.let(::openTitle) }
         binding.bookmarkPlaceHolder.customButton.setText(R.string.login)
         binding.bookmarkPlaceHolder.placeHolderBtn.setOnClickListener {
             (activity as? MyAccountPage.AuthNavigator)?.openLogin()
@@ -146,12 +154,10 @@ class BookmarkScreen : Fragment() {
 
         model.savedTitles.observe(viewLifecycleOwner) { saved ->
             if (saved.kind != tab.list) return@observe
-            // The account usually says what is already on screen, and a needless rebind costs
-            // the viewer their place in the grid.
-            val changed = titles?.kind != saved.kind || titles?.items != saved.items
+            val sameList = titles?.kind == saved.kind
             titles = saved
-            if (changed) titlesAdapter.updateCategoriesAll(saved.items.toCards())
-            renderTab()
+            showFolders(saved.folders)
+            showTitles(rebind = !sameList)
         }
 
         model.characterData.observe(viewLifecycleOwner) { characters ->
@@ -202,16 +208,58 @@ class BookmarkScreen : Fragment() {
         )
     }
 
+    private fun showTitles(rebind: Boolean = false) {
+        val saved = titles ?: return
+        val folder = saved.folders.firstOrNull { it.id == folderId }
+        val next = folder?.let { ListRules.inFolder(saved.items, it) } ?: saved.items
+        // The account usually says what is already on screen, and a needless rebind costs
+        // the viewer their place in the grid.
+        val changed = rebind || next != shown
+        shown = next
+        if (changed) titlesAdapter.updateCategoriesAll(next.toCards())
+        renderTab()
+    }
+
+    private fun showFolders(folders: List<ListFolder>) {
+        if (folders.none { it.id == folderId }) folderId = null
+        val chips = if (folders.isEmpty()) emptyList()
+        else listOf(null to getString(R.string.folder_all)) + folders.map { it.id to it.name }
+        binding.folderBar.isVisible = chips.isNotEmpty()
+        if (chips != folderChips || binding.folderChips.childCount != chips.size) {
+            folderChips = chips
+            binding.root.keepFocusAlive {
+                binding.folderChips.removeAllViews()
+                chips.forEach { (id, name) -> binding.folderChips.addView(folderChip(id, name.orEmpty())) }
+            }
+        }
+        markFolder()
+    }
+
+    private fun folderChip(id: String?, name: String) = TvOptionChipView(requireContext()).apply {
+        text = name
+        tag = id
+        layoutParams = chipParams()
+        setOnClickListener {
+            folderId = id
+            markFolder()
+            showTitles()
+        }
+    }
+
+    private fun markFolder() = binding.folderChips.children.forEach { it.isSelected = it.tag == folderId }
+
+    private fun chipParams() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+    ).apply { marginEnd = (12 * resources.displayMetrics.density).toInt() }
+
     private fun setupTabs() {
         binding.listTabs.removeAllViews()
         tabs.forEach { entry ->
             binding.listTabs.addView(TvOptionChipView(requireContext()).apply {
                 setText(entry.name)
                 tag = entry
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { marginEnd = (12 * resources.displayMetrics.density).toInt() }
+                layoutParams = chipParams()
                 setOnClickListener {
                     openTab(entry)
                     showTopBar()
@@ -222,10 +270,14 @@ class BookmarkScreen : Fragment() {
 
     private fun openTab(next: Tab) {
         tab = next
+        if (next.list != UserListKind.FAVORITES) binding.folderBar.isVisible = false
         binding.listTabs.children.forEach { it.isSelected = it.tag == next }
         when (next.type) {
             BookmarkType.MEDIA -> next.list?.let {
-                if (titles?.kind != it) titles = null
+                if (titles?.kind != it) {
+                    titles = null
+                    shown = emptyList()
+                }
                 model.openList(it)
             }
             BookmarkType.CHARACTER -> model.getAllCharacterBookmarks()

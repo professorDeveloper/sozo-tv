@@ -71,7 +71,7 @@ struct HomeView: View {
                         ForEach(Array(shelves.enumerated()), id: \.element.id) { row, section in
                             if !section.items.isEmpty {
                                 VStack(alignment: .leading, spacing: 16) {
-                                    Text(section.label ?? "Discover").font(.system(size: 30, weight: .bold))
+                                    Text(verbatim: section.label ?? localized("Discover")).font(.system(size: 30, weight: .bold))
                                     ScrollViewReader { row in
                                     ScrollView(.horizontal) {
                                         HStack(spacing: 26) {
@@ -101,7 +101,7 @@ struct HomeView: View {
                         }
                         if !model.loading && model.error == nil && model.payload != nil
                             && model.payload?.banner?.isEmpty != false && model.payload?.sections.allSatisfy({ $0.items.isEmpty }) == true {
-                            SozoEmptyState(title: "Nothing here yet", message: "Try another source or refresh to discover available titles.", symbol: "film.stack")
+                            SozoEmptyState(title: "Nothing here yet", message: localized("Try another source or refresh to discover available titles."), symbol: "film.stack")
                             Button { refresh() } label: { SozoActionLabel(title: "Refresh", symbol: "arrow.clockwise") }
                                 .buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("home.refresh")
                         }
@@ -141,13 +141,13 @@ struct HomeView: View {
     private func uniqueCards(_ cards: [MediaCard]) -> [MediaCard] { var ids = Set<String>(); return cards.filter { ids.insert($0.id).inserted } }
     private var header: some View {
         HStack(spacing: 28) {
-            Text("SOZO").font(.system(size: 36, weight: .black)).foregroundStyle(SozoTheme.accent)
+            Text(verbatim: "SOZO").font(.system(size: 36, weight: .black)).foregroundStyle(SozoTheme.accent)
             Spacer()
             SozoGlassGroup {
                 HStack(spacing: 22) {
                     NavigationLink { ProfileSourcesView() } label: {
-                        SozoActionLabel(title: model.selected?.name ?? "Sources", symbol: "rectangle.stack")
-                    }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("home.source")
+                        SozoActionLabel(verbatim: model.selected?.name ?? localized("Sources"), symbol: "rectangle.stack")
+                    }.buttonStyle(SozoProfileButtonStyle()).accessibilityLabel("Source: \(model.selected?.name ?? localized("Choose a source"))").accessibilityIdentifier("home.source")
                     NavigationLink { SearchView(provider: model.selected?.id ?? "") } label: { SozoActionLabel(title: "Search", symbol: "magnifyingglass") }
                         .buttonStyle(SozoProfileButtonStyle()).disabled(model.selected == nil).accessibilityIdentifier("home.search")
                     NavigationLink { ProfileHubView { AnyView(ProfileDestinationView(destination: $0)) } } label: {
@@ -169,9 +169,9 @@ struct HomeView: View {
                         NavigationLink { DetailView(card: progress.card, provider: progress.provider, resume: progress.context) } label: {
                             VStack(alignment: .leading, spacing: 12) {
                                 TVArtwork(url: progress.thumbnail, width: 310, height: 175)
-                                Text(progress.title ?? "Untitled").font(.system(size: 23, weight: .semibold)).lineLimit(1)
+                                Text(verbatim: progress.title ?? localized("Untitled")).font(.system(size: 23, weight: .semibold)).lineLimit(1)
                                 ProgressView(value: Double(progress.positionMs ?? 0) / Double(progress.durationMs ?? 1)).tint(.white)
-                                Text(progress.episodeNumber.map { "Episode \($0) · Resume" } ?? "Resume").font(.system(size: 19)).foregroundStyle(.secondary)
+                                Text(verbatim: progress.episodeNumber.map { localized("Episode \(String($0)) · Resume") } ?? localized("Resume")).font(.system(size: 19)).foregroundStyle(.secondary)
                             }.frame(width: 310).padding(12)
                         }.buttonStyle(.card).accessibilityIdentifier("home.resume.\(progress.id)")
                     }
@@ -189,7 +189,7 @@ struct MediaTile: View {
         NavigationLink { DetailView(card: card, provider: card.provider ?? provider) } label: {
             VStack(alignment: .leading, spacing: 12) {
                 TVArtwork(url: card.thumbnail, width: width, height: width * 1.44)
-                Text(card.title ?? "Untitled").font(.system(size: 23, weight: .semibold)).lineLimit(2)
+                Text(verbatim: card.title ?? localized("Untitled")).font(.system(size: 23, weight: .semibold)).lineLimit(2)
                     .frame(width: width, height: 60, alignment: .topLeading)
             }.padding(10)
         }.buttonStyle(.card).accessibilityIdentifier("media.\(card.id)")
@@ -238,7 +238,7 @@ private struct HeroCard: View {
                 LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("FEATURED").font(.system(size: 18, weight: .semibold)).tracking(3).foregroundStyle(.white.opacity(0.75))
-                    Text(card.title ?? "Discover").font(.system(size: 44, weight: .bold)).lineLimit(2)
+                    Text(verbatim: card.title ?? localized("Discover")).font(.system(size: 44, weight: .bold)).lineLimit(2)
                     Label("View title", systemImage: "play.circle").font(.system(size: 22, weight: .medium))
                 }.padding(36)
             }.frame(width: width, height: 420).clipShape(RoundedRectangle(cornerRadius: 28))

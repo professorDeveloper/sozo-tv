@@ -166,14 +166,14 @@ class HomeViewModel(
                 _bannersState.value = if (result.isSuccess) {
                     UiState.Success(result.getOrNull()!!)
                 } else {
-                    UiState.Error(result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull())
+                    UiState.Error(result.exceptionOrNull()?.message.orEmpty(), result.exceptionOrNull())
                 }
             } else {
                 val result = imdbRepo.loadBanner()
                 _bannersState.value = if (result.isSuccess) {
                     UiState.Success(result.getOrNull()!!)
                 } else {
-                    UiState.Error(result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull())
+                    UiState.Error(result.exceptionOrNull()?.message.orEmpty(), result.exceptionOrNull())
                 }
             }
         }
@@ -187,7 +187,7 @@ class HomeViewModel(
             _categoriesState.value = when {
                 result.isSuccess -> UiState.Success(result.getOrNull()!!)
                 result.isFailure -> UiState.Error(
-                    result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull()
+                    result.exceptionOrNull()?.message.orEmpty(), result.exceptionOrNull()
                 )
 
                 else -> UiState.Idle
@@ -214,7 +214,7 @@ class HomeViewModel(
                     result.isFailure -> {
                         Log.d("GGG", "loadGenres:${result.exceptionOrNull()?.message} ")
                         UiState.Error(
-                            result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull()
+                            result.exceptionOrNull()?.message.orEmpty(), result.exceptionOrNull()
                         )
                     }
 
@@ -238,7 +238,7 @@ class HomeViewModel(
                     result.isFailure -> {
                         Log.d("GGG", "loadGenres:${result.exceptionOrNull()?.message} ")
                         UiState.Error(
-                            result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull()
+                            result.exceptionOrNull()?.message.orEmpty(), result.exceptionOrNull()
                         )
                     }
 

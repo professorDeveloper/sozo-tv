@@ -12,7 +12,7 @@ struct ProfileSupportView: View {
     var body: some View {
         Form {
             Section("New request") {
-                Picker("Category", selection: $category) { ForEach(["playback", "account", "content", "bug", "idea", "other"], id: \.self) { Text($0.capitalized).tag($0) } }.disabled(request.busy)
+                Picker("Category", selection: $category) { ForEach(["playback", "account", "content", "bug", "idea", "other"], id: \.self) { Text(verbatim: SupportText.category($0)).tag($0) } }.disabled(request.busy)
                 TextField("Describe the problem", text: $message).disabled(request.busy).accessibilityIdentifier("support.message")
                 Text("\(draft.count) / 4,000 characters").font(.caption).foregroundStyle(draft.count > 4000 ? .red : .secondary)
                 Text("Only your message and category are sent to Sozo support.").foregroundStyle(.secondary)
@@ -25,8 +25,8 @@ struct ProfileSupportView: View {
                 ForEach(tickets, id: \.identity) { ticket in
                     NavigationLink { ProfileSupportThreadView(id: ticket.identity) } label: {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(ticket["preview"].string.isEmpty ? "Support request" : ticket["preview"].string).lineLimit(3)
-                            Text("\(ticket["category"].string.capitalized) · \(ticket["status"].string.capitalized)").foregroundStyle(.secondary)
+                            Text(verbatim: ticket["preview"].string.isEmpty ? localized("Support request") : ticket["preview"].string).lineLimit(3)
+                            Text(verbatim: "\(SupportText.category(ticket["category"].string)) · \(SupportText.status(ticket["status"].string))").foregroundStyle(.secondary)
                             if ticket["userUnread"].bool { Label("New reply", systemImage: "circle.fill").font(.caption).foregroundStyle(SozoTheme.accent) }
                         }.padding(.vertical, 12)
                     }.accessibilityIdentifier("support.ticket.\(ticket.identity)")
@@ -60,8 +60,31 @@ struct ProfileSupportView: View {
             let value: ProfileJSON = try await session.request("support/tickets", method: "POST", body: ["category": kind, "message": text], profileScoped: false)
             return value["ticket"]
         } apply: { ticket in
-            message = ""; request.notice = "Your request was sent. Replies appear here."
+            message = ""; request.notice = localized("Your request was sent. Replies appear here.")
             if !ticket.identity.isEmpty { tickets.removeAll { $0.identity == ticket.identity }; tickets.insert(ticket, at: 0) }
+        }
+    }
+}
+
+private enum SupportText {
+    static func category(_ value: String) -> String {
+        switch value {
+        case "playback": localized("Playback")
+        case "account": localized("Account")
+        case "content": localized("Content")
+        case "bug": localized("Bug")
+        case "idea": localized("Idea")
+        case "other": localized("Other")
+        default: value.capitalized
+        }
+    }
+    static func status(_ value: String) -> String {
+        switch value {
+        case "open": localized("Open")
+        case "pending": localized("Pending")
+        case "answered": localized("Answered")
+        case "closed": localized("Closed")
+        default: value.capitalized
         }
     }
 }
@@ -78,7 +101,7 @@ struct ProfileSupportThreadView: View {
     var body: some View {
         Form {
             if loaded {
-                Section(ticket["status"].string.capitalized) {
+                Section(SupportText.status(ticket["status"].string)) {
                     ForEach(ticket["messages"].array.indices, id: \.self) { i in
                         let message = ticket["messages"].array[i]
                         VStack(alignment: .leading, spacing: 10) {
@@ -88,7 +111,7 @@ struct ProfileSupportThreadView: View {
                                 let attachment = message["attachments"].array[j]
                                 AsyncImage(url: URL(string: attachment["url"].string)) { image in image.resizable().scaledToFit() } placeholder: { Image(systemName: "photo") }.frame(maxWidth: 720, maxHeight: 320)
                             }
-                            Text(message["at"].string.prefix(10)).foregroundStyle(.secondary).font(.caption)
+                            Text(verbatim: AppLanguage.day(message["at"].string)).foregroundStyle(.secondary).font(.caption)
                         }.padding(.vertical, 16).focusable()
                     }
                 }
@@ -108,7 +131,7 @@ struct ProfileSupportThreadView: View {
         }.navigationTitle("Support conversation").task(id: id) { await load() }.onDisappear { request.cancel() }
         .onChange(of: reply) { _, value in if !value.isEmpty { request.notice = nil } }
         .confirmationDialog("Close this support request?", isPresented: $closeConfirmation) {
-            Button("Close request", role: .destructive) { Task { await mutate("close", body: [:], notice: "Request closed") } }; Button("Cancel", role: .cancel) {}
+            Button("Close request", role: .destructive) { Task { await mutate("close", body: [:], notice: localized("Request closed")) } }; Button("Cancel", role: .cancel) {}
         }
     }
     private func load() async {
@@ -118,7 +141,7 @@ struct ProfileSupportThreadView: View {
     }
     private func send() async {
         guard !draft.isEmpty, draft.count <= 4000 else { return }
-        await mutate("messages", body: ["message": draft], notice: "Reply sent")
+        await mutate("messages", body: ["message": draft], notice: localized("Reply sent"))
     }
     private func mutate(_ action: String, body: [String: Any], notice: String) async {
         guard !request.busy, loaded, ticket["status"].string != "closed" else { return }

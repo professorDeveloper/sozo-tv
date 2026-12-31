@@ -113,7 +113,22 @@ The confirmation button is centered below zero, keeping the vertical focus path 
 Secure sign-in regression tests use the real simulator Keychain in an isolated service.
 They cover save/read/rotation/delete and the complete pairing-to-profiles transition, including
 relaunch persistence. Never substitute the in-memory profile fixture for these tests.
-Native interface copy is English; controls use neutral white/silver focus styling.
+Controls use neutral white/silver focus styling.
+
+## Languages
+
+The app speaks English, Uzbek, Russian, Turkish, German, Spanish, French, Portuguese, Dutch and
+Indonesian, the same ten as the Android TV app. It follows the Apple TV, or the language chosen
+under Profile, Appearance & playback: tvOS has no Uzbek of its own to choose. The buttons of the
+system player belong to tvOS and follow the next time the app starts.
+
+Every text is in `Resources/Localizable.xcstrings`. Views use their English literals; text made
+outside a view goes through `localized(_:)`. A source's own English explanation is matched to a
+translated one in `SourceReason.swift`; one it does not know is shown as is only in English.
+`scripts/check-localization.py` fails on a missing or empty translation and on one that loses a
+value such as `%@`. Given the DerivedData of a build it also compares the catalog with the texts
+in the code, both ways; `scripts/ci.sh` does that. Shelf titles, notifications and support
+replies arrive from the server as they are.
 
 ## Catalog and native playback
 
@@ -131,6 +146,27 @@ Links the source itself marked as dead are tried last. A link that ran for a min
 stopped has usually expired, so it is renewed first. The error appears after that, with the
 source's own reason when it gave one. Without an internet connection the error appears at once.
 Plain http video is refused by App Transport Security, so those links are not offered.
+The viewer sees one short line and VoiceOver says it.
+
+**Skipping and the next episode.** When the server sends `skip.intro` or `skip.outro` with the
+links, the player offers Skip intro and Skip credits for ten seconds. Nothing is guessed when the
+times are missing. In the last ten seconds of an episode, or when credits that run to the end
+begin, a countdown to the next episode appears with Next episode and Cancel; the first press of
+Menu cancels it too. It counts the video's own seconds, so it waits while the video is paused.
+After a jump right to the end the app asks instead. The switch is under Appearance & playback,
+kept for each profile. `PlayerOffers.swift` holds these rules.
+
+**Finding subtitles.** Search for subtitles in the External subtitles menu asks the Sozo account's
+subtitle service, as the Android TV app does. The chosen subtitle language comes first, then the
+app's, then English. When nobody shared that language and the account has translations left today,
+a translation is offered. The service looks titles up by IMDb number. When a source gives none, the
+app asks Cinemeta (`v3-cinemeta.strem.io`), which is told the title and nothing else. The year
+has to match as well, because Cinemeta answers a name it does not know with other titles. The next
+episode is searched in the same language. Files in the older Cyrillic, Turkish and Western code pages are read by their
+language, and one broken line no longer spoils a file.
+
+**Lists.** Add to list on a title page and My library use the lists of the phone app: Watching,
+Watch later, Watched and Dropped, next to Favorites.
 
 Artwork is downsampled off the main thread with bounded memory/disk caches and stable
 placeholder geometry. Native glass containers group nearby controls; content panels remain

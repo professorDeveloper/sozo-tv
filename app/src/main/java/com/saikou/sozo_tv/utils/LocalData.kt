@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.utils
 
+import android.content.Context
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.local.pref.PreferenceManager
@@ -204,46 +205,35 @@ object LocalData {
         "VOLUMES",
         "VOLUMES_DESC"
     )
-    /**
-     * Human labels for the AniList sort values.
-     *
-     * The raw enum names went straight into the picker, so the user chose
-     * between START_DATE_DESC and TITLE_ENGLISH_DESC. The values themselves are
-     * the API contract and must not change — only what is shown.
-     */
-    private val mediaSortLabels = mapOf(
-        "START_DATE" to "Release date — oldest",
-        "START_DATE_DESC" to "Release date — newest",
-        "STATUS" to "Status — A to Z",
-        "STATUS_DESC" to "Status — Z to A",
-        "TITLE_ENGLISH" to "Title (English) — A to Z",
-        "TITLE_ENGLISH_DESC" to "Title (English) — Z to A",
-        "TITLE_NATIVE" to "Title (native) — A to Z",
-        "TITLE_NATIVE_DESC" to "Title (native) — Z to A",
-        "TITLE_ROMAJI" to "Title (romaji) — A to Z",
-        "TITLE_ROMAJI_DESC" to "Title (romaji) — Z to A",
-        "TRENDING" to "Trending — least",
-        "TRENDING_DESC" to "Trending — most",
-        "TYPE" to "Type — A to Z",
-        "TYPE_DESC" to "Type — Z to A",
-        "UPDATED_AT" to "Recently updated — oldest",
-        "UPDATED_AT_DESC" to "Recently updated — newest",
-        "VOLUMES" to "Volumes — fewest",
-        "VOLUMES_DESC" to "Volumes — most",
+    /** What each AniList sort value is called on screen: what it sorts by, and in which order. */
+    private val sortNames = mapOf(
+        "START_DATE" to (R.string.sort_release_date to R.string.sort_oldest_first),
+        "START_DATE_DESC" to (R.string.sort_release_date to R.string.sort_newest_first),
+        "STATUS" to (R.string.sort_status to null),
+        "STATUS_DESC" to (R.string.sort_status to null),
+        "TITLE_ENGLISH" to (R.string.sort_title_english to null),
+        "TITLE_ENGLISH_DESC" to (R.string.sort_title_english to null),
+        "TITLE_NATIVE" to (R.string.sort_title_native to null),
+        "TITLE_NATIVE_DESC" to (R.string.sort_title_native to null),
+        "TITLE_ROMAJI" to (R.string.sort_title_romaji to null),
+        "TITLE_ROMAJI_DESC" to (R.string.sort_title_romaji to null),
+        "TRENDING" to (R.string.sort_trending to R.string.sort_lowest_first),
+        "TRENDING_DESC" to (R.string.sort_trending to R.string.sort_highest_first),
+        "TYPE" to (R.string.sort_type to null),
+        "TYPE_DESC" to (R.string.sort_type to null),
+        "UPDATED_AT" to (R.string.sort_updated to R.string.sort_oldest_first),
+        "UPDATED_AT_DESC" to (R.string.sort_updated to R.string.sort_newest_first),
+        "VOLUMES" to (R.string.sort_volumes to R.string.sort_lowest_first),
+        "VOLUMES_DESC" to (R.string.sort_volumes to R.string.sort_highest_first),
     )
 
     /** Falls back to a tidied enum name so a new AniList value is still readable. */
-    fun sortLabel(raw: String): String = mediaSortLabels[raw]
-        ?: raw.split('_').joinToString(" ") { part ->
+    fun sortLabel(context: Context, raw: String): String {
+        val (name, order) = sortNames[raw] ?: return raw.split('_').joinToString(" ") { part ->
             part.lowercase().replaceFirstChar { it.uppercase() }
         }
-
-    /** Label back to the value the API expects. */
-    fun sortValue(label: String): String =
-        mediaSortList.firstOrNull { sortLabel(it) == label } ?: label
-
-    val sortSpinner = mediaSortList.map {
-        MySpinnerItem(sortLabel(it))
+        val direction = order?.let(context::getString) ?: if (raw.endsWith("_DESC")) "Z → A" else "A → Z"
+        return "${context.getString(name)}: $direction"
     }
 
     val years = (1970..java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))

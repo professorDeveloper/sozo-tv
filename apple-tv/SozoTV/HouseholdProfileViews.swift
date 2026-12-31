@@ -6,20 +6,27 @@ struct ProfilePinView: View {
     let title: String
     let subtitle: String
     var requiredLength: Int? = nil
-    var actionTitle = "Unlock"
+    var actionTitle = localized("Unlock")
     let submit: (String) async throws -> Void
     @State private var pin = ""
     @State private var busy = false
     @State private var failure: String?
     @FocusState private var focused: Int?
     // 0...8: digits 1...9; 9: erase, 10: zero, 11: cancel, 12: submit.
-    private let labels = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Delete", "0", "Cancel"]
+    private func label(_ index: Int) -> Text {
+        switch index {
+        case 9: Text("Delete")
+        case 10: Text(verbatim: "0")
+        case 11: Text("Cancel")
+        default: Text(verbatim: String(index + 1))
+        }
+    }
     var body: some View {
         VStack(spacing: 18) {
             Text(title).font(.system(size: 38, weight: .bold)).lineLimit(1)
             Text(subtitle).font(.system(size: 24)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 640)
-            Text(pin.isEmpty ? "Enter PIN" : String(repeating: "●", count: pin.count))
+            Text(verbatim: pin.isEmpty ? localized("Enter PIN") : String(repeating: "●", count: pin.count))
                 .font(.system(size: 30, weight: .medium, design: .monospaced))
                 .frame(height: 40).accessibilityLabel("\(pin.count) digits entered")
                 .accessibilityIdentifier("profile.pin.count")
@@ -32,8 +39,8 @@ struct ProfilePinView: View {
                         ForEach(0..<3, id: \.self) { column in
                             let index = row * 3 + column
                             Button { activate(index) } label: {
-                                Text(labels[index]).font(.system(size: index < 9 || index == 10 ? 32 : 22, weight: .semibold))
-                                    .frame(width: 160, height: 72)
+                                label(index).font(.system(size: index < 9 || index == 10 ? 32 : 22, weight: .semibold))
+                                    .lineLimit(1).minimumScaleFactor(0.6).frame(width: 160, height: 72)
                             }.buttonStyle(SozoProfileButtonStyle())
                                 .focused($focused, equals: index)
                                 .accessibilityIdentifier(identifier(index))
@@ -42,11 +49,11 @@ struct ProfilePinView: View {
                 }
                 Button { verify() } label: {
                     Label(actionTitle, systemImage: "checkmark")
-                        .font(.system(size: 26, weight: .semibold)).frame(width: 160, height: 68)
+                        .font(.system(size: 26, weight: .semibold)).lineLimit(1).fixedSize().padding(.horizontal, 24).frame(minWidth: 160).frame(height: 68)
                         .opacity(canSubmit ? 1 : 0.45)
                 }.buttonStyle(SozoProfileButtonStyle()).focused($focused, equals: 12)
                     .accessibilityIdentifier("profile.pin.submit")
-                    .accessibilityHint(canSubmit ? actionTitle : "\(requiredLength ?? 4) digits required")
+                    .accessibilityHint(canSubmit ? "" : localized("\(requiredLength ?? 4) digits required"))
             }
             }
             ZStack {
@@ -106,8 +113,8 @@ struct ManageProfilesView: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if profile.hasPin { Image(systemName: "lock.fill") }
-                                Image(systemName: "pencil")
+                                if profile.hasPin { Image(systemName: "lock.fill").accessibilityLabel("PIN protected") }
+                                Image(systemName: "pencil").accessibilityHidden(true)
                             }.padding(16)
                         }.buttonStyle(SozoProfileButtonStyle()).disabled(session.busy)
                             .accessibilityIdentifier("profile.edit.\(profile.id)")
@@ -169,7 +176,7 @@ struct HouseholdProfileEditor: View {
     @State private var confirmDelete = false
     @State private var askingPin = false
     @State private var deleting = false
-    private let colorNames = ["Red", "Amber", "Green", "Blue", "Purple", "Pink", "Teal", "Orange"]
+    private let colorNames = [localized("Red"), localized("Amber"), localized("Green"), localized("Blue"), localized("Purple"), localized("Pink"), localized("Teal"), localized("Orange")]
     private let colors = ["#e50914", "#f5a623", "#2ecc71", "#1e88e5", "#8e44ad", "#e91e63", "#00acc1", "#ff7043"]
     private let avatars = (1...16).map { "lorelei-\($0)" } + (1...16).map { "open-peeps-\($0)" } + (1...8).map { "notionists-\($0)" } + (1...4).map { "thumbs-\($0)" }
     init(profile: HouseholdProfile?) {
@@ -186,7 +193,7 @@ struct HouseholdProfileEditor: View {
                 HStack(spacing: 28) {
                     editorAvatar
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your profile" : name)
+                        Text(verbatim: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? localized("Your profile") : name)
                             .font(.system(size: 34, weight: .semibold)).lineLimit(2)
                         Text(kids ? "Kids profile" : "Personal profile").foregroundStyle(.secondary)
                     }
@@ -197,7 +204,7 @@ struct HouseholdProfileEditor: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 18) {
                         Button { avatar = nil } label: {
-                            VStack(spacing: 10) { Text(String(name.prefix(1)).uppercased()).font(.system(size: 38, weight: .bold)).frame(width: 76, height: 76); Text("Initial").font(.system(size: 18)) }
+                            VStack(spacing: 10) { Text(verbatim: String(name.prefix(1)).uppercased()).font(.system(size: 38, weight: .bold)).frame(width: 76, height: 76); Text("Initial").font(.system(size: 18)) }
                                 .padding(12)
                                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(avatar == nil ? .white : .clear, lineWidth: 3))
                         }.buttonStyle(SozoProfileButtonStyle()).accessibilityLabel("Use name initial")
@@ -210,7 +217,7 @@ struct HouseholdProfileEditor: View {
                                 }.frame(width: 96, height: 96).padding(12)
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(avatar == id ? Color.white.opacity(0.9) : .clear, lineWidth: 4))
                             }.buttonStyle(SozoProfileButtonStyle())
-                                .accessibilityLabel("Avatar \(id.replacingOccurrences(of: "-", with: " "))")
+                                .accessibilityLabel("Avatar \((avatars.firstIndex(of: id) ?? 0) + 1)")
                                 .accessibilityAddTraits(avatar == id ? [.isSelected] : [])
                         }
                     }.padding(.horizontal, 20).padding(.vertical, 24)
@@ -263,13 +270,13 @@ struct HouseholdProfileEditor: View {
             Button("Cancel", role: .cancel) {}
         }
         .sheet(item: $pinEntry) { field in
-            ProfilePinView(title: field == .new ? "New PIN" : "Confirm PIN", subtitle: "Enter 4 digits with your remote", requiredLength: 4, actionTitle: "Save") { value in
+            ProfilePinView(title: field == .new ? localized("New PIN") : localized("Confirm PIN"), subtitle: localized("Enter 4 digits with your remote"), requiredLength: 4, actionTitle: localized("Save")) { value in
                 if field == .new { newPin = value; confirmPin = "" } else { confirmPin = value }
                 pinEntry = nil
             }
         }
         .sheet(isPresented: $askingPin) {
-            ProfilePinView(title: "Current PIN", subtitle: "Enter this profile’s PIN to confirm the change") { pin in
+            ProfilePinView(title: localized("Current PIN"), subtitle: localized("Enter this profile’s PIN to confirm the change")) { pin in
                 try await persist(currentPin: pin)
                 askingPin = false
                 dismiss()
@@ -283,7 +290,7 @@ struct HouseholdProfileEditor: View {
             } else {
                 ZStack {
                     Color(hex: color) ?? .gray
-                    Text(String(name.prefix(1)).uppercased()).font(.system(size: 52, weight: .bold))
+                    Text(verbatim: String(name.prefix(1)).uppercased()).font(.system(size: 52, weight: .bold))
                         .foregroundStyle(ProfileColorContrast.usesDarkForeground(color) ? Color.black : Color.white)
                 }
             }
@@ -294,10 +301,10 @@ struct HouseholdProfileEditor: View {
         failure = nil
         if !delete {
             let trimmed = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            guard !trimmed.isEmpty, trimmed.count <= 30 else { failure = "Enter a profile name between 1 and 30 characters."; return }
+            guard !trimmed.isEmpty, trimmed.count <= 30 else { failure = localized("Enter a profile name between 1 and 30 characters."); return }
             name = trimmed
             if pinMode == 1 && (newPin.count != 4 || !newPin.allSatisfy({ $0.isASCII && $0.isNumber }) || newPin != confirmPin) {
-                failure = "Enter the same 4-digit PIN twice."; return
+                failure = localized("Enter the same 4-digit PIN twice."); return
             }
         }
         deleting = delete

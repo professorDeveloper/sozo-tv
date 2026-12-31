@@ -97,6 +97,7 @@ import com.saikou.sozo_tv.parser.models.ShowResponse
 import com.saikou.sozo_tv.presentation.screens.play.dialog.PlayerSettingsPopup
 import com.saikou.sozo_tv.presentation.screens.play.dialog.SubtitleChooserDialog
 import com.saikou.sozo_tv.presentation.viewmodel.PlayAnimeViewModel
+import com.saikou.sozo_tv.utils.AppFailure
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.Resource
 import com.saikou.sozo_tv.utils.VttSpriteThumbnailLoader
@@ -105,6 +106,7 @@ import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.humanError
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.visible
+import com.saikou.sozo_tv.utils.words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -556,10 +558,11 @@ class SeriesPlayerScreen : Fragment() {
     private fun failureText(error: Throwable): String {
         val reason = SourceReason.of(error)
         return when {
-            reason is SourceReason.Reason.Said -> reason.text
-            reason is SourceReason.Reason.SiteDown -> requireContext().humanError(error)
+            error is AppFailure -> requireContext().humanError(error)
+            // Without a network a resolver finds nothing either.
             !isOnline() -> getString(R.string.error_no_internet)
-            reason is SourceReason.Reason.NoVideo -> getString(R.string.player_error_no_video)
+            reason is SourceReason.Known -> getString(reason.words)
+            reason is SourceReason.Said -> reason.text
             else -> getString(R.string.player_error_load_episode)
         }
     }
@@ -1027,7 +1030,7 @@ class SeriesPlayerScreen : Fragment() {
     private val playerListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             if (_binding == null) return
-            val audio = NativeTracks.audio(tracks)
+            val audio = NativeTracks.audio(tracks, requireContext().trackWords())
             controls.exoAudio.isVisible = audio.size > 1
             restoreCarriedTracks(tracks, audio)
             if (selectedAudio != null && audio.none { it.label == selectedAudio?.label }) {
@@ -1456,7 +1459,8 @@ class SeriesPlayerScreen : Fragment() {
         if (servers.size > 1) {
             out += Setting(
                 getString(R.string.player_server_title),
-                VideoOptionGroups.serverOf(options, model.currentSelectedVideoOptionIndex),
+                VideoOptionGroups.serverOf(options, model.currentSelectedVideoOptionIndex)
+                    .ifEmpty { getString(R.string.server_main) },
                 emptyList(),
             ) { showServerDialog() }
         }
@@ -1494,7 +1498,7 @@ class SeriesPlayerScreen : Fragment() {
             }
         }
 
-        val audio = p?.let { NativeTracks.audio(it.currentTracks) } ?: emptyList()
+        val audio = p?.let { NativeTracks.audio(it.currentTracks, requireContext().trackWords()) } ?: emptyList()
         if (audio.isNotEmpty()) {
             val playing = audio.firstOrNull { isPlaying(it) }
             out += Setting(
@@ -1553,7 +1557,7 @@ class SeriesPlayerScreen : Fragment() {
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                showToast(error.message ?: getString(R.string.player_error_source))
+                showToast(requireContext().humanError(error))
             }
         }
     }
@@ -1667,7 +1671,7 @@ class SeriesPlayerScreen : Fragment() {
         val current = VideoOptionGroups.serverOf(options, model.currentSelectedVideoOptionIndex)
         val rows = servers.map { name ->
             VideoServersAdapter.ServerRow(
-                name = name,
+                name = name.ifEmpty { getString(R.string.server_main) },
                 qualities = VideoOptionGroups.indicesFor(options, name)
                     .mapNotNull { VideoOptionGroups.resolutionOf(options[it]) }
                     .distinct()
@@ -1676,7 +1680,8 @@ class SeriesPlayerScreen : Fragment() {
             )
         }
         VideoServerDialog(rows, servers.indexOf(current).coerceAtLeast(0)).apply {
-            setOnServerPicked { picked ->
+            setOnRowPicked { index ->
+                val picked = servers[index]
                 val now = model.currentSelectedVideoOptionIndex
                 pickOption(
                     if (picked == VideoOptionGroups.serverOf(options, now)) now
@@ -1737,7 +1742,7 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun showAudioDialog() {
         val p = player ?: return
-        val options = NativeTracks.audio(p.currentTracks)
+        val options = NativeTracks.audio(p.currentTracks, requireContext().trackWords())
         if (options.isEmpty()) return
         val rows = options.map { VideoServersAdapter.ServerRow(it.label, it.detail) }
         val current = selectedAudio?.let { chosen ->
@@ -1841,7 +1846,7 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun builtInSubtitles(tracks: Tracks? = player?.currentTracks): List<NativeTracks.Option> =
-        tracks?.let { all -> NativeTracks.text(all) { !SubtitleSideloader.isSideloaded(it.id) } }.orEmpty()
+        tracks?.let { all -> NativeTracks.text(all, requireContext().trackWords()) { !SubtitleSideloader.isSideloaded(it.id) } }.orEmpty()
 
     private fun currentSubtitleRow(builtIn: List<NativeTracks.Option>): Int {
         val chosen = selectedText?.let { NativeTracks.same(builtIn, it) }
@@ -1884,6 +1889,7 @@ class SeriesPlayerScreen : Fragment() {
             isSerial = isSerial,
             season = place?.season,
             episode = place?.episode?.takeIf { it > 0 },
+            year = model.contentYear,
         )
         dialog.setOnOnlinePicked { picked ->
             onlineSubtitles = onlineSubtitles + picked

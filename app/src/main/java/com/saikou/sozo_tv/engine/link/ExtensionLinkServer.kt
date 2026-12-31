@@ -24,6 +24,8 @@ import java.net.NetworkInterface
  * viewer leaves the screen.
  */
 class ExtensionLinkServer(
+    /** What the page says, in the app's language; the keys are the `data-t` marks in [PAGE]. */
+    private val texts: Map<String, String>,
     private val onSubmit: (group: String, url: String) -> Unit,
     /** Called (on a timer thread) when the server shuts itself down after [MAX_LIFETIME_MS]. */
     private val onExpired: (() -> Unit)? = null,
@@ -227,7 +229,7 @@ class ExtensionLinkServer(
             }
         }
         return NanoHTTPD.newFixedLengthResponse(
-            NanoHTTPD.Response.Status.OK, "text/html; charset=utf-8", PAGE.replace("%%CHIPS%%", chips),
+            NanoHTTPD.Response.Status.OK, "text/html; charset=utf-8", page(texts, chips),
         )
     }
 
@@ -260,10 +262,15 @@ class ExtensionLinkServer(
         /** How long the result stays readable after an install, before the server closes. */
         private const val DONE_GRACE_MS = 20_000L
 
+        internal fun page(texts: Map<String, String>, chips: String): String = PAGE
+            .replace("%%CHIPS%%", chips)
+            // "</script>" inside a text would end the script it stands in.
+            .replace("%%TEXTS%%", JSONObject(texts).toString().replace("<", "\\u003c"))
+
         private val PAGE = """
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sozo TV — add a source</title>
+<title>Sozo TV</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -283,24 +290,26 @@ button.go:disabled{background:#3a2226;color:#8b8b8b}
 .bad{background:#2a1416;border:1px solid #6b2229;color:#f2a0a6}
 .busy{background:#141a22;border:1px solid #26364a;color:#a9c2e0}
 </style></head><body>
-<h1>Add a source</h1>
-<p class="sub">Paste a repository link. It installs on the television, not on this phone.</p>
+<h1 data-t="title"></h1>
+<p class="sub" data-t="intro"></p>
 <form id="f">
-  <label for="code">Code shown on the TV</label>
+  <label for="code" data-t="code"></label>
   <input id="code" name="code" autocomplete="off" autocapitalize="characters" placeholder="ABC-234">
-  <label for="url">Repository link or shortcode</label>
+  <label for="url" data-t="link"></label>
   <input id="url" name="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://raw.githubusercontent.com/…/repo.json">
   <div class="chips">%%CHIPS%%</div>
-  <label for="group">Engine</label>
+  <label for="group" data-t="engine"></label>
   <select id="group" name="group">
-    <option value="">Detect from the link</option>
+    <option value="" data-t="detect"></option>
     <option value="cloudstream">CloudStream</option>
     <option value="aniyomi">Aniyomi</option>
   </select>
-  <button class="go" type="submit">Send to TV</button>
+  <button class="go" type="submit" data-t="send"></button>
 </form>
 <div id="out"></div>
 <script>
+var T=%%TEXTS%%;
+document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=T[e.dataset.t];});
 var q=new URLSearchParams(location.search);
 if(q.get('c')){document.getElementById('code').value=q.get('c');}
 var out=document.getElementById('out');
@@ -316,9 +325,9 @@ function watch(code){
   clearInterval(poll);
   poll=setInterval(function(){
     fetch('/state?c='+encodeURIComponent(code)).then(function(r){return r.json()}).then(function(s){
-      if(s.state==='installing'){say('busy','Installing on the TV… '+(s.total?s.current+'/'+s.total:''));}
-      else if(s.state==='installed'){clearInterval(poll);say('ok',s.sources>0?('Done — '+s.sources+' source'+(s.sources===1?'':'s')+' added.'):'Installed, but it added no sources. Check the link.');}
-      else if(s.state==='failed'){clearInterval(poll);say('bad',s.message||'The TV could not install it.');}
+      if(s.state==='installing'){say('busy',T.installing+(s.total?' '+s.current+'/'+s.total:''));}
+      else if(s.state==='installed'){clearInterval(poll);say('ok',s.sources>0?T.added.replace(/%1.d/,s.sources):T.empty);}
+      else if(s.state==='failed'){clearInterval(poll);say('bad',s.message||T.failed);}
     }).catch(function(){});
   },1200);
 }
@@ -326,17 +335,17 @@ document.getElementById('f').onsubmit=function(e){
   e.preventDefault();
   var code=document.getElementById('code').value;
   var body=new URLSearchParams({code:code,url:document.getElementById('url').value,group:document.getElementById('group').value});
-  say('busy','Sending…');
+  say('busy',T.sending);
   fetch('/add',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()})
     .then(function(r){return r.json().then(function(j){return {s:r.status,j:j}})})
     .then(function(x){
-      if(x.j.ok){say('busy','Sent. The TV is installing it…');watch(code);}
-      else if(x.j.error==='url'){say('bad','That does not look like an https repository link.');}
-      else if(x.j.error==='group'){say('bad','Pick the engine — the link does not say which it is.');}
-      else if(x.j.error==='busy'){say('busy','The TV is still installing the previous link.');}
-      else{say('bad','Wrong code, or the TV stopped waiting.');}
+      if(x.j.ok){say('busy',T.installing);watch(code);}
+      else if(x.j.error==='url'){say('bad',T.badUrl);}
+      else if(x.j.error==='group'){say('bad',T.badEngine);}
+      else if(x.j.error==='busy'){say('busy',T.busy);}
+      else{say('bad',T.badCode);}
     })
-    .catch(function(){say('bad','Could not reach the TV. Same Wi-Fi?');});
+    .catch(function(){say('bad',T.unreachable);});
 };
 </script></body></html>
 """.trimIndent()

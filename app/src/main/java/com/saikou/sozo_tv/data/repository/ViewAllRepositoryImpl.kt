@@ -1,9 +1,11 @@
 package com.saikou.sozo_tv.data.repository
 
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.extensions.toMainModel
 import com.saikou.sozo_tv.domain.model.PaginatedResult
 import com.saikou.sozo_tv.domain.repository.ViewAllRepository
+import com.saikou.sozo_tv.utils.AppFailure
 
 /**
  * "View all" pages a single extension home row through [ExtensionEngine.section] using the
@@ -20,7 +22,7 @@ class ViewAllRepositoryImpl(
         }
         return try {
             val ext = engine.section(provider = null, slug = slug, page = page)
-                ?: return Result.failure(IllegalStateException("No source selected."))
+                ?: return Result.failure(AppFailure(R.string.empty_no_source, "no source selected"))
             val list = ext.items.map { it.toMainModel() }
             Result.success(
                 PaginatedResult(

@@ -29,7 +29,8 @@ class CategoryTabAdapter(private var isFiltered: Boolean = true) :
     inner class SeriesTabVh(private val binding: ItemTvCategoryBinding) :
         RecyclerView.ViewHolder(binding.root) {
         fun onBind(data: String, position: Int) {
-            binding.title.text = data
+            binding.title.text = if (isFiltered && position == 0)
+                binding.root.context.getString(R.string.filter).trim() else data
             val isSelected = (position == selectedPosition)
             binding.root.isSelected = isSelected
             if (isFiltered) {

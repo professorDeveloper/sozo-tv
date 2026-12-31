@@ -141,7 +141,7 @@ fun <T : Serializable> readData(
             return data
         }
     } catch (e: Exception) {
-        if (toast) snackString("Error loading data $fileName")
+        if (toast) snackString(a.getString(R.string.error_generic))
         e.printStackTrace()
 
         try {

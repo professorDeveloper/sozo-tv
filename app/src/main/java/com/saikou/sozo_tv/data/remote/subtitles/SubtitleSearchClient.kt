@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.saikou.sozo_tv.data.remote.device.ApiResult
+import com.saikou.sozo_tv.domain.player.SubtitleMatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -21,11 +22,13 @@ class SubtitleSearchClient(
         isSerial: Boolean,
         season: Int? = null,
         episode: Int? = null,
+        year: Int? = null,
+        typed: Boolean = false,
     ): ApiResult<List<OnlineSubtitle>> = withContext(Dispatchers.IO) {
         val cleaned = title.replace(BRACKETED, "").trim()
         if (cleaned.isEmpty()) return@withContext ApiResult.Ok(emptyList())
 
-        val imdbId = resolveImdbId(cleaned, isSerial)
+        val imdbId = resolveImdbId(cleaned, isSerial, season, year, typed)
             ?: return@withContext ApiResult.Ok(emptyList())
 
         val url = "${baseUrl.trimEnd('/')}$PATH".toHttpUrlOrNull()
@@ -59,25 +62,27 @@ class SubtitleSearchClient(
         }
     }
 
-    private fun resolveImdbId(title: String, series: Boolean): String? {
+    private fun resolveImdbId(title: String, series: Boolean, season: Int?, year: Int?, typed: Boolean): String? {
         val category = if (series) "series" else "movie"
         val url = "$CINEMETA/catalog/$category/top/search=${encode(title)}.json"
             .toHttpUrlOrNull() ?: return null
         return try {
             okHttpClient.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
                 if (!resp.isSuccessful) return null
-                val metas = JsonParser.parseString(resp.body.string())
-                    .asJsonObjectOrNull()
-                    ?.getAsJsonArray("metas")
-                    ?: return null
-                metas.firstNotNullOfOrNull { element ->
-                    element.asJsonObjectOrNull()
-                        ?.get("id")?.asStringOrNull()
-                        ?.takeIf { it.startsWith("tt") }
-                }
+                SubtitleMatch.pick(parseTitles(resp.body.string()), title, year, season.takeIf { series }, typed)
             }
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    /** Internal so a test can drive it. */
+    internal fun parseTitles(raw: String): List<SubtitleMatch.Entry> {
+        val metas = JsonParser.parseString(raw).asJsonObjectOrNull()?.getAsJsonArray("metas") ?: return emptyList()
+        return metas.mapNotNull { element ->
+            val meta = element.asJsonObjectOrNull() ?: return@mapNotNull null
+            val id = meta.firstString("id")?.takeIf { it.startsWith("tt") } ?: return@mapNotNull null
+            SubtitleMatch.Entry(id, meta.firstString("name"), meta.firstString("releaseInfo")?.take(4)?.toIntOrNull())
         }
     }
 

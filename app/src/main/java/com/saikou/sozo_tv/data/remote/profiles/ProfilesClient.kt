@@ -89,7 +89,7 @@ class ProfilesClient(
                 val raw = response.body.string()
                 if (!response.isSuccessful) {
                     val error = runCatching { gson.fromJson(raw, ErrorEnvelope::class.java) }.getOrNull()
-                    return@use ApiResult.Http(response.code, error?.message ?: error?.code, null)
+                    return@use ApiResult.Http(response.code, error?.code ?: error?.message, null)
                 }
                 ApiResult.Ok(decode(raw))
             }

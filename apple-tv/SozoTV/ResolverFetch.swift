@@ -54,7 +54,7 @@ final class ResolverFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
     func send(_ request: Request, completion: @escaping (Reply) -> Void) {
         guard let url = URL(sourceAddress: request.url), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty else {
-            completion(Reply(refusal: "The source asked for an address that is not a web page.")); return
+            completion(Reply(refusal: localized("The source asked for an address that is not a web page."))); return
         }
         checks.async { [self] in
             guard !isPrivate(host) else { completion(Reply(refusal: Self.localNetwork(host))); return }
@@ -98,7 +98,7 @@ final class ResolverFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
         session.configuration.httpCookieStorage?.setCookies(HTTPCookie.cookies(withResponseHeaderFields: headers, for: url), for: url, mainDocumentURL: nil)
     }
 
-    private static func localNetwork(_ host: String) -> String { "\(host) is on the local network and was not opened." }
+    private static func localNetwork(_ host: String) -> String { localized("\(host) is on the local network and was not opened.") }
 
     // MARK: URLSession callbacks
 
@@ -112,9 +112,9 @@ final class ResolverFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
             transfers[task.taskIdentifier]?.redirects += 1
             return transfers[task.taskIdentifier]?.redirects ?? 0
         }
-        guard hops <= Self.maximumRedirects else { fail(task, "The source kept redirecting."); completionHandler(nil); return }
+        guard hops <= Self.maximumRedirects else { fail(task, localized("The source kept redirecting.")); completionHandler(nil); return }
         guard let url = request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host else {
-            fail(task, "The source redirected to an address that is not a web page."); completionHandler(nil); return
+            fail(task, localized("The source redirected to an address that is not a web page.")); completionHandler(nil); return
         }
         var next = request
         if host != response.url?.host { next.setValue(nil, forHTTPHeaderField: "Cookie") }
@@ -155,7 +155,7 @@ final class ResolverFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
         lock.withLock { transfers[task.taskIdentifier]?.refusal = reason }
         task.cancel()
     }
-    private func failTooLarge(_ task: URLSessionTask) { fail(task, "The source sent far more data than a page should have.") }
+    private func failTooLarge(_ task: URLSessionTask) { fail(task, localized("The source sent far more data than a page should have.")) }
 
     // MARK: Reasons
 
@@ -164,25 +164,25 @@ final class ResolverFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
         let marks = status == 200 ? ["<title>Just a moment"] : ["cdn-cgi/challenge-platform", "__cf_chl_"]
         let challenged = headers["cf-mitigated"]?.isEmpty == false
             || ([200, 403, 429, 503].contains(status) && marks.contains { body.prefix(200_000).range(of: Data($0.utf8)) != nil })
-        if challenged { return "\(host) asks for a check in a web browser, which Apple TV does not have." }
+        if challenged { return localized("\(host) asks for a check in a web browser, which Apple TV does not have.") }
         switch status {
         case ..<400: return nil
-        case 404, 410: return "\(host) no longer has this page (\(status))."
-        case 429: return "\(host) is limiting requests right now (429)."
-        case 500...: return "\(host) is having trouble right now (\(status))."
-        default: return "\(host) refused the request (\(status))."
+        case 404, 410: return localized("\(host) no longer has this page (\(status)).")
+        case 429: return localized("\(host) is limiting requests right now (429).")
+        case 500...: return localized("\(host) is having trouble right now (\(status)).")
+        default: return localized("\(host) refused the request (\(status)).")
         }
     }
 
     static func describe(_ error: Error?, host: String) -> String {
         switch (error as? URLError)?.code {
-        case .timedOut: return "\(host) did not answer in time."
-        case .notConnectedToInternet, .dataNotAllowed: return "Apple TV has no internet connection."
-        case .networkConnectionLost: return "\(host) closed the connection."
-        case .appTransportSecurityRequiresSecureConnection: return "\(host) is only offered without encryption (http), which this app does not open."
+        case .timedOut: return localized("\(host) did not answer in time.")
+        case .notConnectedToInternet, .dataNotAllowed: return localized("Apple TV has no internet connection.")
+        case .networkConnectionLost: return localized("\(host) closed the connection.")
+        case .appTransportSecurityRequiresSecureConnection: return localized("\(host) is only offered without encryption (http), which this app does not open.")
         case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
-            return "\(host) does not have a valid certificate."
-        default: return "\(host) could not be reached."
+            return localized("\(host) does not have a valid certificate.")
+        default: return localized("\(host) could not be reached.")
         }
     }
 }

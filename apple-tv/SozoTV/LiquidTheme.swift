@@ -70,24 +70,27 @@ struct SozoProfileButtonStyle: ButtonStyle {
 }
 
 struct SozoActionLabel: View {
-    let title: String
-    var symbol: String? = nil
+    private let title: Text
+    private let symbol: String?
+    init(title: LocalizedStringKey, symbol: String? = nil) { self.title = Text(title); self.symbol = symbol }
+    /// For names and text that is already in the app's language.
+    init(verbatim title: String, symbol: String? = nil) { self.title = Text(verbatim: title); self.symbol = symbol }
     var body: some View {
         HStack(spacing: 12) {
-            if let symbol { Image(systemName: symbol) }
-            Text(title).lineLimit(2)
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+            title.lineLimit(2)
         }.font(.system(size: 24, weight: .semibold))
             .frame(minHeight: 36).padding(.horizontal, 24).padding(.vertical, 14)
     }
 }
 
 struct SozoEmptyState: View {
-    let title: String
+    let title: LocalizedStringKey
     let message: String
     var symbol = "rectangle.stack"
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(.secondary)
+            Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(title).font(.system(size: 30, weight: .semibold))
             Text(message).font(.system(size: 22)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 720)
@@ -97,7 +100,7 @@ struct SozoEmptyState: View {
 }
 
 struct SozoLoadingState: View {
-    var title = "Loading…"
+    var title: LocalizedStringKey = "Loading…"
     var body: some View {
         HStack(spacing: 18) { ProgressView(); Text(title).font(.system(size: 22)).foregroundStyle(.secondary) }
             .frame(maxWidth: .infinity).padding(32).accessibilityElement(children: .combine)

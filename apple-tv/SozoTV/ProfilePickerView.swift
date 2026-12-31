@@ -23,7 +23,7 @@ struct ProfilePickerView: View {
                             Label(profile.name, systemImage: profile.hasPin ? "lock.fill" : "person.fill")
                                 .font(.system(size: 27, weight: .semibold)).lineLimit(2)
                                 .multilineTextAlignment(.center).frame(height: 68)
-                            Text(profile.isKids ? "Kids" : (profile.hasPin ? "PIN protected" : " "))
+                            Text(verbatim: profile.isKids ? localized("Kids") : profile.hasPin ? localized("PIN protected") : " ")
                                 .font(.system(size: 20, weight: .medium)).foregroundStyle(.secondary)
                                 .frame(height: 28)
                         }.frame(width: 230, height: 290).padding(22)
@@ -54,7 +54,7 @@ struct ProfilePickerView: View {
         .sheet(item: $lockedProfile, onDismiss: {
             if let id = returningProfileID { focusedProfileID = id }
         }) { profile in
-            ProfilePinView(title: profile.name, subtitle: "Enter your PIN to unlock this profile") { pin in
+            ProfilePinView(title: profile.name, subtitle: localized("Enter your PIN to unlock this profile")) { pin in
                 try await session.select(profile, pin: pin)
                 lockedProfile = nil
                 onPick()

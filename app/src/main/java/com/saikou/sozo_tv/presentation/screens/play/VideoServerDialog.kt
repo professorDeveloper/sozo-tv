@@ -21,12 +21,7 @@ class VideoServerDialog(
     private var _binding: DialogVideoQualityBinding? = null
     private val binding get() = _binding!!
 
-    private var onPick: ((String) -> Unit)? = null
     private var onPickIndex: ((Int) -> Unit)? = null
-
-    fun setOnServerPicked(listener: (String) -> Unit) {
-        onPick = listener
-    }
 
     fun setOnRowPicked(listener: (Int) -> Unit) {
         onPickIndex = listener
@@ -56,8 +51,7 @@ class VideoServerDialog(
         binding.close.setOnClickListener { dismiss() }
 
         val selected = currentIndex.coerceIn(0, servers.lastIndex)
-        binding.videOptionRv.adapter = VideoServersAdapter(servers, selected) { row, index ->
-            onPick?.invoke(row.name)
+        binding.videOptionRv.adapter = VideoServersAdapter(servers, selected) { _, index ->
             onPickIndex?.invoke(index)
             dismiss()
         }

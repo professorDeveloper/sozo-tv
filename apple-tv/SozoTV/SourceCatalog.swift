@@ -13,23 +13,20 @@ enum SourceCatalog {
     static func category(_ source: Provider) -> String { source.category?.lowercased() ?? "other" }
     static func categoryName(_ value: String) -> String {
         switch value {
-        case "anime": return "Anime"
-        case "movies", "movie": return "Movies & series"
-        case "tmdb": return "Movies & series (TMDB)"
-        case "tv", "live": return "Live TV"
-        default: return value == "other" ? "Other" : value.capitalized
+        case "anime": return localized("Anime")
+        case "movies", "movie": return localized("Movies & series")
+        case "tmdb": return localized("Movies & series (TMDB)")
+        case "tv", "live": return localized("Live TV")
+        default: return value == "other" ? localized("Other") : value.capitalized
         }
     }
     static func language(_ source: Provider) -> String { source.lang?.lowercased() ?? "unknown" }
     static func languageName(_ value: String) -> String {
         switch value {
-        case "en": return "English"
-        case "uz": return "Uzbek"
-        case "ru": return "Russian"
-        case "ja", "jp": return "Japanese"
-        case "multi", "all": return "Multiple languages"
-        case "unknown": return "Language not specified"
-        default: return Locale(identifier: "en").localizedString(forLanguageCode: value) ?? value.uppercased()
+        case "jp": return languageName("ja")
+        case "multi", "all": return localized("Multiple languages")
+        case "unknown": return localized("Language not specified")
+        default: return AppLanguage.name(of: value) ?? value.uppercased()
         }
     }
     static func available(_ sources: [Provider], routing: SourceRouting = .current) -> [Provider] {

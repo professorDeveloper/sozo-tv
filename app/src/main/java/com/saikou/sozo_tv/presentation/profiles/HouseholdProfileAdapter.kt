@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.ItemHouseholdProfileBinding
 import com.saikou.sozo_tv.domain.model.HouseholdProfile
 
@@ -40,7 +41,7 @@ class HouseholdProfileAdapter(
                 ?: run { avatar.background = GradientDrawable().apply { setColor(base); cornerRadius = 22f } }
             root.contentDescription = buildString {
                 append(profile.name)
-                if (profile.isKids) append(", bolalar profili")
+                if (profile.isKids) append(", ").append(root.context.getString(R.string.profile_kids_mode))
             }
             root.setOnClickListener { onClick(profile) }
             root.setOnFocusChangeListener { view, focused ->

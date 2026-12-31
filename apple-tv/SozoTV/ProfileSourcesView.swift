@@ -14,7 +14,7 @@ struct ProfileSourcesView: View {
     private var available: [Provider] { SourceCatalog.available(sources) }
     private var leftOut: [(source: Provider, reason: String)] { SourceCatalog.leftOut(sources) }
     private var visibleSources: [Provider] { SourceCatalog.filtered(sources, query: query, category: category, language: language) }
-    private var selectedName: String { sources.first { $0.id == selected }.map(SourceCatalog.title) ?? "Choose a source" }
+    private var selectedName: String { sources.first { $0.id == selected }.map(SourceCatalog.title) ?? localized("Choose a source") }
     init() {
         #if DEBUG
         if let seed = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--source-query=") }) {
@@ -28,7 +28,7 @@ struct ProfileSourcesView: View {
                 HStack(spacing: 24) {
                     Image(systemName: "rectangle.stack.fill").font(.system(size: 34))
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Home source · \(session.activeProfile?.name ?? "Current profile")").font(.system(size: 21)).foregroundStyle(.secondary)
+                        Text("Home source · \(session.activeProfile?.name ?? localized("Current profile"))").font(.system(size: 21)).foregroundStyle(.secondary)
                         Text(selectedName).font(.system(size: 34, weight: .semibold)).accessibilityIdentifier("sources.selected")
                     }
                     Spacer()
@@ -42,13 +42,13 @@ struct ProfileSourcesView: View {
                     HStack(spacing: 24) {
                         TextField("Search by name, language or content", text: $query).font(.system(size: 25))
                             .accessibilityIdentifier("sources.search").frame(maxWidth: .infinity)
-                        filterMenu(title: category == "all" ? "All content" : SourceCatalog.categoryName(category), symbol: "square.grid.2x2", id: "sources.category") {
+                        filterMenu(title: category == "all" ? localized("All content") : SourceCatalog.categoryName(category), symbol: "square.grid.2x2", id: "sources.category") {
                             Button("All content") { category = "all" }
                             ForEach(Array(Set(available.map(SourceCatalog.category))).sorted(), id: \.self) { value in
                                 Button(SourceCatalog.categoryName(value)) { category = value }
                             }
                         }
-                        filterMenu(title: language == "all" ? "All languages" : SourceCatalog.languageName(language), symbol: "globe", id: "sources.language") {
+                        filterMenu(title: language == "all" ? localized("All languages") : SourceCatalog.languageName(language), symbol: "globe", id: "sources.language") {
                             Button("All languages") { language = "all" }
                             ForEach(Array(Set(available.map(SourceCatalog.language))).sorted(), id: \.self) { value in
                                 Button(SourceCatalog.languageName(value)) { language = value }
@@ -72,7 +72,7 @@ struct ProfileSourcesView: View {
                     }
                 }.focusSection()
                 if visibleSources.isEmpty && !request.busy && request.error == nil {
-                    SozoEmptyState(title: available.isEmpty ? "No Apple TV sources available" : "No matching sources", message: available.isEmpty ? "Refresh the catalog to try again." : "Clear your filters or search for another name.", symbol: "rectangle.stack")
+                    SozoEmptyState(title: available.isEmpty ? "No Apple TV sources available" : "No matching sources", message: available.isEmpty ? localized("Refresh the catalog to try again.") : localized("Clear your filters or search for another name."), symbol: "rectangle.stack")
                 }
                 SozoGlassGroup {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 610, maximum: 760), spacing: 28)], alignment: .leading, spacing: 28) {
@@ -106,20 +106,20 @@ struct ProfileSourcesView: View {
             .onDisappear { selectionTask?.cancel(); request.cancel() }
     }
     private func filterMenu<Content: View>(title: String, symbol: String, id: String, @ViewBuilder content: () -> Content) -> some View {
-        Menu(content: content) { SozoActionLabel(title: title, symbol: symbol) }
-            .buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier(id)
+        Menu(content: content) { SozoActionLabel(verbatim: title, symbol: symbol) }
+            .buttonStyle(SozoProfileButtonStyle()).accessibilityLabel(Text(verbatim: title)).accessibilityIdentifier(id)
     }
     private func sourceCard(_ source: Provider) -> some View {
         HStack(alignment: .top, spacing: 22) {
             Text(String(SourceCatalog.title(source).prefix(1)).uppercased()).font(.system(size: 32, weight: .bold))
-                .frame(width: 64, height: 64).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                .frame(width: 64, height: 64).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 13) {
                 HStack {
                     Text(SourceCatalog.title(source)).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                     Spacer()
                     if selected == source.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white).accessibilityLabel("Selected") }
                 }
-                Text("\(SourceCatalog.categoryName(SourceCatalog.category(source))) · \(SourceCatalog.languageName(SourceCatalog.language(source)))")
+                Text(verbatim: "\(SourceCatalog.categoryName(SourceCatalog.category(source))) · \(SourceCatalog.languageName(SourceCatalog.language(source)))")
                     .font(.system(size: 20)).foregroundStyle(.secondary).lineLimit(2)
                 Text(checking == source.id ? "Checking…" : verified.contains(source.id) ? "Catalog checked · Select to check again" : selected == source.id ? "Current Home source · Select to check" : "Select to check and use on Home")
                     .font(.system(size: 20)).foregroundStyle(.secondary).lineLimit(2)
@@ -149,7 +149,7 @@ struct ProfileSourcesView: View {
                 guard scope == session.profileScopeIdentity else { return }
                 HouseholdProfileSettings(scope: scope).selectedProvider = source.id
                 selected = source.id; verified.insert(source.id)
-                request.notice = "Home source updated"
+                request.notice = localized("Home source updated")
             }
             checking = nil
         }
@@ -163,7 +163,7 @@ private struct LeftOutSource: View {
     let reason: String
     @FocusState private var focused: Bool
     var body: some View {
-        Text("\(Text(title).foregroundStyle(.primary)) · \(reason)").font(.system(size: 21)).foregroundStyle(.secondary)
+        (Text(verbatim: title).foregroundStyle(.primary) + Text(verbatim: " · " + reason)).font(.system(size: 21)).foregroundStyle(.secondary)
             .padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
             .background(.white.opacity(focused ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 12))
             .focusable().focused($focused)

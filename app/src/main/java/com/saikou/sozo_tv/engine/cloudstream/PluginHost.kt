@@ -24,6 +24,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.extractorApis
 import com.lagradost.nicehttp.ignoreAllSSLErrors
+import com.saikou.sozo_tv.utils.AppFailure
 import dalvik.system.PathClassLoader
 import org.json.JSONArray
 import org.json.JSONObject
@@ -484,7 +485,7 @@ class PluginHost(private val appContext: Context) {
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                throw IllegalStateException("${api.name}: could not load this section", t)
+                throw AppFailure(R.string.error_section_load, "${api.name}: could not load this section", cause = t)
             }
         }
         return JSONObject().apply {
@@ -497,7 +498,7 @@ class PluginHost(private val appContext: Context) {
 
     suspend fun searchJson(providerName: String, query: String): String {
         val api = apiByName(providerName)
-            ?: error("CloudStream provider '$providerName' is unavailable")
+            ?: throw AppFailure(R.string.error_source_missing, "CloudStream provider '$providerName' is unavailable")
         val result = searchCloudStream(api, query)
         val items = JSONArray()
         result?.items?.forEach { items.put(cardJson(it, api.name)) }
@@ -527,8 +528,8 @@ class PluginHost(private val appContext: Context) {
     }
 
     suspend fun loadJson(providerName: String, url: String): String {
-        val api = apiByName(providerName) ?: error("CloudStream provider '$providerName' is unavailable")
-        val resp = api.load(url) ?: error("${api.name}: the provider returned no details")
+        val api = apiByName(providerName) ?: throw AppFailure(R.string.error_source_missing, "CloudStream provider '$providerName' is unavailable")
+        val resp = api.load(url) ?: throw AppFailure(R.string.error_title_load, "${api.name}: the provider returned no details")
         val episodes = JSONArray()
         var isSerial = false
         when (resp) {

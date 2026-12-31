@@ -4,9 +4,11 @@ import android.util.Log
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.domain.model.CategoryChip
 import com.saikou.sozo_tv.domain.model.SearchResults
 import com.saikou.sozo_tv.domain.repository.CategoriesRepository
+import com.saikou.sozo_tv.utils.AppFailure
 import com.saikou.sozo_tv.utils.UiState
 import kotlinx.coroutines.launch
 
@@ -36,15 +38,13 @@ class CategoriesViewModel(private val repo: CategoriesRepository) : ViewModel() 
             // an error rendering; route it there.
             val results = catResult.getOrNull()?.results
             when {
-                catResult.isFailure -> updateFilter.postValue(
-                    UiState.Error(
-                        catResult.exceptionOrNull()?.message ?: "Could not load this category.",
-                        catResult.exceptionOrNull(),
-                    )
-                )
+                catResult.isFailure -> updateFilter.postValue(failed(catResult))
 
                 results.isNullOrEmpty() -> updateFilter.postValue(
-                    UiState.Error("Nothing under \"${r.genre}\" on this source.")
+                    UiState.Error(
+                        "nothing in ${r.genre}",
+                        AppFailure(R.string.category_empty, "nothing in ${r.genre}", r.genre.orEmpty()),
+                    )
                 )
 
                 else -> result.postValue(catResult.getOrNull())
@@ -71,15 +71,13 @@ class CategoriesViewModel(private val repo: CategoriesRepository) : ViewModel() 
             // an error rendering; route it there.
             val results = catResult.getOrNull()?.results
             when {
-                catResult.isFailure -> updateFilter.postValue(
-                    UiState.Error(
-                        catResult.exceptionOrNull()?.message ?: "Could not load this category.",
-                        catResult.exceptionOrNull(),
-                    )
-                )
+                catResult.isFailure -> updateFilter.postValue(failed(catResult))
 
                 results.isNullOrEmpty() -> updateFilter.postValue(
-                    UiState.Error("Nothing under \"${r.genre}\" on this source.")
+                    UiState.Error(
+                        "nothing in ${r.genre}",
+                        AppFailure(R.string.category_empty, "nothing in ${r.genre}", r.genre.orEmpty()),
+                    )
                 )
 
                 else -> result.postValue(catResult.getOrNull())
@@ -107,12 +105,13 @@ class CategoriesViewModel(private val repo: CategoriesRepository) : ViewModel() 
             if (catResult.isSuccess) {
                 updateFilter.postValue(UiState.Success(catResult.getOrNull()!!))
             } else {
-                updateFilter.postValue(
-                    UiState.Error(
-                        catResult.exceptionOrNull()?.message ?: "Expected Error !", catResult.exceptionOrNull()
-                    )
-                )
+                updateFilter.postValue(failed(catResult))
             }
         }
+    }
+
+    private fun failed(result: Result<*>): UiState.Error {
+        val cause = result.exceptionOrNull()
+        return UiState.Error(cause?.message.orEmpty(), cause)
     }
 }
