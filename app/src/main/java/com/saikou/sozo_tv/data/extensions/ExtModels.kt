@@ -113,6 +113,10 @@ data class ExtDetail(
     val episodes: List<ExtEpisode>,
     val anilistId: Int? = null,
     val malId: Int? = null,
+    /** False when the source said outright that it has nothing to play here. */
+    val playable: Boolean = true,
+    /** A code such as "SOURCE_NO_PLAYER" to word for the viewer, or the source's own sentence. */
+    val playableReason: String? = null,
 )
 
 data class ExtVideoSource(
@@ -347,6 +351,8 @@ internal object ExtParser {
             cast = cast,
             related = cards(o.optJSONArray("related")),
             episodes = eps,
+            playable = o.optBoolean("playable", true),
+            playableReason = o.strOrNull("playableReason"),
         )
     }
 

@@ -337,7 +337,7 @@ class ServerHost(
         }.toString()
     }
 
-    private fun translateDetail(detail: String?, episodes: String?, bareProvider: String, url: String): String {
+    internal fun translateDetail(detail: String?, episodes: String?, bareProvider: String, url: String): String {
         val d = parseObject(detail ?: return "{}")
         val ep = parseObject(episodes ?: "{}")
         val epsIn = ep.optJSONArray("episodes") ?: d.optJSONArray("episodes") ?: JSONArray()
@@ -371,7 +371,8 @@ class ServerHost(
             })
         }
         val isSerial = d.optBoolean("isSerial", false) || ep.optBoolean("isSerial", false) || epsOut.length() > 1
-        if (epsOut.length() == 0) {
+        val playable = ep.optBoolean("playable", true)
+        if (epsOut.length() == 0 && playable && !isSerial) {
             // Movie: the /contents/episodes response ALREADY carries the resolved streams
             // (videoSources + playerSrc). Embed them in the mediaRef as a "direct::" payload so
             // playback uses them straight — re-resolving via /contents/media returns an unplayable
@@ -409,6 +410,10 @@ class ServerHost(
             put("cast", castOut)
             put("related", cards(d.optJSONArray("related"), bareProvider))
             put("episodes", epsOut)
+            if (!playable) {
+                put("playable", false)
+                unplayableReason(ep)?.let { put("playableReason", it) }
+            }
         }.toString()
     }
 
@@ -537,6 +542,16 @@ class ServerHost(
         const val MAX_LANGS = 6
         const val EXTRA_LANG_TIMEOUT_MS = 20_000L
     }
+}
+
+private val REASON_CODE = Regex("[A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
+
+/** Why the server says a title cannot play: a code alone where it sent one, else its sentence. */
+internal fun unplayableReason(response: JSONObject): String? {
+    val raw = listOf("noticeCode", "playableReason")
+        .firstNotNullOfOrNull { k -> response.optString(k).trim().takeIf { !response.isNull(k) && it.isNotEmpty() } }
+        ?: return null
+    return raw.substringBefore(':').trim().takeIf(REASON_CODE::matches) ?: raw
 }
 
 /** A section without a viewAll target would page "/contents/" or getCategory(""), so it gets none. */

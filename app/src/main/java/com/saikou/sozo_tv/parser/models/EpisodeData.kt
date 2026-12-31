@@ -9,7 +9,10 @@ data class EpisodeData(
     val per_page: Int,
     val prev_page_url: String?,
     val to: Int,
-    val total: Int
+    val total: Int,
+    /** False when the source has nothing to play for this title; [playableReason] says why. */
+    val playable: Boolean = true,
+    val playableReason: String? = null,
 )
 
 
