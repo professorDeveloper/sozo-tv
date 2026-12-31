@@ -163,6 +163,9 @@
     <string name="sources_active">Sumber aktif: %1$s</string>
     <string name="episodes_source">Sumber: %1$s</string>
     <string name="episodes_none">Judul ini belum punya episode.</string>
+    <string name="source_settings_unavailable">Pengaturan %1$s tidak dapat dibuka di TV. Sumber ini berjalan dengan pengaturan bawaan.</string>
+    <string name="source_settings_none">Sumber ini tidak punya pengaturan.</string>
+    <string name="source_settings_failed">Pengaturan sumber ini gagal dimuat.</string>
     <string name="sources_empty">Tidak ada penyedia yang tersedia.</string>
     <string name="sources_no_match">Tidak ada penyedia yang cocok dengan “%1$s”.</string>
     <string name="sources_load_failed">Penyedia tidak bisa dimuat: %1$s</string>

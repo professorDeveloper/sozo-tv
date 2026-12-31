@@ -163,6 +163,9 @@
     <string name="sources_active">Source active : %1$s</string>
     <string name="episodes_source">Source : %1$s</string>
     <string name="episodes_none">Ce titre n\'a pas encore d\'épisodes.</string>
+    <string name="source_settings_unavailable">Les réglages de %1$s ne peuvent pas être ouverts sur le téléviseur. La source fonctionne avec ses réglages par défaut.</string>
+    <string name="source_settings_none">Cette source n\'a pas de réglages.</string>
+    <string name="source_settings_failed">Impossible de charger les réglages de cette source.</string>
     <string name="sources_empty">Aucun fournisseur disponible.</string>
     <string name="sources_no_match">Aucun fournisseur ne correspond à « %1$s ».</string>
     <string name="sources_load_failed">Impossible de charger les fournisseurs : %1$s</string>

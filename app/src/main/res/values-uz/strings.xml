@@ -163,6 +163,9 @@
     <string name="sources_active">Faol manba: %1$s</string>
     <string name="episodes_source">Manba: %1$s</string>
     <string name="episodes_none">Bu nomda hali qismlar yo‘q.</string>
+    <string name="source_settings_unavailable">%1$s sozlamalarini televizorda ochib bo‘lmaydi. U standart sozlamalar bilan ishlaydi.</string>
+    <string name="source_settings_none">Bu manbada sozlamalar yo‘q.</string>
+    <string name="source_settings_failed">Bu manba sozlamalarini yuklab bo‘lmadi.</string>
     <string name="sources_empty">Provayderlar yo‘q.</string>
     <string name="sources_no_match">“%1$s” ga mos provayder yo‘q.</string>
     <string name="sources_load_failed">Provayderlarni yuklab bo‘lmadi: %1$s</string>

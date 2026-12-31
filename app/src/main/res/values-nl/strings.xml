@@ -163,6 +163,9 @@
     <string name="sources_active">Actieve bron: %1$s</string>
     <string name="episodes_source">Bron: %1$s</string>
     <string name="episodes_none">Deze titel heeft nog geen afleveringen.</string>
+    <string name="source_settings_unavailable">De instellingen van %1$s kunnen niet op de tv worden geopend. De bron werkt met de standaardinstellingen.</string>
+    <string name="source_settings_none">Deze bron heeft geen instellingen.</string>
+    <string name="source_settings_failed">De instellingen van deze bron konden niet worden geladen.</string>
     <string name="sources_empty">Geen aanbieders beschikbaar.</string>
     <string name="sources_no_match">Geen aanbieders passen bij „%1$s”.</string>
     <string name="sources_load_failed">Aanbieders konden niet worden geladen: %1$s</string>

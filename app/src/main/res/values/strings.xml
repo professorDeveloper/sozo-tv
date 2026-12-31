@@ -216,6 +216,9 @@
     <string name="sources_active">Active source: %1$s</string>
     <string name="episodes_source">Source: %1$s</string>
     <string name="episodes_none">This title has no episodes yet.</string>
+    <string name="source_settings_unavailable">Settings for %1$s can\'t be opened on the TV. It works with its default settings.</string>
+    <string name="source_settings_none">This source has no settings.</string>
+    <string name="source_settings_failed">Couldn\'t load the settings of this source.</string>
     <string name="sources_empty">No providers available.</string>
     <string name="sources_no_match">No providers match “%1$s”.</string>
     <string name="sources_load_failed">Couldn\'t load providers: %1$s</string>
