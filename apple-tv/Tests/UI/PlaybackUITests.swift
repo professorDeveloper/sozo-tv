@@ -333,6 +333,22 @@ final class PlaybackUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 12), .completed, app.debugDescription)
     }
 
+    func testNextEpisodeThatFailsLeadsBackToThisOne() throws {
+        openFirstEpisode("--next-episode-down")
+        waitForPosition(1...20, timeout: 12, "The episode plays")
+        openPlayerMenu("Playback options"); choosePlayerAction("Next episode")
+        let alert = app.alerts["The next episode did not open"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 12), app.debugDescription)
+        picture("Next episode failed")
+        let back = alert.buttons["Continue watching"]
+        XCTAssertTrue(back.exists, app.debugDescription)
+        for _ in 0..<4 where !back.hasFocus { XCUIRemote.shared.press(.down) }
+        XCUIRemote.shared.press(.select)
+        let left = Int(app.staticTexts["player.position"].label) ?? 0
+        waitForPosition((left + 2)...59, timeout: 12, "The episode goes on")
+        XCTAssertFalse(alert.exists)
+    }
+
     func testNextEpisodeSkipsOverlappingEpisodePage() throws {
         continueAfterFailure = false
         app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--next-page-overlap"]

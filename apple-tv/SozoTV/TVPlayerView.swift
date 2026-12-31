@@ -610,8 +610,16 @@ struct TVPlayerView: UIViewControllerRepresentable {
             guard let controller, controller.presentedViewController == nil else { return }
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: action, style: .default) { [weak self] _ in self?.goOn() })
+            if isMidEpisode {
+                alert.addAction(UIAlertAction(title: localized("Continue watching"), style: .default) { [weak self] _ in self?.player?.play() })
+            }
             alert.addAction(UIAlertAction(title: localized("Back to episodes"), style: .cancel) { [weak self] _ in self?.close() })
             controller.present(alert, animated: true)
+        }
+        /// Asked for from the menu, the next episode can fail with half of this one unseen.
+        private var isMidEpisode: Bool {
+            guard let player, let length = player.currentItem?.duration.seconds, length.isFinite else { return false }
+            return player.currentTime().seconds < length - 1
         }
         private var sourceSwitchPosition: Double? {
             guard let player, didResume || player.currentItem?.status == .readyToPlay else { return nil }

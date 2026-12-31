@@ -187,6 +187,9 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             return (200,["episodes":episodes,"totalPages":2])
         }
         if path == "contents/media", ProcessInfo.processInfo.arguments.contains("--native-detail-playback") {
+            if ProcessInfo.processInfo.arguments.contains("--next-episode-down"), request.url?.absoluteString.removingPercentEncoding?.contains("fixture:episode:2") == true {
+                return fail(502,"SOURCE_UNAVAILABLE","This source is temporarily unavailable.")
+            }
             if ProcessInfo.processInfo.arguments.contains("--broken-first-link") {
                 return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/missing.mp4","type":"mp4"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])
             }
