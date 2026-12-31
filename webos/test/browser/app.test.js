@@ -1130,6 +1130,23 @@ test('a device source fills Home, View all and Detail from its script, through t
   await context.close();
 });
 
+test('a film the source has no video for says so, with its reason but never a bare code', async () => {
+  const answer = (why) => ({ routes: { episodes: () => ({ body: { isSerial: false, videoSources: [], episodes: [], playable: false, playableReason: why } }) } });
+  const coded = await openApp(answer('SOURCE_NO_PLAYER'));
+  await onHome(coded.page);
+  await press(coded.page, 'Enter');
+  await coded.page.waitForSelector('.detail-inline:not(.detail-loading)', { timeout: 12000 });
+  assert.equal(await coded.page.textContent('.detail-inline'), 'This source has no video for this title. Try another source.');
+  await shot(coded.page, 'no-video');
+  await coded.context.close();
+  const told = await openApp(answer('tioanime: every mirror of this episode is gone'));
+  await onHome(told.page);
+  await press(told.page, 'Enter');
+  await told.page.waitForSelector('.detail-inline .status-reason', { timeout: 12000 });
+  assert.equal(await told.page.textContent('.status-reason'), 'The source said: Every mirror of this episode is gone');
+  await told.context.close();
+});
+
 test('when a source answers with a reason, Home and the episode list show it', async () => {
   const home = await openApp({ routes: { home: () => ({ status: 502, body: { message: 'uzbeklar: the site is closed for repairs until Monday' } }) } });
   await home.page.waitForSelector('.status-error', { timeout: 12000 });

@@ -127,7 +127,7 @@ test('a source\'s own reason is read as one plain sentence', () => {
 });
 
 test('what explains nothing to a viewer is not shown as a reason', () => {
-  for (const raw of [undefined, null, 5, ['a sentence in a list'], '', 'x', 'Hech narsa topilmadi', 'Video topilmadi', 'Internal server error', 'Not Found.', 'invalid mediaRef given', 'anilibria: not found /anime/releases/0', 'bad url: https://a.test/',
+  for (const raw of [undefined, null, 5, ['a sentence in a list'], '', 'x', 'Hech narsa topilmadi', 'Video topilmadi', 'Internal server error', 'Not Found.', 'SOURCE_NO_PLAYER', 'invalid mediaRef given', 'anilibria: not found /anime/releases/0', 'bad url: https://a.test/',
     'Cannot read properties of undefined (reading \'src\')', 'list.map is not a function', 'Unexpected token < in JSON at position 0', 'SOURCE_AGE_GATE: this title needs an 18+ confirmation']) {
     assert.equal(Api.reasonText(raw), '', String(raw));
   }

@@ -54,7 +54,7 @@
       .replace(/https?:\/\/[^\s)]+/gi, '')
       .replace(/\s+/g, ' ')
       .replace(/^ | $/g, '');
-    if (s.length < 8 || NO_REASON.test(s) || (Sozo.Filter && Sozo.Filter.isAdultText(raw))) return '';
+    if (s.length < 8 || /^[A-Z0-9_]+$/.test(s) || NO_REASON.test(s) || (Sozo.Filter && Sozo.Filter.isAdultText(raw))) return '';
     if (s.length > MAX_REASON) s = s.slice(0, MAX_REASON).replace(/\s+\S*$/, '') + '\u2026';
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
