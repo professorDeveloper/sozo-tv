@@ -47,7 +47,7 @@ class UserListsConcurrencyTest {
         assertTrue(entered.await(5, TimeUnit.SECONDS))
         repo.clear()
         release.countDown()
-        assertTrue(refresh.await().isEmpty())
+        assertFalse(refresh.await())
         assertTrue(repo.cached(UserListKind.WATCH_LATER).isEmpty())
     }
 

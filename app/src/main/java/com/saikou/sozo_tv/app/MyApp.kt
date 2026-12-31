@@ -16,10 +16,13 @@ import com.saikou.sozo_tv.di.koinModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import com.saikou.sozo_tv.data.repository.AnilistRepository
+import com.saikou.sozo_tv.data.repository.DeviceAuthRepository
 import com.saikou.sozo_tv.data.repository.MalRepository
+import com.saikou.sozo_tv.data.repository.UserListsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 import org.koin.core.context.startKoin
@@ -52,7 +55,17 @@ class MyApp : Application() {
             modules(NetworkModule, koinModule, firebaseModule)
         }
         warmTrackerLinks()
+        followAccountLists()
 
+    }
+
+    private fun followAccountLists() {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                get<UserListsRepository>()
+                    .follow(get<DeviceAuthRepository>().session.map { it?.sessionId })
+            }
+        }
     }
 
     /**
