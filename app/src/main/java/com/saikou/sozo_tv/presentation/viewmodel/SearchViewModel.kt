@@ -19,7 +19,7 @@ class SearchViewModel(private val repo: SearchRepository) : ViewModel() {
     private val _searchResults = MutableLiveData<List<SearchModel>>()
     val searchResults get() = _searchResults
     /** The last search's failure; null while a search is running or after one succeeds. */
-    val errorData = MutableLiveData<String?>()
+    val errorData = MutableLiveData<Throwable?>()
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> get() = _loading
     private val _searchProgress = MutableStateFlow(SearchProgress())
@@ -44,7 +44,7 @@ class SearchViewModel(private val repo: SearchRepository) : ViewModel() {
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                if (request == generation) errorData.value = t.message
+                if (request == generation) errorData.value = t
             } finally {
                 // A cancelled request must not hide the new request's spinner.
                 if (request == generation) _loading.value = false

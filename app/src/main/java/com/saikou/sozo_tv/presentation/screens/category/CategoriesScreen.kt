@@ -129,7 +129,7 @@ class CategoriesScreen : Fragment() {
                     binding.topContainer.gone()
                     binding.placeHolder.root.visible()
                     binding.tabRv.requestFocus()
-                    binding.placeHolder.placeholderTxt.text = requireContext().humanError(state.message)
+                    binding.placeHolder.placeholderTxt.text = requireContext().humanError(state)
                     binding.placeHolder.placeHolderImg.setImageResource(R.drawable.ic_place_holder_search)
                 }
 

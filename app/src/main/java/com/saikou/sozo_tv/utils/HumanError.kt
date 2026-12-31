@@ -1,6 +1,7 @@
 package com.saikou.sozo_tv.utils
 
 import android.content.Context
+import androidx.annotation.StringRes
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.engine.server.ApisozoException
 import java.io.IOException
@@ -19,20 +20,28 @@ import javax.net.ssl.SSLException
  *
  * The cause still reaches the log; only the wording changes here.
  */
-fun Context.humanError(t: Throwable?): String = when (t) {
+fun Context.humanError(t: Throwable?): String =
+    errorWords(t)?.let(::getString) ?: humanError(t?.message)
+
+/** The app's own words for [t], or null when its message is all there is to say. */
+@StringRes
+internal fun errorWords(t: Throwable?): Int? = when (t) {
     is ApisozoException -> when {
-        t.sourceDown -> getString(if (t.code == "UPSTREAM_TIMEOUT") R.string.error_timeout else R.string.error_source_down)
-        t.status == null -> t.cause?.let(::humanError) ?: getString(R.string.error_network)
-        else -> humanError(t.message)
+        t.sourceDown -> if (t.code == "UPSTREAM_TIMEOUT") R.string.error_timeout else R.string.error_source_down
+        t.status == null -> errorWords(t.cause) ?: R.string.error_network
+        t.status >= 500 && t.code?.startsWith("SOURCE_") != true -> R.string.error_generic
+        else -> null
     }
-    is UnknownHostException -> getString(R.string.error_no_internet)
-    is SocketTimeoutException -> getString(R.string.error_timeout)
-    is SSLException -> getString(R.string.error_secure_connection)
-    is IOException -> getString(R.string.error_network)
-    else -> t?.message?.takeIf { it.isNotBlank() && it.length < 120 }
-        ?: getString(R.string.error_generic)
+    is UnknownHostException -> R.string.error_no_internet
+    is SocketTimeoutException -> R.string.error_timeout
+    is SSLException -> R.string.error_secure_connection
+    is IOException -> R.string.error_network
+    else -> null
 }
 
 /** The same, for a message that already arrived as a string and may be blank. */
 fun Context.humanError(message: String?): String =
     message?.takeIf { it.isNotBlank() && it.length < 120 } ?: getString(R.string.error_generic)
+
+fun Context.humanError(error: UiState.Error): String =
+    if (error.cause != null) humanError(error.cause) else humanError(error.message)

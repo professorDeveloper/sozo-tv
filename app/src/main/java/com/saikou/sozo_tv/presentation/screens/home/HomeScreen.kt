@@ -198,7 +198,7 @@ class HomeScreen : Fragment() {
             binding.isLoading.gIsLoadingRetry.isVisible = true
             binding.isLoading.root.isVisible = true
             binding.isLoading.tvIsLoadingError.text =
-                requireContext().humanError(state.message)
+                requireContext().humanError(state)
             binding.isLoading.pbIsLoading.isVisible = false
             binding.isLoading.btnIsLoadingRetry.requestFocus()
             binding.isLoading.btnIsLoadingRetry.setOnClickListener {

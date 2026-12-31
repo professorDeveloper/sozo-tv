@@ -37,7 +37,10 @@ class CategoriesViewModel(private val repo: CategoriesRepository) : ViewModel() 
             val results = catResult.getOrNull()?.results
             when {
                 catResult.isFailure -> updateFilter.postValue(
-                    UiState.Error(catResult.exceptionOrNull()?.message ?: "Could not load this category.")
+                    UiState.Error(
+                        catResult.exceptionOrNull()?.message ?: "Could not load this category.",
+                        catResult.exceptionOrNull(),
+                    )
                 )
 
                 results.isNullOrEmpty() -> updateFilter.postValue(
@@ -69,7 +72,10 @@ class CategoriesViewModel(private val repo: CategoriesRepository) : ViewModel() 
             val results = catResult.getOrNull()?.results
             when {
                 catResult.isFailure -> updateFilter.postValue(
-                    UiState.Error(catResult.exceptionOrNull()?.message ?: "Could not load this category.")
+                    UiState.Error(
+                        catResult.exceptionOrNull()?.message ?: "Could not load this category.",
+                        catResult.exceptionOrNull(),
+                    )
                 )
 
                 results.isNullOrEmpty() -> updateFilter.postValue(
@@ -103,7 +109,7 @@ class CategoriesViewModel(private val repo: CategoriesRepository) : ViewModel() 
             } else {
                 updateFilter.postValue(
                     UiState.Error(
-                        catResult.exceptionOrNull()?.message ?: "Expected Error !"
+                        catResult.exceptionOrNull()?.message ?: "Expected Error !", catResult.exceptionOrNull()
                     )
                 )
             }

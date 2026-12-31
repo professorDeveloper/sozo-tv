@@ -84,17 +84,17 @@ class HomeViewModel(
 
             bannerState is UiState.Error -> {
                 Log.d("GGG", "bannerState: ${bannerState.message}")
-                UiState.Error(bannerState.message)
+                bannerState
             }
 
             categoryState is UiState.Error -> {
                 Log.d("GGG", "categoryState: ${categoryState.message}")
-                UiState.Error(categoryState.message)
+                categoryState
             }
 
             genresState is UiState.Error -> {
                 Log.d("GGG", "genresState: ${genresState.message}")
-                UiState.Error(genresState.message)
+                genresState
             }
 
             bannerState is UiState.Success && categoryState is UiState.Success && genresState is UiState.Success -> {
@@ -167,14 +167,14 @@ class HomeViewModel(
                 _bannersState.value = if (result.isSuccess) {
                     UiState.Success(result.getOrNull()!!)
                 } else {
-                    UiState.Error(result.exceptionOrNull()?.message ?: "Unknown error")
+                    UiState.Error(result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull())
                 }
             } else {
                 val result = imdbRepo.loadBanner()
                 _bannersState.value = if (result.isSuccess) {
                     UiState.Success(result.getOrNull()!!)
                 } else {
-                    UiState.Error(result.exceptionOrNull()?.message ?: "Unknown error")
+                    UiState.Error(result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull())
                 }
             }
         }
@@ -188,7 +188,7 @@ class HomeViewModel(
             _categoriesState.value = when {
                 result.isSuccess -> UiState.Success(result.getOrNull()!!)
                 result.isFailure -> UiState.Error(
-                    result.exceptionOrNull()?.message ?: "Unknown error"
+                    result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull()
                 )
 
                 else -> UiState.Idle
@@ -215,7 +215,7 @@ class HomeViewModel(
                     result.isFailure -> {
                         Log.d("GGG", "loadGenres:${result.exceptionOrNull()?.message} ")
                         UiState.Error(
-                            result.exceptionOrNull()?.message ?: "Unknown error"
+                            result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull()
                         )
                     }
 
@@ -239,7 +239,7 @@ class HomeViewModel(
                     result.isFailure -> {
                         Log.d("GGG", "loadGenres:${result.exceptionOrNull()?.message} ")
                         UiState.Error(
-                            result.exceptionOrNull()?.message ?: "Unknown error"
+                            result.exceptionOrNull()?.message ?: "Unknown error", result.exceptionOrNull()
                         )
                     }
 
