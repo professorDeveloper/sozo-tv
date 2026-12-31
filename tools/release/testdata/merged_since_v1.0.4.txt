@@ -1,0 +1,18 @@
+Merge pull request #51 from professorDeveloper/fix/apple-tv-device-resolversApple TV: VixSrc and the phone sources play, and a dead link is replaced by itself
+apple-tv/README.md
+apple-tv/Tests/ContentContract/main.swift
+apple-tv/Tests/PlaybackHistory/main.swift
+apple-tv/SozoTV/APIClient.swift
+apple-tv/SozoTV/ContinueWatching.swift
+Merge pull request #50 from professorDeveloper/fix/webos-device-resolversLG webOS: VixSrc plays again, eleven more sources, and clear reasons
+README.md
+webos/README.md
+webos/test/api.test.js
+webos/css/app.css
+webos/index.html
+Merge pull request #49 from professorDeveloper/work/android-tv-repairAndroid TV: no more closing by itself, more sources, real Continue Watching
+app/src/test/java/com/lagradost/CloudStreamStubContractTest.kt
+app/src/test/java/com/saikou/sozo_tv/adapters/EpisodeRowsTest.kt
+app/src/test/java/com/saikou/sozo_tv/cloudstream/PluginCrashGuardTest.kt
+app/src/main/AndroidManifest.xml
+app/src/main/baseline-prof.txt

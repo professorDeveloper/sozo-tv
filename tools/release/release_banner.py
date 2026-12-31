@@ -6,7 +6,8 @@ The artwork and its animation are the phone app's v3.2.0 banner
 setup). Only the right-hand column changes: the eyebrow, the version badge,
 two tagline lines and up to four chips.
 
-The words come from a comment in release/notes/v<version>.md:
+The words come from a comment in the notes, release/notes/v<version>.md or
+next.md:
 
     <!-- banner
     eyebrow: ANDROID TV
@@ -20,8 +21,8 @@ SMART TV when Apple TV or webOS ship too) and the month, the tagline is a
 generic one, and the chips name the TVs released, then the areas of the merged
 changes (see banner_text).
 
---still writes a copy without animation, the frame a viewer with reduced motion
-sees. It is the one rendered to PNG for Telegram, which cannot show SVG.
+still_banner() is a copy without animation, the frame a viewer with reduced
+motion sees. It is the one rendered to PNG for Telegram, which cannot show SVG.
 """
 import argparse
 import datetime as dt
@@ -29,6 +30,10 @@ import html
 import re
 import sys
 from pathlib import Path
+
+import release_app as app
+import release_post as post
+from release_post import areas, changes, read_log, read_notes
 
 TEMPLATE = Path("tools/release/banner-template.svg")
 RIGHT = '<g transform="translate(640,0)">'
@@ -101,6 +106,23 @@ def banner_text(version, notes_text="", areas=(), today=None, platforms=("androi
             "line2": line2, "chips": chips[:MAX_CHIPS]}
 
 
+def tagline_of(version, notes_text):
+    t = banner_text(version, notes_text)
+    return f"{t['line1']} {t['line2']}"
+
+
+def still_banner(root, version, notes_text, items, names=None):
+    """The frame for a picture. A banner already in the repository, drawn or
+    hand-edited, is the one people see on the release page; it is used as it is."""
+    committed = Path(root) / app.BANNER.format(version=version)
+    if committed.is_file():
+        return still(committed.read_text(encoding="utf-8"))
+    built = post.platforms(names, version)
+    t = banner_text(version, notes_text, areas(items),
+                    platforms=[key for key, label in PLATFORMS.items() if label in built])
+    return render((Path(root) / TEMPLATE).read_text(encoding="utf-8"), t, still_frame=True)
+
+
 def fitted(x, y, cls, text, size, extra=""):
     attrs = f'x="{x}" y="{y}" class="{cls}"{extra}'
     if text_width(text, size) > COLUMN:
@@ -162,32 +184,19 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--version", required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--still", action="store_true")
     p.add_argument("--root", default=".")
-    p.add_argument("--log", default="", help="`git log --format=%%s` since the last tag; its areas are the chips when the notes name none")
+    p.add_argument("--log", default="", help="what `release_post.py log` wrote; its areas are the chips when the notes name none")
     p.add_argument("--keep", action="store_true", help="leave an existing banner alone")
     p.add_argument("--platforms", default="androidtv", help="comma-separated: androidtv,appletv,webos")
     a = p.parse_args()
-    root = Path(a.root)
-    out = Path(a.out)
+    root, out = Path(a.root), Path(a.out)
     if a.keep and out.is_file():
         print(f"{out} already exists; left as it is")
         return 0
-    notes = root / "release" / "notes" / f"v{a.version}.md"
-    notes_text = notes.read_text(encoding="utf-8") if notes.is_file() else ""
-    committed = root / "release" / "banners" / f"v{a.version}.svg"
-    if a.still and committed.is_file():
-        # A banner already in the repository, drawn or hand-edited, is the one
-        # people saw on the release page; the PNG shows the same.
-        svg = still(committed.read_text(encoding="utf-8"))
-        t = {"from": str(committed)}
-    else:
-        from release_page import areas, changes
-        log = Path(a.log).read_text(encoding="utf-8").splitlines() if a.log else []
-        t = banner_text(a.version, notes_text, areas(changes(log)), platforms=platform_list(a.platforms))
-        svg = render((root / TEMPLATE).read_text(encoding="utf-8"), t, a.still)
+    t = banner_text(a.version, read_notes(root, a.version), areas(changes(read_log(a.log))),
+                    platforms=platform_list(a.platforms))
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(svg, encoding="utf-8")
+    out.write_text(render((root / TEMPLATE).read_text(encoding="utf-8"), t), encoding="utf-8")
     print(f"{out}: {t}")
     return 0
 
