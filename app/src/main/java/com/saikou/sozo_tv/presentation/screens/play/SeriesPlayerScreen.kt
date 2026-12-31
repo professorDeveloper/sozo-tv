@@ -102,6 +102,7 @@ import com.saikou.sozo_tv.utils.Resource
 import com.saikou.sozo_tv.utils.VttSpriteThumbnailLoader
 import com.saikou.sozo_tv.utils.finishDeferred
 import com.saikou.sozo_tv.utils.gone
+import com.saikou.sozo_tv.utils.humanError
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.visible
 import kotlinx.coroutines.Dispatchers
@@ -556,6 +557,7 @@ class SeriesPlayerScreen : Fragment() {
         val reason = SourceReason.of(error)
         return when {
             reason is SourceReason.Reason.Said -> reason.text
+            reason is SourceReason.Reason.SiteDown -> requireContext().humanError(error)
             !isOnline() -> getString(R.string.error_no_internet)
             reason is SourceReason.Reason.NoVideo -> getString(R.string.player_error_no_video)
             else -> getString(R.string.player_error_load_episode)

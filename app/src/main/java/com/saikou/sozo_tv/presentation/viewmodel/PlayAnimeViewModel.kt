@@ -329,7 +329,7 @@ class PlayAnimeViewModel(
             epNum = episodeNum ?: -1
         )
         currentCoroutineContext().ensureActive()
-        if (options.isEmpty()) throw NoSuchElementException("No video options found")
+        if (options.isEmpty()) throw IllegalStateException("${SourceReason.NO_PLAYER}: the source named no link")
 
         (parser as? ExtensionParser)?.contentKind(mediaId)?.let {
             contentIsSeries = it.isSeries

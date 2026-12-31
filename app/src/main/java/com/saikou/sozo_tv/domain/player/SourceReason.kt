@@ -1,5 +1,7 @@
 package com.saikou.sozo_tv.domain.player
 
+import com.saikou.sozo_tv.engine.server.ApisozoException
+
 /**
  * The reason a source or our server gave, when it is one a viewer can read. Resolvers throw both
  * "VixSrc refused this device or network. Try another source." and "vidapi: invalid mediaRef";
@@ -9,6 +11,7 @@ object SourceReason {
 
     sealed class Reason {
         object NoVideo : Reason()
+        object SiteDown : Reason()
         data class Said(val text: String) : Reason()
     }
 
@@ -38,15 +41,23 @@ object SourceReason {
 
     fun of(error: Throwable?): Reason? {
         if (error == null || !speaks(error)) return null
+        val answer = error as? ApisozoException
+        if (answer?.sourceDown == true) return Reason.SiteDown
         val raw = error.message.orEmpty().trim().lineSequence().first().removePrefix("Error: ").trim()
-        val code = CODE.find(raw)?.groupValues?.get(1)
-        if (code != null && code in NO_VIDEO) return Reason.NoVideo
+        val code = answer?.code ?: CODE.find(raw)?.groupValues?.get(1)
+        // An answer that came through fine and is still a refusal: the source has nothing here.
+        val refused = answer?.status == 200
+        if (code in NO_VIDEO || (refused && code != null)) return Reason.NoVideo
 
         var text = raw.replace(CODE, "").replace(HTTP_ASIDE, "").replace(SPACES, " ")
         if (code != null) text = text.replace(SOURCE_ID, "").replaceFirstChar { it.uppercaseChar() }
         val readable = text.split(' ').size >= MIN_WORDS && text.first().isUpperCase() &&
             !OUR_SERVER.containsMatchIn(text) && !MACHINE.containsMatchIn(text)
-        return if (readable) Reason.Said(shorten(text)) else null
+        return when {
+            readable -> Reason.Said(shorten(text))
+            refused -> Reason.NoVideo
+            else -> null
+        }
     }
 
     private fun speaks(error: Throwable): Boolean =

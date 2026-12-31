@@ -2,6 +2,7 @@ package com.saikou.sozo_tv.player
 
 import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.player.SourceReason.Reason
+import com.saikou.sozo_tv.engine.server.ApisozoException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,6 +37,21 @@ class SourceReasonTest {
     fun `no video has its own words`() {
         assertEquals(Reason.NoVideo, SourceReason.of(RuntimeException("SOURCE_NO_PLAYER: vidapi has no player for tt1")))
         assertEquals(Reason.NoVideo, SourceReason.of(RuntimeException("Error: SOURCE_MOVED_TO_APP")))
+    }
+
+    @Test
+    fun `our server's code decides, not the English that came with it`() {
+        fun answer(status: Int, code: String?, message: String) =
+            SourceReason.of(ApisozoException(status, code, message))
+        assertEquals(Reason.NoVideo, answer(422, "SOURCE_NO_PLAYER", "This title has no player anywhere."))
+        assertEquals(Reason.NoVideo, answer(200, "SOURCE_UNAVAILABLE", "This source has nothing to play here."))
+        assertEquals(Reason.NoVideo, answer(200, null, "tioanime: every mirror is gone"))
+        assertEquals(Reason.Said("Every mirror is gone."), answer(200, null, "Every mirror is gone."))
+        assertEquals(
+            Reason.SiteDown,
+            SourceReason.of(ApisozoException.of(504, """{"message":"slow","code":"UPSTREAM_TIMEOUT"}""")),
+        )
+        assertNull(SourceReason.of(ApisozoException.of(503, null)))
     }
 
     @Test

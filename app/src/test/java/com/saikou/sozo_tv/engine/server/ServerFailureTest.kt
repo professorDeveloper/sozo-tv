@@ -87,6 +87,12 @@ class ServerFailureTest {
         assertEquals("SOURCE_AGE_GATE", e.code)
     }
 
+    @Test fun `a refusal without a reason is still known as one`() {
+        val host = FakeApisozo { _, _ -> """{"videoSources":[],"playable":false}""" }.host
+        val e = assertThrows(ApisozoException::class.java) { runBlocking { host.loadLinksJson("sv:films", "ref") } }
+        assertEquals("SOURCE_NO_PLAYER", e.code)
+    }
+
     @Test fun `a title that only answers with a slash still loads`() = runBlocking {
         val host = FakeApisozo { path, query ->
             if (!query["url"]!!.endsWith("/")) throw ApisozoException.of(404, null)

@@ -2,6 +2,7 @@ package com.saikou.sozo_tv.engine.server
 
 import android.content.Context
 import com.saikou.sozo_tv.domain.player.HistoryIdentity
+import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.engine.webjs.WebJsRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -334,9 +335,9 @@ class ServerHost(
     /** What to say when an answer that came through fine is that there is nothing to play. */
     private fun refusal(answer: JSONObject): ApisozoException? {
         if (answer.optBoolean("playable", true) || (answer.optJSONArray("videoSources")?.length() ?: 0) > 0) return null
-        val reason = unplayableReason(answer)
-        val code = reason?.takeIf(REASON_CODE::matches)
-        return ApisozoException(200, code, reason?.takeIf { code == null } ?: "This source has nothing to play here.")
+        val reason = unplayableReason(answer) ?: SourceReason.NO_PLAYER
+        val code = reason.takeIf(REASON_CODE::matches)
+        return ApisozoException(200, code, if (code == null) reason else "This source has nothing to play here.")
     }
 
     private fun usesJsCatalog(m: Meta?) = m?.scope == "all" && !m.extractorName.isNullOrEmpty()
