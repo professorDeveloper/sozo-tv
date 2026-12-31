@@ -241,8 +241,8 @@ def block_words(notes_text):
         shown = re.fullmatch(r"\*(?!\*)(.+)(?<!\*)\*", line)
         if line.lower().startswith("tagline:"):
             tagline = line.split(":", 1)[1].strip()
-        elif line.startswith("- "):
-            lines.append(line[2:].strip())
+        elif bullet := re.match(r"[-*+•]\s+(.+)", line):
+            lines.append(bullet.group(1))
         elif shown and not lines:
             tagline = shown.group(1).strip()
     return tagline, lines
@@ -463,6 +463,9 @@ def write_post(root, out, version, tag, notes_text, items, names, intro=""):
 
     out.mkdir(parents=True, exist_ok=True)
     tagline, lines = words(version, notes_text, items, intro, tagline_of(version, notes_text))
+    left = block_words(notes_text)[1][len(lines):]
+    if left:
+        print(f"::warning title=The post is full::left out: {' | '.join(plain(l) for l in left)}")
     post = caption(version, tagline, lines, tag, names)
     (out / "caption.html").write_text(post, encoding="utf-8")
     (out / "post.txt").write_text(caption_plain(post), encoding="utf-8")

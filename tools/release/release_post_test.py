@@ -171,6 +171,10 @@ class WordsTest(unittest.TestCase):
         edited = post.summary("Old", ["Old"]).replace("*Old*", "*New*").replace("- Old", "- **New** line")
         self.assertEqual(post.block_words(edited + BLOCK), ("New", ["**New** line"]))
 
+    def test_a_list_edited_by_hand_keeps_its_lines_whatever_the_bullet(self):
+        page = "<!-- summary -->\n*Out now.*\n\n* **One** more\n+ Two\n• Three\n- Four\n<!-- /summary -->"
+        self.assertEqual(post.block_words(page), ("Out now.", ["**One** more", "Two", "Three", "Four"]))
+
     def test_nothing_is_cut_with_dots(self):
         self.assertEqual(post.shorten("**One.** Two sentences. " + "word " * 60, 60), "**One.** Two sentences.")
         self.assertEqual(post.shorten("**Lead**, a clause, " + "word " * 60, 40), "**Lead**, a clause")
@@ -293,6 +297,14 @@ class BuildTest(Folder):
         self.assertEqual((self.root / "out/updater.txt").read_text(), "Edited in the draft.\n\n- **Louder** player")
         self.assertFalse((self.root / "out/banner.png").exists())
         self.assertTrue((self.root / "out/preview.html").is_file())
+
+    def test_lines_that_do_not_fit_are_named(self):
+        for count, said in ((post.MOST_LINES, False), (post.MOST_LINES + 1, True)):
+            with mock.patch.object(preview, "svg_to_png"), mock.patch("builtins.print") as printed:
+                post.write_post(self.root, self.root / "out", "1.2.0", "v1.2.0",
+                                post.summary("T", [f"Line {i}" for i in range(count)]), [], None)
+            out = "\n".join(str(c.args[0]) for c in printed.call_args_list)
+            self.assertEqual(f"left out: Line {post.MOST_LINES}" in out, said, out)
 
 
 FAKE_CURL = """#!{python}
