@@ -1030,7 +1030,7 @@ class SeriesPlayerScreen : Fragment() {
     private val playerListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             if (_binding == null) return
-            val audio = NativeTracks.audio(tracks)
+            val audio = NativeTracks.audio(tracks, requireContext().trackWords())
             controls.exoAudio.isVisible = audio.size > 1
             restoreCarriedTracks(tracks, audio)
             if (selectedAudio != null && audio.none { it.label == selectedAudio?.label }) {
@@ -1459,7 +1459,8 @@ class SeriesPlayerScreen : Fragment() {
         if (servers.size > 1) {
             out += Setting(
                 getString(R.string.player_server_title),
-                VideoOptionGroups.serverOf(options, model.currentSelectedVideoOptionIndex),
+                VideoOptionGroups.serverOf(options, model.currentSelectedVideoOptionIndex)
+                    .ifEmpty { getString(R.string.server_main) },
                 emptyList(),
             ) { showServerDialog() }
         }
@@ -1497,7 +1498,7 @@ class SeriesPlayerScreen : Fragment() {
             }
         }
 
-        val audio = p?.let { NativeTracks.audio(it.currentTracks) } ?: emptyList()
+        val audio = p?.let { NativeTracks.audio(it.currentTracks, requireContext().trackWords()) } ?: emptyList()
         if (audio.isNotEmpty()) {
             val playing = audio.firstOrNull { isPlaying(it) }
             out += Setting(
@@ -1670,7 +1671,7 @@ class SeriesPlayerScreen : Fragment() {
         val current = VideoOptionGroups.serverOf(options, model.currentSelectedVideoOptionIndex)
         val rows = servers.map { name ->
             VideoServersAdapter.ServerRow(
-                name = name,
+                name = name.ifEmpty { getString(R.string.server_main) },
                 qualities = VideoOptionGroups.indicesFor(options, name)
                     .mapNotNull { VideoOptionGroups.resolutionOf(options[it]) }
                     .distinct()
@@ -1679,7 +1680,8 @@ class SeriesPlayerScreen : Fragment() {
             )
         }
         VideoServerDialog(rows, servers.indexOf(current).coerceAtLeast(0)).apply {
-            setOnServerPicked { picked ->
+            setOnRowPicked { index ->
+                val picked = servers[index]
                 val now = model.currentSelectedVideoOptionIndex
                 pickOption(
                     if (picked == VideoOptionGroups.serverOf(options, now)) now
@@ -1740,7 +1742,7 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun showAudioDialog() {
         val p = player ?: return
-        val options = NativeTracks.audio(p.currentTracks)
+        val options = NativeTracks.audio(p.currentTracks, requireContext().trackWords())
         if (options.isEmpty()) return
         val rows = options.map { VideoServersAdapter.ServerRow(it.label, it.detail) }
         val current = selectedAudio?.let { chosen ->
@@ -1844,7 +1846,7 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun builtInSubtitles(tracks: Tracks? = player?.currentTracks): List<NativeTracks.Option> =
-        tracks?.let { all -> NativeTracks.text(all) { !SubtitleSideloader.isSideloaded(it.id) } }.orEmpty()
+        tracks?.let { all -> NativeTracks.text(all, requireContext().trackWords()) { !SubtitleSideloader.isSideloaded(it.id) } }.orEmpty()
 
     private fun currentSubtitleRow(builtIn: List<NativeTracks.Option>): Int {
         val chosen = selectedText?.let { NativeTracks.same(builtIn, it) }

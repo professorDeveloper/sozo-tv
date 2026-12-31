@@ -31,6 +31,6 @@ object VideoOptionGroups {
         RESOLUTION.find(option.resolution)?.value?.toIntOrNull()
             ?: RESOLUTION.find(option.quality)?.value?.toIntOrNull()
 
-    private fun VideoOption.serverName(): String =
-        fansub.trim().ifBlank { "Default" }
+    /** Blank for a server the source gave no name. */
+    private fun VideoOption.serverName(): String = fansub.trim()
 }

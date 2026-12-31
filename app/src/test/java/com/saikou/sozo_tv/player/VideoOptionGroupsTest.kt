@@ -55,7 +55,7 @@ class VideoOptionGroupsTest {
     @Test
     fun `a blank host name still groups under one label`() {
         val blanks = listOf(opt("", "1080p"), opt("   ", "720p"))
-        assertEquals(listOf("Default"), VideoOptionGroups.servers(blanks))
+        assertEquals(listOf(""), VideoOptionGroups.servers(blanks))
     }
 
     @Test
