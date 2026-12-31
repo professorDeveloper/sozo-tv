@@ -403,7 +403,11 @@ class MovieDetailsAdapter(
             // genres would simply be clipped off the end.
             genres.take(MAX_GENRE_CHIPS).forEach { container.addView(chip(it)) }
             // Episode count — only when known.
-            item.content.episodes?.let { if (it > 0) container.addView(chip("Episodes: $it")) }
+            item.content.episodes?.let {
+                if (it > 1 || (it == 1 && item.content.isSeries)) {
+                    container.addView(chip(container.context.getString(R.string.detail_episodes, it)))
+                }
+            }
             container.isVisible = container.childCount > 0
 
             binding.filmTitleTv.text = item.content.title
@@ -418,7 +422,8 @@ class MovieDetailsAdapter(
             if (claimInitialFocus) {
                 val first = if (unplayable == null) binding.watchButton else binding.findElsewhereButton
                 first.post {
-                    if (!binding.root.hasFocus()) first.requestFocus()
+                    // The grid hands its focus to Back as soon as the row is laid out.
+                    if (!binding.root.hasFocus() || binding.backBtn.hasFocus()) first.requestFocus()
                 }
             }
         }

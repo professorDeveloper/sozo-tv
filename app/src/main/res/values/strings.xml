@@ -23,7 +23,7 @@
     <string name="main_menu_home">Main</string>
     <string name="back">Back</string>
     <string name="back_to_main">Back to Main</string>
-    <string name="main_menu_filter">Filter Anime</string>
+    <string name="main_menu_filter">Genres</string>
     <string name="main_menu_tvgarden">Tv Garden</string>
     <string name="xatolik">Something went wrong. Please try again.</string>
     <string name="retry_loading_button">Retry</string>
@@ -253,7 +253,7 @@
     <string name="player_hint_seek">Seek</string>
     <string name="player_episode_meta">Episode %1$d</string>
     <string name="player_episode_meta_quality">Episode %1$d · %2$dp</string>
-    <string name="player_error_load_episode">Could not load this episode. Check your connection and try again.</string>
+    <string name="player_error_load_episode">Could not load the video. Check your connection and try again.</string>
     <string name="player_up_next_episode">Episode %1$d</string>
     <string name="meta_separator">•</string>
     <string name="history_continue_watching">Continue watching</string>
@@ -409,8 +409,6 @@
     <string name="garden_custom_list">Custom List</string>
     <string name="splash_setting_up_sources">Setting up sources…</string>
     <string name="no_stream_available">No stream available</string>
-    <string name="filter_anime">Filter Anime</string>
-    <string name="filter_movie">Filter Movie</string>
     <string name="media_is_loading">Media is loading..</string>
     <string name="episodes_are_loading">Episodes are loading..</string>
     <string name="character_age">Age: %1$s</string>
@@ -464,4 +462,5 @@
     <string name="unplayable_no_player">This source lists this title but has no player for it. Another source may still have it.</string>
     <string name="unplayable_other">There is nothing to play here right now. Another source may still have it.</string>
     <string name="account_delete_hint">To delete your account, open Sozo on your phone: Profile, then Delete account.</string>
+    <string name="detail_episodes">Episodes: %1$d</string>
 </resources>

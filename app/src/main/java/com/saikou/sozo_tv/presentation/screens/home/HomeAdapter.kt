@@ -390,7 +390,8 @@ class HomeAdapter :
     }
 
     class GenreViewHolder(binding: ItemCategoryBinding) : CardRowViewHolder(binding) {
-        fun bind(item: CategoryGenre) = show(item.name, item.list)
+        fun bind(item: CategoryGenre) =
+            show(itemView.context.getString(R.string.main_menu_filter), item.list)
     }
 
     class GenreItemViewHolder(private val binding: ItemGenreBinding) :
@@ -410,7 +411,8 @@ class HomeAdapter :
     }
 
     class HistoryViewHolder(binding: ItemCategoryBinding) : CardRowViewHolder(binding) {
-        fun bind(item: HistoryHome) = show(item.name, item.list)
+        fun bind(item: HistoryHome) =
+            show(itemView.context.getString(R.string.history_continue_watching), item.list)
     }
 
     class HistoryItemViewHolder(private val binding: EpisodeItemBinding) :

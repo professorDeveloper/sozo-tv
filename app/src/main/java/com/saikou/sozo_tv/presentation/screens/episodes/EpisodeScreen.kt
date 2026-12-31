@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import androidx.navigation.navOptions
 import androidx.recyclerview.widget.RecyclerView
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.adapters.EpisodeTabAdapter
@@ -136,7 +137,7 @@ class EpisodeScreen : Fragment() {
     }
 
     private fun bindLists() {
-        adapter.setOnItemClickedListener(::openEpisode)
+        adapter.setOnItemClickedListener { episode, index -> openEpisode(episode, index) }
         categoriesAdapter.setFocusedItemListener { _, index ->
             opened = null
             showPart(index, landOn = null)
@@ -193,7 +194,8 @@ class EpisodeScreen : Fragment() {
         }
     }
 
-    private fun openEpisode(episode: Data, index: Int) {
+    /** With [leave] this page goes away, so Back in the player leads to the title. */
+    private fun openEpisode(episode: Data, index: Int, leave: Boolean = false) {
         val media = currentMedia ?: return
         opened = EpisodeSpot(viewModel.part, episode.session, index)
         openedAt = System.currentTimeMillis()
@@ -207,7 +209,8 @@ class EpisodeScreen : Fragment() {
                 seriesMainId = media.link,
                 currentPage = viewModel.part + 1,
                 currentIndex = index
-            )
+            ),
+            if (leave) navOptions { popUpTo(R.id.episodeScreen) { inclusive = true } } else null
         )
     }
 
@@ -243,6 +246,10 @@ class EpisodeScreen : Fragment() {
                 is Resource.Success -> {
                     binding.loadingLayout.gone()
                     val episodes = result.data.data.orEmpty()
+                    if (viewModel.isLoneFilm(media, result.data)) {
+                        openEpisode(episodes.single(), 0, leave = true)
+                        return@observe
+                    }
                     val lastPage = result.data.last_page ?: 1
                     if (lastPage <= 1) binding.tabRv.gone()
                     else bindPartTabs(lastPage, result.data.total)

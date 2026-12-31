@@ -54,6 +54,10 @@ class EpisodeViewModel(
         }
     }
 
+    /** A film with one thing to play has nothing to choose from. */
+    fun isLoneFilm(media: ShowResponse, episodes: EpisodeData): Boolean =
+        isLoneFilm((parser as? ExtensionParser)?.contentKind(media.link)?.isSeries, episodes)
+
     /** The source the title at [mediaId] belongs to, or null for one saved before ids carried it. */
     fun providerOf(mediaId: Int): String? =
         ExtensionContentRegistry.resolve(mediaId)?.provider?.takeIf { it.isNotEmpty() }
@@ -84,3 +88,6 @@ class EpisodeViewModel(
         }
     }
 }
+
+internal fun isLoneFilm(isSeries: Boolean?, episodes: EpisodeData): Boolean =
+    isSeries == false && episodes.data?.size == 1 && (episodes.last_page ?: 1) <= 1
