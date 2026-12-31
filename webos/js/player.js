@@ -144,6 +144,11 @@
     var skips = [];
     var skipOn = null;
     var skipSince = 0;
+    var searchReq = null;
+    // What the online search found for this film or episode, and the language picked there, which the next
+    // episode keeps.
+    var found = null;
+    var foundBase = null;
     var toastTimer = null;
     var tickTimer = null;
     var leaveDialog = null;
@@ -325,7 +330,7 @@
       if (hls && hls.audioTracks && hls.audioTracks.length > 1) {
         return hls.audioTracks.map(function (t, i) {
           return {
-            label: Model.cleanText(t.name) || Model.cleanText(t.lang) || View.t('player.audioN', { n: i + 1 }),
+            label: audioName(t.name, t.lang, i),
             selected: hls.audioTrack === i,
             pick: function () { hls.audioTrack = i; }
           };
@@ -340,9 +345,13 @@
       return [];
     }
 
+    function audioName(name, language, i) {
+      return Subtitles.trackName(name, Sozo.I18n.get()) || Subtitles.trackName(language, Sozo.I18n.get()) || View.t('player.audioN', { n: i + 1 });
+    }
+
     function nativeAudioChoice(tracks, i) {
       return {
-        label: Model.cleanText(tracks[i].label) || Model.cleanText(tracks[i].language) || View.t('player.audioN', { n: i + 1 }),
+        label: audioName(tracks[i].label, tracks[i].language, i),
         selected: !!tracks[i].enabled,
         pick: function () {
           store.setSetting('audioLang', tracks[i].language || '');
@@ -369,7 +378,7 @@
       if (sourceCount > 1 || levelCount() > 1) {
         buttonsEl.appendChild(View.button(View.t('player.quality'), openQualityPanel, { icon: 'tune', fid: 'quality' }));
       }
-      if (subtitleTracks.length) {
+      if (subtitleTracks.length || question()) {
         buttonsEl.appendChild(View.button(View.t('player.subtitles'), openSubtitlePanel, { icon: 'subtitles', fid: 'subtitles' }));
       }
       if (audioChoices().length) {
@@ -530,21 +539,67 @@
         label: View.t('player.subOff'), selected: !subtitleOn,
         onOk: function () {
           store.setSetting('subtitle', 'off');
+          foundBase = null;
           setSubtitle(null);
           closePanel();
         }
       }];
       subtitleTracks.forEach(function (t) {
         items.push({
-          label: t.label, selected: subtitleOn === t,
+          label: Subtitles.shownLabel(t.label, Sozo.I18n.get()), selected: subtitleOn === t,
           onOk: function () {
-            store.setSetting('subtitle', t.base);
-            setSubtitle(t);
+            chooseSubtitle(t);
             closePanel();
           }
         });
       });
+      if (question()) items.push({ label: View.t('player.subOnline'), onOk: openOnlinePanel });
       openPanel(View.t('player.subtitles'), '', items, false, subtitleOn && !subtitleOn.embedded ? timingRow() : null);
+    }
+
+    function chooseSubtitle(t) {
+      store.setSetting('subtitle', t.base);
+      foundBase = found && found.tracks.indexOf(t) >= 0 ? t.base : null;
+      setSubtitle(t);
+    }
+
+    function question() {
+      return isLive ? null : Subtitles.question(request.title, request.year, request.isSerial ? ep || {} : null);
+    }
+
+    // cb(err), with the answer in found.
+    function searchOnline(cb) {
+      var q = question();
+      if (found || !q) { cb(null); return; }
+      if (searchReq) searchReq.abort();
+      searchReq = api.subtitles(q, Sozo.I18n.get(), function (err, res) {
+        searchReq = null;
+        if (!err) found = { name: res.name, tracks: Subtitles.online(res.body, Sozo.I18n.get()) };
+        cb(err);
+      });
+    }
+
+    function openOnlinePanel() {
+      var title = View.t('player.subOnline');
+      var back = { label: View.t('common.back'), onOk: openSubtitlePanel };
+      if (!found) openPanel(title, View.t('player.subSearching'), [back]);
+      var waiting = panel;
+      searchOnline(function (err) {
+        // Closed while the search was under way.
+        if (!open || !panel || panel !== waiting) return;
+        if (err) { openPanel(title, View.t('player.subSearchError'), [{ label: View.t('common.retry'), onOk: openOnlinePanel }, back]); return; }
+        if (!found.tracks.length) { openPanel(title, View.t('player.subNone'), [back]); return; }
+        openPanel(title, found.name, found.tracks.map(function (t) {
+          return {
+            label: Subtitles.shownLabel(t.label, Sozo.I18n.get()), selected: subtitleOn === t,
+            onOk: function () {
+              if (subtitleTracks.indexOf(t) < 0) subtitleTracks.push(t);
+              chooseSubtitle(t);
+              closePanel();
+            }
+          };
+        }));
+      });
     }
 
     function openAudioPanel() {
@@ -698,6 +753,14 @@
     function initSubtitles(body) {
       subtitleTracks = Subtitles.eligible(body, Sozo.I18n.get());
       setSubtitle(Subtitles.pickDefault(subtitleTracks, Sozo.I18n.get(), store.getSetting('subtitle', null)));
+      // The episode before had words from the search, so this one gets them in the same language.
+      if (subtitleOn || !foundBase) return;
+      searchOnline(function () {
+        var t = open && !subtitleOn && foundBase && found && found.tracks.filter(function (x) { return x.base === foundBase; })[0];
+        if (!t) return;
+        subtitleTracks.push(t);
+        setSubtitle(t);
+      });
     }
 
     // webOS mkv: the relay lists the file's text subtitles, and the TV's media pipeline draws the chosen one.
@@ -735,6 +798,12 @@
       var pick = Sozo.MediaTracks.pickAudio(langs, store.getSetting('audioLang', null), Sozo.I18n.get());
       if (pick < 0 || native[pick].enabled) return;
       for (var j = 0; j < native.length; j++) native[j].enabled = j === pick;
+    }
+
+    function dropSearch() {
+      if (searchReq) searchReq.abort();
+      searchReq = null;
+      found = null;
     }
 
     function dropSubtitleRequest() {
@@ -1109,6 +1178,7 @@
       skips = [];
       refreshSkip();
       dropSubtitleRequest();
+      dropSearch();
       cues = null;
       renderCue(0);
       subtitleTracks = [];
@@ -1410,6 +1480,7 @@
       toastTimer = null;
       cancelResolve();
       dropSubtitleRequest();
+      dropSearch();
       cues = null;
       cancelCountdown();
       closePanel();

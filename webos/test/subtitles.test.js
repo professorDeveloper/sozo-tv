@@ -107,3 +107,47 @@ test('a hostile cue just under the size cap parses at once', () => {
     assert.ok(Date.now() - t < 1500, 'took ' + (Date.now() - t) + ' ms');
   }
 });
+
+test('online search asks for the bare name, the season in it and the episode', () => {
+  const ep = (n, season) => ({ episode: n, season });
+  assert.deepEqual(Subtitles.question('Inception (2010) [HD]', 2010, null), { title: 'Inception', year: 2010, season: null, episode: null, later: false });
+  assert.deepEqual(Subtitles.question('Монолог фармацевта 3 сезон', 2026, ep(4)), { title: 'Монолог фармацевта', year: 2026, season: 3, episode: 4, later: true });
+  assert.equal(Subtitles.question('Doim birga 2-fasl', 2025, ep(1)).title, 'Doim birga');
+  assert.equal(Subtitles.question('Dark', 2017, ep(2, 3)).season, 3);
+  assert.equal(Subtitles.question('Season of the Witch', 2011, null).title, 'Season of the Witch');
+  // Nothing sure to ask: no name, a special, an episode with no number.
+  assert.equal(Subtitles.question('(2010)', 2010, null), null);
+  assert.equal(Subtitles.question('Dark', 2017, ep(1, 0)), null);
+  assert.equal(Subtitles.question('Dark', 2017, {}), null);
+});
+
+test('online search takes the title of the right year, and none rather than another film', () => {
+  const metas = [{ id: 'x1', releaseInfo: '2014' }, { id: 'tt1', releaseInfo: '2016' }, { id: 'tt2', releaseInfo: '2014' }, { id: 'tt3', releaseInfo: '2015' }];
+  const film = (year) => ({ title: 'A', year, season: null, episode: null });
+  assert.equal(Subtitles.match(metas, film(2014)).id, 'tt2');
+  assert.equal(Subtitles.match(metas, film(2017)).id, 'tt1');
+  assert.equal(Subtitles.match(metas, film(1999)), null);
+  assert.equal(Subtitles.match(metas, film(null)).id, 'tt1');
+  assert.equal(Subtitles.match(null, film(2014)), null);
+  // The source names the year of the season, the catalogue the year the series began.
+  const series = [{ id: 'tt5', releaseInfo: '2023-' }, { id: 'tt6', releaseInfo: '2026' }];
+  assert.equal(Subtitles.match(series, { title: 'A', year: 2026, season: 3, episode: 1, later: true }).id, 'tt5');
+  assert.equal(Subtitles.match(series, { title: 'A', year: 2026, season: 1, episode: 1 }).id, 'tt6');
+  // "Boqiylik yo'li" of 2025 was answered with a cooking show of 2021.
+  const other = [{ id: 'tt7', name: 'Waffles + Mochi', releaseInfo: '2021-2022' }];
+  assert.equal(Subtitles.match(other, { title: "Boqiylik yo'li", year: 2025, season: 1, episode: 1, later: false }), null);
+  assert.equal(Subtitles.match([{ id: 'tt8', name: 'Dark', releaseInfo: '2017-2020' }], { title: 'DARK', year: 2020, season: 3, episode: 1, later: false }).id, 'tt8');
+});
+
+test('what the search found is listed by the languages the viewer reads, in their own words', () => {
+  const item = (language, label, n) => ({ language, label, file: 'https://subs.test/' + language + (n || '') });
+  const body = { items: [item('eng', 'English'), item('fra', 'French'), item('rus', 'Russian'), item('rus', 'Russian \u00b7 2', 2), item('sqi', 'Albanian'), item('xxx', 'Klingon'), { language: 'uzb', file: 'http://127.0.0.1/a' }, null] };
+  assert.deepEqual(Subtitles.online(body, 'uz').map((t) => t.label), ['Russian', 'Russian 2', 'English', 'Albanian', 'French', 'Klingon']);
+  assert.deepEqual(Subtitles.online(body, 'uz').map((t) => Subtitles.shownLabel(t.label, 'uz')), ['Ruscha', 'Ruscha 2', 'Inglizcha', 'Albancha', 'Fransuzcha', 'Klingon']);
+  assert.equal(Subtitles.shownLabel('Russian 2', 'ru'), 'Русский 2');
+  assert.equal(Subtitles.shownLabel('Russian 2', 'en'), 'Russian 2');
+  assert.equal(Subtitles.trackName('hin', 'uz'), 'Hindcha');
+  assert.equal(Subtitles.trackName('Director\'s cut', 'uz'), 'Director\'s cut');
+  assert.equal(Subtitles.trackName(undefined, 'uz'), '');
+  assert.deepEqual(Subtitles.online(null, 'en'), []);
+});

@@ -1,5 +1,5 @@
 'use strict';
-// Skipping what the source marked.
+// Skipping what the source marked, and subtitles found online.
 const test = require('node:test');
 const assert = require('node:assert');
 const { openApp, closeBrowser, pressCode, press, back, waitFocus, shot, card, sleep } = require('./harness.js');
@@ -8,6 +8,7 @@ test.after(closeBrowser);
 
 const KEY = { ok: 13, left: 37, right: 39, up: 38, down: 40 };
 const SRC = { quality: 'a', videoUrl: 'https://cdn.test/a.mp4', type: 'mp4' };
+const SRT = (text) => '1\n00:00:00,000 --> 00:01:00,000\n' + text + '\n';
 const FILM = { title: 'Inception', year: 2010 };
 
 function routes(isSerial, media, extra) {
@@ -31,6 +32,7 @@ const playing = (page, min) => page.waitForFunction((m) => { const v = document.
 const at = (page) => page.evaluate(() => document.querySelector('video').currentTime);
 const seek = (page, t) => page.evaluate((x) => { document.querySelector('video').currentTime = x; }, t);
 const shown = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && e.offsetWidth > 0; }, sel);
+const cue = (page, text) => page.waitForFunction((t) => { const e = document.querySelector('.pl-subs-text'); return e && e.textContent === t; }, text, { timeout: 8000 });
 
 test('skip intro: OK jumps over it, the credits lead to the next episode, and an unmarked part offers nothing', async () => {
   const media = () => ({ videoSources: [SRC], skip: { intro: { start: 2, end: 20 }, outro: { start: 40, end: 60 } } });
@@ -86,3 +88,63 @@ async function openSubtitles(page) {
   await page.evaluate(() => window.Sozo.Nav.focus(Array.from(document.querySelectorAll('.pl-buttons .fc')).find((e) => e._fid === 'subtitles')));
   await pressCode(page, KEY.ok);
 }
+
+test('subtitles from the internet: found by title and year, chosen by remote, kept for the next episode', async () => {
+  const media = () => ({ videoSources: [SRC] });
+  const { page, log, context } = await openApp({
+    routes: routes(true, media, { subtitles: FOUND }),
+    media: (u) => (u.includes('cinemeta') ? { text: CINEMETA } : u.includes('subs.test') ? { text: SRT('Line of ' + u.split('/').pop()) } : 'clip')
+  });
+  await play(page);
+  assert.equal(log.external.some((u) => /cinemeta/.test(u)), false, 'nobody is asked before the viewer wants it');
+  await openSubtitles(page);
+  await waitFocus(page, /Off/);
+  await pressCode(page, KEY.down);
+  await waitFocus(page, /Find online/);
+  await pressCode(page, KEY.ok);
+  await waitFocus(page, /^English$/);
+  assert.equal(await page.evaluate(() => document.querySelector('.pl-panel-message').textContent), 'Inception');
+  await shot(page, 'subtitles-online');
+  const asked = log.api.filter((r) => /contents\/subtitles/.test(r.url)).map((r) => new URL(r.url).search);
+  assert.deepEqual(asked, ['?id=tt1&type=tv&season=1&episode=1&want=en']);
+  await pressCode(page, KEY.down);
+  await pressCode(page, KEY.down);
+  await waitFocus(page, /^Russian$/);
+  await pressCode(page, KEY.ok);
+  await cue(page, 'Line of ru-1');
+  await waitFocus(page, /Subtitles/);
+  await pressCode(page, KEY.left);
+  await waitFocus(page, /Next/);
+  await pressCode(page, KEY.ok);
+  await cue(page, 'Line of ru-2');
+  assert.deepEqual(log.errors, []);
+  await context.close();
+});
+
+test('subtitles from the internet: nothing found and no answer are said, and Back leads to the film', async () => {
+  let fail = true;
+  const media = () => ({ videoSources: [SRC] });
+  const { page, log, context } = await openApp({
+    routes: routes(false, media, { subtitles: () => ({ body: { items: [] } }) }), locale: 'uz-UZ',
+    media: (u) => (u.includes('cinemeta') ? (fail ? { text: 'no', status: 404 } : { text: CINEMETA }) : 'clip')
+  });
+  await waitFocus(page, /Inception/);
+  await press(page, 'Enter');
+  await waitFocus(page, /Ko'rish/);
+  await press(page, 'Enter');
+  await playing(page, 0.3);
+  await openSubtitles(page);
+  await pressCode(page, KEY.down);
+  await waitFocus(page, /Internetdan topish/);
+  await pressCode(page, KEY.ok);
+  await page.waitForFunction(() => /Qidirib bo'lmadi/.test(document.querySelector('.pl-panel').textContent));
+  await waitFocus(page, /Qayta/);
+  fail = false;
+  await pressCode(page, KEY.ok);
+  await page.waitForFunction(() => /subtitr topilmadi/.test(document.querySelector('.pl-panel').textContent));
+  await back(page);
+  assert.equal(await shown(page, '.pl-panel'), false);
+  assert.equal(await page.evaluate(() => window.Sozo.Player.isOpen()), true);
+  assert.deepEqual(log.errors, []);
+  await context.close();
+});

@@ -281,6 +281,36 @@ test('episodes ask for page, size and sort', () => {
   assert.match(h.calls[0].url, /page=2&size=100&sort=asc/);
 });
 
+test('subtitles: the title goes to the catalogue and nothing more, its id to the API', () => {
+  const h = harness([
+    { body: { metas: [{ id: 'tt1375666', name: 'Inception', releaseInfo: '2010' }] } },
+    { body: { items: [{ language: 'eng', file: 'https://subs.test/1' }] } }
+  ]);
+  let got = null;
+  h.api.subtitles({ title: 'Inception & co', year: 2010, season: null, episode: null }, 'uz', (err, res) => { got = [err, res]; });
+  assert.equal(h.calls[0].url, 'https://v3-cinemeta.strem.io/catalog/movie/top/search=Inception%20%26%20co.json');
+  // Any other header would make the browser ask the catalogue for leave first.
+  assert.deepEqual(Object.keys(h.calls[0].headers).sort(), ['Accept', 'Accept-Language']);
+  assert.equal(h.calls[1].url, Api.BASE + '/contents/subtitles?id=tt1375666&type=movie&want=uz');
+  assert.equal(got[0], null);
+  assert.equal(got[1].name, 'Inception');
+  assert.equal(got[1].body.items.length, 1);
+});
+
+test('subtitles: an episode is asked for by season and number, an unknown title ends the search, and it can be dropped', () => {
+  const h = harness([{ body: { metas: [{ id: 'tt7', name: 'Dark', releaseInfo: '2017-2020' }] } }, { body: { items: [] } }, { body: { metas: [] } }, { hang: true }]);
+  h.api.subtitles({ title: 'Dark', year: 2017, season: 2, episode: 3 }, 'ru', () => {});
+  assert.match(h.calls[0].url, /\/series\/top\/search=Dark\.json$/);
+  assert.match(h.calls[1].url, /\?id=tt7&type=tv&season=2&episode=3&want=ru$/);
+  let none = null;
+  h.api.subtitles({ title: 'Qora hayot', year: 2023, season: null, episode: null }, 'uz', (err, res) => { none = res; });
+  assert.deepEqual(none, { name: '', body: null });
+  let called = false;
+  h.api.subtitles({ title: 'Later', year: null, season: null, episode: null }, 'uz', () => { called = true; }).abort();
+  assert.equal(h.calls[3].aborted, true);
+  assert.equal(called, false);
+});
+
 test('reasons the sources are known to give are told in the viewer\'s language', () => {
   // As the providers and resolvers of sozo-backend word them.
   const said = {

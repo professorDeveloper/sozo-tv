@@ -5,6 +5,8 @@
   var BASE = 'https://apisozo.azamov.me/api';
   var TIMEOUT = 30000;
   var MEDIA_TIMEOUT = 75000;
+  // Finds the IMDb id of a title, which is what subtitles are filed under. It is told the title and nothing else.
+  var TITLES = 'https://v3-cinemeta.strem.io/catalog/';
   var FORBIDDEN_PARAMS = { nsfw: true, adult: true };
 
   function buildUrl(base, path, params) {
@@ -184,13 +186,16 @@
       return { abort: function () { settled = true; if (timer !== null) clearT(timer); try { xhr.abort(); } catch (e) { return; } } };
     }
 
-    // cb(err, data) is called once, never after abort().
     function get(path, params, opts, cb) {
+      return ask(buildUrl(base, path, params), opts, cb);
+    }
+
+    // cb(err, data) is called once, never after abort().
+    function ask(url, opts, cb) {
       var aborted = false;
       var current = null;
       var waiter = null;
       var timeoutMs = (opts && opts.timeout) || TIMEOUT;
-      var url = buildUrl(base, path, params);
 
       function attempt(n) {
         if (!online()) {
@@ -261,6 +266,20 @@
       },
       episodes: function (provider, url, page, cb) {
         return withSlashRetry('episodes', provider, url, { page: page, size: 100, sort: 'asc' }, function (d) { return !d; }, cb);
+      },
+      // q comes from Subtitles.question. cb(err, {name, body}), with body null when the title is not known.
+      subtitles: function (q, want, cb) {
+        var handle = { abort: function () { handle.inner.abort(); } };
+        var film = q.season === null;
+        handle.inner = ask(TITLES + (film ? 'movie' : 'series') + '/top/search=' + encodeURIComponent(q.title) + '.json', null, function (err, found) {
+          if (err) { cb(err); return; }
+          var hit = Sozo.Subtitles.match(found.metas, q);
+          if (!hit) { cb(null, { name: '', body: null }); return; }
+          handle.inner = get('subtitles', { id: hit.id, type: film ? 'movie' : 'tv', season: q.season, episode: q.episode, want: want }, null, function (err2, body) {
+            cb(err2, err2 ? null : { name: Sozo.Model.cleanText(hit.name), body: body });
+          });
+        });
+        return handle;
       },
       media: function (provider, ref, lang, cb) {
         return get('media', { provider: provider, ref: ref, lang: lang }, { timeout: MEDIA_TIMEOUT }, function (err, data) {
