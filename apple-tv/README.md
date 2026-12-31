@@ -1,8 +1,8 @@
 # Sozo TV for Apple TV
 
-Native tvOS client built with SwiftUI and AVKit. It deliberately consumes only the Sozo REST
-content contract; Android-only CloudStream/Aniyomi binaries and downloaded executable code are
-not loaded on Apple TV.
+Native tvOS client built with SwiftUI and AVKit. It reads the Sozo REST content contract and,
+unless the build setting below is `NO`, downloads and runs the source scripts that the Sozo API
+serves. Android-only CloudStream/Aniyomi binaries are not loaded on Apple TV.
 
 Generate/open the project:
 
@@ -13,6 +13,53 @@ open SozoTV.xcodeproj
 
 Set a Development Team for device builds. Simulator builds use ad-hoc signing, including the application identifier needed by Keychain.
 Do not set `CODE_SIGNING_ALLOWED=NO`: that launches but breaks real credential storage.
+
+## Source scripts run on the Apple TV
+
+Some sources, the default one (VixSrc, id `vidapi`) among them, refuse Sozo's server and only
+answer a viewer's own internet address. For those the app does what the phone and Android TV
+apps do: it runs the source's script itself.
+
+**What is loaded.** JavaScript text: the shared helpers (`/api/extractors/runtime`) and one
+script per source (`/api/extractors/<name>`). They are the same files the phone app uses. They
+can change on the server without an app update.
+
+**From where.** Only from the Sozo API, over https, without the account token. Each file is
+kept in the app's Caches folder by name and version, and a new version replaces the old one.
+
+**How it runs.** In JavaScriptCore, which is part of tvOS, one context per source, away from
+the main thread. A script gets a fetch function, timers, `URL` and base64 helpers. It cannot
+read the Sozo token, the profile, files or another source's cookies, and it cannot open
+addresses on the home network. A page is limited to 8 MB and 40 seconds; a call to 45 seconds
+for links and 60 for titles. Leaving the page stops it. A script stuck in an endless loop is
+given up at the same limits, but JavaScriptCore has no public way to stop its thread, which
+keeps running until the app closes.
+
+**Which sources.** The API's `mode` decides. `server`: nothing runs here. `hybrid`: titles come
+from the server; links are resolved on the Apple TV first, then on the server. `client`: titles
+and links both come from the script. Sources that need a web page, or that only give files
+AVPlayer cannot open (MKV, torrents, web pages), are left out, and the Sources screen lists each
+one with the reason. That list of formats is `SourceRouting.unplayable`.
+
+### Turning it off for a store build
+
+One line in `project.yml`, followed by `xcodegen generate`:
+
+```yaml
+SOZO_DEVICE_RESOLVERS: "NO"
+```
+
+The script host is then not compiled in, JavaScriptCore is not linked, and only `server`
+sources are shown. New profiles start with the first of those instead of VixSrc. The value in the
+repository is `YES`, and `scripts/release.sh` builds whatever the file says, so set it before
+archiving a build for App Review.
+
+**A decision for the owner.** App Store Review Guideline 2.5.2 says an app may not download or
+run code that introduces or changes its features. Scripts fetched from our API and run in
+JavaScriptCore may be judged to do that, and a build with `YES` can be rejected for it. Whoever
+submits the app decides between `NO` and submitting with `YES` and describing it to App Review.
+The Sources screen tells viewers that scripts run on the device; keep it that way, and do not
+switch this by server flag or date.
 
 ## Profiles and Liquid Glass
 
@@ -28,7 +75,7 @@ Liquid Glass uses the native SwiftUI API on tvOS 26 and later. Older versions an
 Transparency use solid surfaces; Reduce Motion disables focus scaling. Focus decoration
 uses a short transition without continuously animating full-screen blur.
 
-Apple TV uses server-provided sources and AVKit. Android CloudStream/Aniyomi extensions,
+Playback uses AVKit. Android CloudStream/Aniyomi extensions,
 Android offline downloads and mpv shaders are not portable to this client. AniList/MAL
 linking remains on mobile; this screen explains that rather than copying mobile credentials.
 A quality limit selects available resolution; it does not upscale an SD source.
@@ -48,7 +95,9 @@ and URLProtocol responses; it cannot send requests to production. The tests driv
 Remote focus system. Release builds do not include the fixture implementation.
 
 Run `scripts/check-profiles.sh` for the Foundation checks covering session transport,
-profile settings, history payloads, provider envelopes, playable-source/quality policy and request cancellation. Their sources live in `Tests/`. A physical Apple TV/TestFlight build requires a developer signing team and separate
+profile settings, history payloads, provider envelopes, playable-source/quality policy and request cancellation. They also run a
+made-up source on a copy of the real script helpers (`Tests/SourceResolver/runtime.js`, taken
+from `/api/extractors/runtime`, version 2) against a fake network. Their sources live in `Tests/`. A physical Apple TV/TestFlight build requires a developer signing team and separate
 on-device verification; a simulator pass is not device certification.
 
 ### Remote PIN controls
@@ -75,6 +124,12 @@ iframe pages, DASH manifests and other formats AVKit cannot open. Direct movie s
 headers survive the episode endpoint. Remembered source choices and maximum quality are
 scoped to the active profile; HLS adapts within the configured cap.
 
+When a link does not play, the player goes on by itself: up to three links, then one fresh
+resolve and up to two more, keeping the position. A link that ran for a minute or more and then
+stopped has usually expired, so it is renewed first. The error appears after that, with the
+source's own reason when it gave one. Without an internet connection the error appears at once.
+Plain http video is refused by App Transport Security, so those links are not offered.
+
 Artwork is downsampled off the main thread with bounded memory/disk caches and stable
 placeholder geometry. Native glass containers group nearby controls; content panels remain
 readable solid surfaces. Siri Remote tests cover navigation between the header/grid, search
@@ -100,8 +155,8 @@ error without stopping the video.
 ## Source catalog and featured banners
 
 The Home source control and profile Sources destination open the same full-screen catalog.
-Search, category and language filters run locally. Duplicate/empty source IDs and phone-only
-providers are excluded from selectable cards. Refresh reloads metadata. Selecting a source
+Search, category and language filters run locally. Duplicate/empty source IDs are dropped, and
+sources that cannot work here are listed below the cards with the reason. Refresh reloads metadata. Selecting a source
 checks its Home endpoint before saving the profile preference; an error keeps the previous
 choice and explains how to retry. A successful catalog check is not a guarantee that every
 external video is playable. Source changes are synchronized again when Home appears. New profiles prefer VidAPI when available; an explicitly saved source keeps priority.
