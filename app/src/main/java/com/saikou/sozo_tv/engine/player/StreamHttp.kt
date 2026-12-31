@@ -46,7 +46,7 @@ class StreamHttp(context: Context) {
             if (!resp.isSuccessful) Log.w("PlayerHttp", "${resp.code} ${req.url}")
             resp
         }
-        .connectTimeout(STREAM_TIMEOUT_S, TimeUnit.SECONDS)
+        .connectTimeout(STREAM_CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(STREAM_TIMEOUT_S, TimeUnit.SECONDS)
         .cookieJar(AndroidCookieJar())
         .addInterceptor(cloudflare)
@@ -83,6 +83,9 @@ class StreamHttp(context: Context) {
 
     private companion object {
         const val STREAM_TIMEOUT_S = 30L
+
+        /** The player asks a silent host four times before another link gets its turn. */
+        const val STREAM_CONNECT_TIMEOUT_S = 12L
         const val SUBTITLE_TIMEOUT_S = 10L
     }
 }

@@ -5,6 +5,8 @@ import android.animation.ObjectAnimator
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -76,7 +78,10 @@ import com.saikou.sozo_tv.domain.player.AutoAdvance
 import com.saikou.sozo_tv.domain.player.EpisodeLookup
 import com.saikou.sozo_tv.domain.player.NativeQualities
 import com.saikou.sozo_tv.domain.player.NativeTracks
+import com.saikou.sozo_tv.domain.player.PlaybackMark
 import com.saikou.sozo_tv.domain.player.PlayerErrorPolicy
+import com.saikou.sozo_tv.domain.player.RecoveryLadder
+import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.player.SubtitleChoice
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
@@ -151,6 +156,7 @@ class SeriesPlayerScreen : Fragment() {
     private var selectedNativeQuality: NativeQualities.Variant? = null
     private var selectedAudio: NativeTracks.Option? = null
     private var selectedText: NativeTracks.Option? = null
+    private var carried: CarriedTracks? = null
     private var subtitlesEnabled = true
     private var extractorSubtitles: List<SubTitle> = emptyList()
     private var onlineSubtitles: List<SubTitle> = emptyList()
@@ -161,9 +167,16 @@ class SeriesPlayerScreen : Fragment() {
 
     private var playbackSpeed = 1.0f
     private var currentResizeIdx = 0
-    private var autoSwitches = 0
-    private val failedSourceUrls = mutableSetOf<String>()
     private var errorRetry: (() -> Unit)? = null
+
+    private val mark = PlaybackMark()
+    private var playWhenLoaded = false
+
+    /** The link on its way was asked for by the player, not picked by the viewer. */
+    private var recovering = false
+
+    /** The link still playing while the one the viewer picked is being opened. */
+    private var pickedFrom: Int? = null
 
     private var upNextShown = false
     private var upNextCancelled = false
@@ -326,7 +339,6 @@ class SeriesPlayerScreen : Fragment() {
             retry?.invoke()
         }
         e.errorSwitchSource.setOnClickListener {
-            hideError()
             val servers = VideoOptionGroups.servers(model.videoOptionsData.value.orEmpty())
             if (servers.size > 1) showServerDialog() else showQualityDialog()
         }
@@ -425,7 +437,7 @@ class SeriesPlayerScreen : Fragment() {
                 }
 
                 is Resource.Error -> showError(
-                    getString(R.string.player_error_load_episode),
+                    failureText(res.throwable),
                     canSwitch = false,
                 ) {
                     model.getAllEpisodeByPage(
@@ -485,10 +497,10 @@ class SeriesPlayerScreen : Fragment() {
                     hideLoading()
                     val servers = VideoOptionGroups.servers(model.videoOptionsData.value.orEmpty())
                     showError(
-                        getString(R.string.player_error_load_episode),
+                        failureText(res.throwable),
                         canSwitch = servers.size > 1,
                         titleRes = R.string.player_error_title_load,
-                    ) { requestEpisode() }
+                    ) { retryEpisode() }
                 }
 
                 else -> Unit
@@ -497,26 +509,54 @@ class SeriesPlayerScreen : Fragment() {
 
         model.currentQualityEpisode.observe(viewLifecycleOwner) { res ->
             when (res) {
-                Resource.Loading -> showToast(switchingLabel())
+                Resource.Loading -> if (!recovering) showToast(switchingLabel())
 
                 is Resource.Success -> {
                     if (res === handledQuality) return@observe
                     handledQuality = res
-                    playQualityVideo(res.data)
+                    pickedFrom = null
+                    if (initialOpen || switchingEpisode) startPlayback(res.data)
+                    else playQualityVideo(res.data)
+                    recovering = false
                 }
 
                 is Resource.Error -> {
                     hideToast()
-                    val servers = VideoOptionGroups.servers(model.videoOptionsData.value.orEmpty())
+                    recovering = false
+                    val playing = pickedFrom?.takeIf { videoAlive() }
+                    pickedFrom = null
+                    if (playing != null) {
+                        model.currentSelectedVideoOptionIndex = playing
+                        showToast(getString(R.string.quality_switch_failed))
+                        return@observe
+                    }
+                    showBuffering(false)
                     showError(
-                        getString(R.string.quality_switch_failed),
-                        canSwitch = servers.size > 1,
-                    ) { restartCurrent() }
+                        failureText(res.throwable),
+                        canSwitch = model.videoOptionsData.value.orEmpty().size > 1,
+                    ) { retryEpisode() }
                 }
 
                 else -> Unit
             }
         }
+    }
+
+    private fun failureText(error: Throwable): String {
+        val reason = SourceReason.of(error)
+        return when {
+            reason is SourceReason.Reason.Said -> reason.text
+            !isOnline() -> getString(R.string.error_no_internet)
+            reason is SourceReason.Reason.NoVideo -> getString(R.string.player_error_no_video)
+            else -> getString(R.string.player_error_load_episode)
+        }
+    }
+
+    private fun isOnline(): Boolean {
+        val manager = context?.getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = manager.activeNetwork ?: return false
+        return manager.getNetworkCapabilities(network)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
     private fun switchingLabel(): String {
@@ -634,6 +674,9 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun requestEpisode(isHistory: Boolean = false) {
+        mark.clear()
+        recovering = false
+        pickedFrom = null
         model.getCurrentEpisodeVodAnime(
             currentReference(), args.seriesMainId, isHistory, currentSourceNumber()
         )
@@ -723,8 +766,7 @@ class SeriesPlayerScreen : Fragment() {
         selectedNativeQuality = null
         selectedAudio = null
         selectedText = null
-        autoSwitches = 0
-        failedSourceUrls.clear()
+        carried = null
         onlineSubtitles = emptyList()
 
         adoptSubtitleList(vod.subtitleList.orEmpty())
@@ -754,35 +796,120 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun playQualityVideo(vod: VodMovieResponse) {
         val p = ensurePlayer()
+        if (recovering && p.isPlaying) return
+        val resume = resumePosition()
         currentVod = vod
         http.headers = vod.header
-        val resume = p.currentPosition.coerceAtLeast(0L)
+        hideError()
         stopProgressTracking()
+        // A server or quality the viewer picked replaces the old quality; a dead link does not.
+        carryTracks(keepQuality = recovering)
         adoptSubtitleList(vod.subtitleList.orEmpty())
+        p.stop()
+        p.clearMediaItems()
+        loadSource(vod, resume, autoPlay = if (recovering) null else true)
+    }
+
+    private fun resumePosition(): Long {
+        player?.let { mark.seen(it.currentPosition, it.duration) }
+        return mark.positionMs
+    }
+
+    /** What the viewer chose on another link of this episode, for as long as it is not offered. */
+    private data class CarriedTracks(
+        val quality: NativeQualities.Variant?,
+        val audio: NativeTracks.Option?,
+        val text: NativeTracks.Option?,
+    )
+
+    private fun carryTracks(keepQuality: Boolean) {
+        carried = CarriedTracks(
+            quality = if (keepQuality) selectedNativeQuality ?: carried?.quality else null,
+            audio = selectedAudio ?: carried?.audio,
+            text = selectedText ?: carried?.text,
+        )
         selectedNativeQuality = null
         selectedAudio = null
         selectedText = null
-        p.stop()
-        p.clearMediaItems()
-        loadSource(vod, resume, autoPlay = true)
     }
 
-    private fun restartCurrent() {
-        val vod = currentVod ?: return requestEpisode()
-        val p = ensurePlayer()
-        val resume = p.currentPosition.coerceAtLeast(0L)
-        p.stop()
-        p.clearMediaItems()
-        loadSource(vod, resume, autoPlay = true)
+    private fun restoreCarriedTracks(tracks: Tracks, audio: List<NativeTracks.Option>) {
+        val was = carried ?: return
+        if (selectedNativeQuality == null) {
+            was.quality?.let { NativeQualities.same(NativeQualities.of(tracks), it) }?.let {
+                selectedNativeQuality = it
+                applyNativeQuality()
+            }
+        }
+        if (selectedAudio == null) {
+            was.audio?.let { NativeTracks.same(audio, it) }?.let {
+                selectedAudio = it
+                applyTrack(C.TRACK_TYPE_AUDIO, it)
+            }
+        }
+        if (selectedText == null && subtitlesEnabled) {
+            was.text?.let { NativeTracks.same(embeddedTextTracks(), it) }?.let {
+                selectedText = it
+                applyTrack(C.TRACK_TYPE_TEXT, it)
+            }
+        }
     }
 
+    /** Retry asks the source for new links: the old ones are what just failed. */
+    private fun retryEpisode() {
+        hideError()
+        if (currentVod == null || initialOpen || switchingEpisode) return requestEpisode()
+        player?.playWhenReady = true
+        model.recovery.retry(
+            model.videoOptionsData.value.orEmpty(), model.currentSelectedVideoOptionIndex
+        )
+        refreshLinks()
+    }
+
+    private fun refreshLinks() {
+        announceRecovery(R.string.player_refreshing_link)
+        model.refreshLinks(currentReference(), args.seriesMainId, currentSourceNumber())
+    }
+
+    private fun announceRecovery(@StringRes text: Int) {
+        recovering = true
+        val b = _binding ?: return
+        if (b.loadingLayout.isVisible) {
+            b.loadingText.setText(text)
+        } else {
+            showToast(getString(text))
+            showBuffering(true)
+        }
+    }
+
+    private fun videoAlive(): Boolean =
+        player?.let { it.playbackState != Player.STATE_IDLE } == true
+
+    /** The viewer's own pick. One that fails while a video plays leaves that video playing. */
+    private fun pickOption(target: Int) {
+        val current = model.currentSelectedVideoOptionIndex
+        if (target == current) {
+            if (binding.playerError.root.isVisible) retryEpisode()
+            return
+        }
+        hideError()
+        recovering = false
+        pickedFrom = if (videoAlive()) pickedFrom ?: current else null
+        model.recovery.reset()
+        model.currentSelectedVideoOptionIndex = target
+        model.updateQualityByIndex(fallback = pickedFrom == null)
+    }
+
+    /** [autoPlay] null leaves play and pause as they are when the source is ready. */
     private fun loadSource(
         vod: VodMovieResponse,
         startAt: Long,
-        autoPlay: Boolean,
+        autoPlay: Boolean?,
         then: () -> Unit = {},
     ) {
         loadJob?.cancel()
+        mark.moveTo(startAt)
+        playWhenLoaded = autoPlay == true
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
             val source = try {
                 withContext(Dispatchers.IO) {
@@ -804,8 +931,9 @@ class SeriesPlayerScreen : Fragment() {
             selectedText?.let { applyTrack(C.TRACK_TYPE_TEXT, it) }
             if (playbackSpeed != 1.0f) p.setPlaybackSpeed(playbackSpeed)
             p.prepare()
-            if (startAt > 0) p.seekTo(startAt)
-            p.playWhenReady = autoPlay
+            // The viewer may have moved while the source was being prepared.
+            mark.positionMs.takeIf { it > 0 }?.let(p::seekTo)
+            autoPlay?.let { p.playWhenReady = it }
             reportSubtitleFailure()
             then()
         }
@@ -822,6 +950,7 @@ class SeriesPlayerScreen : Fragment() {
             dialog.dismiss()
             viewLifecycleOwner.lifecycleScope.launch {
                 model.removeHistory(args.id)
+                mark.moveTo(0)
                 player?.seekTo(0)
                 player?.play()
             }
@@ -873,6 +1002,7 @@ class SeriesPlayerScreen : Fragment() {
             if (_binding == null) return
             val audio = NativeTracks.audio(tracks)
             controls.exoAudio.isVisible = audio.size > 1
+            restoreCarriedTracks(tracks, audio)
             if (selectedAudio != null && audio.none { it.label == selectedAudio?.label }) {
                 selectedAudio = null
             }
@@ -923,6 +1053,7 @@ class SeriesPlayerScreen : Fragment() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) mark.moveTo(newPosition.positionMs)
             player?.let { updateRemaining(it.currentPosition, it.duration) }
         }
 
@@ -996,27 +1127,38 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun handlePlaybackError(error: PlaybackException) {
+        // The link the viewer picked meanwhile is still being opened and replaces this one.
+        if (pickedFrom != null) return showBuffering(true)
         val options = model.videoOptionsData.value.orEmpty()
         val kind = PlayerErrorPolicy.kindOf(error.errorCode)
-        options.getOrNull(model.currentSelectedVideoOptionIndex)?.let { failedSourceUrls.add(it.videoUrl) }
-        val next = if (kind == PlayerErrorPolicy.Kind.CODEC || kind == PlayerErrorPolicy.Kind.SOURCE)
-            com.saikou.sozo_tv.domain.player.SourceSelection.next(options,
-                model.currentSelectedVideoOptionIndex, failedSourceUrls, kind == PlayerErrorPolicy.Kind.CODEC)
-        else null
-        if (next != null) {
-            autoSwitches++
-            model.currentSelectedVideoOptionIndex = next
-            showToast(getString(R.string.player_switching_source))
-            model.updateQualityByIndex(rememberChoice = false)
-            return
+        val step = model.recovery.failed(
+            kind, options, model.currentSelectedVideoOptionIndex, isOnline()
+        )
+        when (step) {
+            is RecoveryLadder.Step.OtherLink -> {
+                model.currentSelectedVideoOptionIndex = step.index
+                announceRecovery(
+                    if (kind == PlayerErrorPolicy.Kind.CODEC) R.string.player_switching_source
+                    else R.string.player_trying_next_link
+                )
+                model.updateQualityByIndex(rememberChoice = false)
+            }
+
+            RecoveryLadder.Step.FreshLinks -> refreshLinks()
+
+            RecoveryLadder.Step.Offline ->
+                showError(getString(R.string.error_no_internet), canSwitch = false) { retryEpisode() }
+
+            RecoveryLadder.Step.GiveUp -> {
+                val message = when (kind) {
+                    PlayerErrorPolicy.Kind.CODEC -> R.string.player_error_codec
+                    PlayerErrorPolicy.Kind.SOURCE -> R.string.player_error_source
+                    PlayerErrorPolicy.Kind.NETWORK -> R.string.player_error_network
+                    PlayerErrorPolicy.Kind.GENERIC -> R.string.player_error_generic
+                }
+                showError(getString(message), canSwitch = options.size > 1) { retryEpisode() }
+            }
         }
-        val message = when (kind) {
-            PlayerErrorPolicy.Kind.CODEC -> R.string.player_error_codec
-            PlayerErrorPolicy.Kind.SOURCE -> R.string.player_error_source
-            PlayerErrorPolicy.Kind.NETWORK -> R.string.player_error_network
-            PlayerErrorPolicy.Kind.GENERIC -> R.string.player_error_generic
-        }
-        showError(getString(message), options.size > 1) { failedSourceUrls.clear(); restartCurrent() }
     }
 
     private fun showEndCard() {
@@ -1157,6 +1299,8 @@ class SeriesPlayerScreen : Fragment() {
                 val duration = p.duration
                 updateRemaining(position, duration)
                 if (p.isPlaying && !switchingEpisode) {
+                    mark.seen(position, duration)
+                    model.recovery.played(1000)
                     if (AutoAdvance.shouldStart(position, duration, upNextShown || upNextCancelled)) {
                         showUpNext()
                     }
@@ -1314,6 +1458,7 @@ class SeriesPlayerScreen : Fragment() {
                 selectedNativeQuality?.let { "${it.height}p" } ?: getString(R.string.quality_auto),
                 rows,
             ) { i ->
+                carried = carried?.copy(quality = null)
                 selectedNativeQuality = if (i == 0) null else variants.getOrNull(i - 1)
                 applyNativeQuality()
             }
@@ -1333,6 +1478,7 @@ class SeriesPlayerScreen : Fragment() {
                     SettingRow(it.label, it.detail, ticked = it == (selectedAudio ?: playing))
                 },
             ) { i ->
+                carried = carried?.copy(audio = null)
                 selectedAudio = audio.getOrNull(i)
                 rememberAudioChoice(selectedAudio)
                 applyTrack(C.TRACK_TYPE_AUDIO, selectedAudio)
@@ -1528,20 +1674,18 @@ class SeriesPlayerScreen : Fragment() {
         }
         VideoServerDialog(rows, servers.indexOf(current).coerceAtLeast(0)).apply {
             setOnServerPicked { picked ->
-                val target = VideoOptionGroups.switchTo(
-                    options, model.currentSelectedVideoOptionIndex, picked,
+                val now = model.currentSelectedVideoOptionIndex
+                pickOption(
+                    if (picked == VideoOptionGroups.serverOf(options, now)) now
+                    else VideoOptionGroups.switchTo(options, now, picked)
                 )
-                if (target != model.currentSelectedVideoOptionIndex) {
-                    model.currentSelectedVideoOptionIndex = target
-                    model.updateQualityByIndex()
-                }
             }
         }.show(parentFragmentManager, "VideoServerDialog")
     }
 
     private fun showQualityDialog() {
         val options = model.videoOptionsData.value.orEmpty()
-        val variants = player?.let { NativeQualities.of(it.currentTracks) } ?: emptyList()
+        val variants = player?.takeIf { videoAlive() }?.let { NativeQualities.of(it.currentTracks) } ?: emptyList()
         if (variants.isNotEmpty()) {
             showNativeQualityDialog(variants)
             return
@@ -1555,13 +1699,7 @@ class SeriesPlayerScreen : Fragment() {
         val selected = indices.indexOf(model.currentSelectedVideoOptionIndex).coerceAtLeast(0)
 
         VideoQualityDialog(subset, selected).apply {
-            setYesContinueListener { _, i ->
-                val target = indices.getOrNull(i) ?: return@setYesContinueListener
-                if (target != model.currentSelectedVideoOptionIndex) {
-                    model.currentSelectedVideoOptionIndex = target
-                    model.updateQualityByIndex()
-                }
-            }
+            setYesContinueListener { _, i -> indices.getOrNull(i)?.let(::pickOption) }
         }.show(parentFragmentManager, "VideoQualityDialog")
     }
 
@@ -1587,6 +1725,7 @@ class SeriesPlayerScreen : Fragment() {
             subtitleRes = R.string.player_quality_subtitle,
         ).apply {
             setOnRowPicked { index ->
+                carried = carried?.copy(quality = null)
                 selectedNativeQuality = if (index == 0) null else variants.getOrNull(index - 1)
                 applyNativeQuality()
             }
@@ -1607,6 +1746,7 @@ class SeriesPlayerScreen : Fragment() {
             subtitleRes = R.string.player_audio_subtitle,
         ).apply {
             setOnRowPicked { index ->
+                carried = carried?.copy(audio = null)
                 selectedAudio = options.getOrNull(index)
                 rememberAudioChoice(selectedAudio)
                 applyTrack(C.TRACK_TYPE_AUDIO, selectedAudio)
@@ -1685,9 +1825,12 @@ class SeriesPlayerScreen : Fragment() {
             model.currentSubEpIndex = -1
             return
         }
+        val current = extractorSubtitles.getOrNull(model.currentSubEpIndex)
         val match =
             SubtitleChoice.indexFor(extractorSubtitles.map { it.label }, extractorSubtitleLabel)
         model.currentSubEpIndex = when {
+            // Two files can share a label; the one in use stays in use.
+            current != null && current.label == extractorSubtitleLabel -> model.currentSubEpIndex
             match >= 0 -> match
             model.currentSubEpIndex in extractorSubtitles.indices -> model.currentSubEpIndex
             else -> 0
@@ -1725,6 +1868,7 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun applySubtitleChoice(option: NativeTracks.Option?) {
+        carried = carried?.copy(text = null)
         selectedText = option
         setSubtitlesEnabled(option != null)
         val selector = trackSelector
@@ -2049,11 +2193,13 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun historyEntity(): WatchHistoryEntity? {
         val p = player ?: return null
-        val position = p.currentPosition
-        if (position <= 0) return null
+        // Between two links the player is empty, but the viewer has not moved.
+        val position = p.currentPosition.takeIf { it > 0 }
+            ?: mark.positionMs.takeIf { it > 0 && mark.durationMs > 0 } ?: return null
         val session = currentReference()
         val existing = model.getWatchedHistoryEntity?.takeIf { it.session == session }
-        val duration = p.duration.takeIf { it > 0 } ?: 0L
+        val duration = p.duration.takeIf { it > 0 } ?: mark.durationMs.takeIf { it > 0 }
+            ?: existing?.totalDuration ?: 0L
         val vod = currentVod
         val provider = contentProvider()
         val providerName = if (provider == extensionEngine.getActiveProvider()) {

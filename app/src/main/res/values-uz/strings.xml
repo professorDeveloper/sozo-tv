@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">AniList ro‘yxatingiz bo‘sh.</string>
     <string name="anilist_status_empty">“%1$s” ichida hech nima yo‘q.</string>
     <string name="player_switching_source">Bu qurilma bunday formatni ijro eta olmaydi — boshqa manba sinalmoqda…</string>
+    <string name="player_trying_next_link">Bu havola ishlamay qoldi — boshqasi sinalmoqda…</string>
+    <string name="player_refreshing_link">Yangi havola olinmoqda…</string>
     <string name="player_error_codec">Bu televizor mazkur video formatini ijro eta olmaydi. Boshqa sifat yoki serverni tanlang.</string>
     <string name="player_error_network">Aloqa uzildi. Tarmoqni tekshirib, qaytadan urinib ko‘ring.</string>
     <string name="player_error_source">Bu havolaning muddati tugagan. Qaytadan urinib ko‘ring yoki boshqa serverni tanlang.</string>
     <string name="player_error_generic">Ijro amalga oshmadi. Boshqa server yoki sifatni sinab ko‘ring.</string>
+    <string name="player_error_no_video">Bu manbada video topilmadi. Boshqa server yoki manbani sinab ko‘ring.</string>
     <string name="account_meta_watched">ko‘rilgan</string>
     <string name="account_meta_saved">saqlangan</string>
     <string name="account_meta_unread">o‘qilmagan</string>

@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">AniList listen boş.</string>
     <string name="anilist_status_empty">“%1$s” içinde bir şey yok.</string>
     <string name="player_switching_source">Bu cihaz bu formatı oynatamıyor — başka bir kaynak deneniyor…</string>
+    <string name="player_trying_next_link">Bu bağlantı çalışmayı bıraktı — başka biri deneniyor…</string>
+    <string name="player_refreshing_link">Yeni bağlantı alınıyor…</string>
     <string name="player_error_codec">Bu televizyon bu video formatını oynatamıyor. Başka bir kalite ya da sunucu seç.</string>
     <string name="player_error_network">Bağlantı koptu. Ağını kontrol edip tekrar dene.</string>
     <string name="player_error_source">Bu bağlantının süresi doldu. Tekrar dene ya da başka bir sunucu seç.</string>
     <string name="player_error_generic">Oynatma başarısız oldu. Başka bir sunucu ya da kalite dene.</string>
+    <string name="player_error_no_video">Bu kaynakta video bulunamadı. Başka bir sunucu ya da kaynak dene.</string>
     <string name="account_meta_watched">izlendi</string>
     <string name="account_meta_saved">kaydedildi</string>
     <string name="account_meta_unread">okunmadı</string>

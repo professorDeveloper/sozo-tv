@@ -126,6 +126,12 @@ object NativeTracks {
         }
     }
 
+    /** The track the viewer had on another link of the same episode. */
+    fun same(options: List<Option>, was: Option): Option? =
+        options.firstOrNull { it.label == was.label && it.detail == was.detail }
+            ?: options.firstOrNull { it.label == was.label }
+            ?: options.firstOrNull { was.language.isNotEmpty() && it.language == was.language }
+
     fun overrideFor(option: Option): TrackSelectionOverride =
         TrackSelectionOverride(option.group.mediaTrackGroup, option.index)
 }

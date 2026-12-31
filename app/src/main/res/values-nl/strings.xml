@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Je AniList-lijst is leeg.</string>
     <string name="anilist_status_empty">Niets in „%1$s”.</string>
     <string name="player_switching_source">Dit apparaat kan dat formaat niet afspelen — we proberen een andere bron…</string>
+    <string name="player_trying_next_link">Die link werkt niet meer — we proberen een andere…</string>
+    <string name="player_refreshing_link">Nieuwe link ophalen…</string>
     <string name="player_error_codec">Deze tv kan dit videoformaat niet afspelen. Kies een andere kwaliteit of server.</string>
     <string name="player_error_network">Verbinding verbroken. Controleer je netwerk en probeer het opnieuw.</string>
     <string name="player_error_source">Die link is verlopen. Probeer het opnieuw of kies een andere server.</string>
     <string name="player_error_generic">Afspelen mislukt. Probeer een andere server of kwaliteit.</string>
+    <string name="player_error_no_video">Deze bron heeft hier geen video. Probeer een andere server of bron.</string>
     <string name="account_meta_watched">bekeken</string>
     <string name="account_meta_saved">opgeslagen</string>
     <string name="account_meta_unread">ongelezen</string>

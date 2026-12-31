@@ -129,10 +129,13 @@
     <string name="anilist_library_empty">Your AniList list is empty.</string>
     <string name="anilist_status_empty">Nothing in “%1$s”.</string>
     <string name="player_switching_source">This device cannot play that format — trying another source…</string>
+    <string name="player_trying_next_link">That link stopped working — trying another one…</string>
+    <string name="player_refreshing_link">Getting a fresh link…</string>
     <string name="player_error_codec">This TV can\'t play this video format. Pick another quality or server.</string>
     <string name="player_error_network">Connection lost. Check your network and try again.</string>
     <string name="player_error_source">That link has expired. Try again, or pick a different server.</string>
     <string name="player_error_generic">Playback failed. Try another server or quality.</string>
+    <string name="player_error_no_video">This source has no video here. Try another server or source.</string>
     <string name="account_meta_watched">watched</string>
     <string name="account_meta_saved">saved</string>
     <string name="account_meta_unread">unread</string>

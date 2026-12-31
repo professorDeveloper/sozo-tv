@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Deine AniList-Liste ist leer.</string>
     <string name="anilist_status_empty">Nichts in „%1$s“.</string>
     <string name="player_switching_source">Dieses Gerät kann das Format nicht abspielen — eine andere Quelle wird versucht …</string>
+    <string name="player_trying_next_link">Dieser Link funktioniert nicht mehr — ein anderer wird versucht …</string>
+    <string name="player_refreshing_link">Neuer Link wird geholt …</string>
     <string name="player_error_codec">Dieser Fernseher kann dieses Videoformat nicht abspielen. Wähle eine andere Qualität oder einen anderen Server.</string>
     <string name="player_error_network">Verbindung verloren. Prüfe dein Netzwerk und versuche es erneut.</string>
     <string name="player_error_source">Dieser Link ist abgelaufen. Versuche es erneut oder wähle einen anderen Server.</string>
     <string name="player_error_generic">Wiedergabe fehlgeschlagen. Probiere einen anderen Server oder eine andere Qualität.</string>
+    <string name="player_error_no_video">Diese Quelle hat hier kein Video. Versuche einen anderen Server oder eine andere Quelle.</string>
     <string name="account_meta_watched">gesehen</string>
     <string name="account_meta_saved">gespeichert</string>
     <string name="account_meta_unread">ungelesen</string>

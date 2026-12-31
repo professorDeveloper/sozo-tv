@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Ваш список AniList пуст.</string>
     <string name="anilist_status_empty">В «%1$s» ничего нет.</string>
     <string name="player_switching_source">Это устройство не воспроизводит такой формат — пробуем другой источник…</string>
+    <string name="player_trying_next_link">Эта ссылка перестала работать — пробуем другую…</string>
+    <string name="player_refreshing_link">Получаем новую ссылку…</string>
     <string name="player_error_codec">Этот телевизор не воспроизводит такой формат видео. Выберите другое качество или сервер.</string>
     <string name="player_error_network">Соединение потеряно. Проверьте сеть и попробуйте снова.</string>
     <string name="player_error_source">Срок действия ссылки истёк. Попробуйте снова или выберите другой сервер.</string>
     <string name="player_error_generic">Воспроизведение не удалось. Попробуйте другой сервер или качество.</string>
+    <string name="player_error_no_video">У этого источника здесь нет видео. Попробуйте другой сервер или источник.</string>
     <string name="account_meta_watched">просмотрено</string>
     <string name="account_meta_saved">сохранено</string>
     <string name="account_meta_unread">непрочитано</string>

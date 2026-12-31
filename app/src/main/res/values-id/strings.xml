@@ -99,10 +99,13 @@
     <string name="anilist_library_empty">Daftar AniList-mu kosong.</string>
     <string name="anilist_status_empty">Tidak ada apa pun di “%1$s”.</string>
     <string name="player_switching_source">Perangkat ini tidak bisa memutar format itu — mencoba sumber lain…</string>
+    <string name="player_trying_next_link">Tautan itu berhenti berfungsi — mencoba yang lain…</string>
+    <string name="player_refreshing_link">Mengambil tautan baru…</string>
     <string name="player_error_codec">TV ini tidak bisa memutar format video ini. Pilih kualitas atau server lain.</string>
     <string name="player_error_network">Koneksi terputus. Periksa jaringanmu lalu coba lagi.</string>
     <string name="player_error_source">Tautan itu sudah kedaluwarsa. Coba lagi, atau pilih server lain.</string>
     <string name="player_error_generic">Pemutaran gagal. Coba server atau kualitas lain.</string>
+    <string name="player_error_no_video">Sumber ini tidak punya video di sini. Coba server atau sumber lain.</string>
     <string name="account_meta_watched">ditonton</string>
     <string name="account_meta_saved">disimpan</string>
     <string name="account_meta_unread">belum dibaca</string>
