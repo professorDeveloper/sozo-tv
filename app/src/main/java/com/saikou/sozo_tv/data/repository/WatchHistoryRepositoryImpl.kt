@@ -3,6 +3,7 @@ package com.saikou.sozo_tv.data.repository
 import com.saikou.sozo_tv.data.local.database.ProfileDatabaseProvider
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
+import kotlinx.coroutines.flow.Flow
 
 
 class WatchHistoryRepositoryImpl(
@@ -32,6 +33,8 @@ class WatchHistoryRepositoryImpl(
     override suspend fun getAllHistory(): List<WatchHistoryEntity> {
         return watchHistoryDao.getAllWatchHistory()
     }
+
+    override fun observeHistory(): Flow<List<WatchHistoryEntity>> = watchHistoryDao.observeAllWatchHistory()
 
     override suspend fun getWatchHistoryByVideoUrl(id: String): WatchHistoryEntity? {
 

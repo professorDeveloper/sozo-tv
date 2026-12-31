@@ -10,14 +10,15 @@ import androidx.recyclerview.widget.DiffUtil
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.databinding.ItemMovieHistoryBinding
+import com.saikou.sozo_tv.domain.player.HistoryCard
 import com.saikou.sozo_tv.utils.loadImage
 import java.util.concurrent.TimeUnit
 
 class HistoryAdapter : RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder>() {
-    private val differ = AsyncListDiffer(this, object : DiffUtil.ItemCallback<WatchHistoryEntity>() {
-        override fun areItemsTheSame(oldItem: WatchHistoryEntity, newItem: WatchHistoryEntity) =
-            oldItem.session == newItem.session
-        override fun areContentsTheSame(oldItem: WatchHistoryEntity, newItem: WatchHistoryEntity) =
+    private val differ = AsyncListDiffer(this, object : DiffUtil.ItemCallback<HistoryCard>() {
+        override fun areItemsTheSame(oldItem: HistoryCard, newItem: HistoryCard) =
+            oldItem.row.session == newItem.row.session
+        override fun areContentsTheSame(oldItem: HistoryCard, newItem: HistoryCard) =
             oldItem == newItem
     })
     private val list get() = differ.currentList
@@ -26,13 +27,14 @@ class HistoryAdapter : RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder>() 
         setItemHistoryListener = listener
     }
 
-    fun submitList(newList: List<WatchHistoryEntity>) {
-        differ.submitList(newList.map { it.copy() })
+    fun submitList(newList: List<HistoryCard>) {
+        differ.submitList(newList.toList())
     }
 
     inner class HistoryViewHolder(private val itemBinding: ItemMovieHistoryBinding) :
         RecyclerView.ViewHolder(itemBinding.root) {
-        fun bind(item: WatchHistoryEntity) {
+        fun bind(card: HistoryCard) {
+            val item = card.row
             itemBinding.apply {
                 val ctx = root.context
 
@@ -42,19 +44,18 @@ class HistoryAdapter : RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder>() 
                 // Episode 1" for an untitled one. mediaName is the name a
                 // person actually recognises.
                 movieTitle.text = item.mediaName.ifBlank { item.title }
-                movieTitle.marqueeRepeatLimit = -1
-                movieTitle.isSelected = true
+                movieTitle.scrollWhen(root.isFocused)
+                timeStr.scrollWhen(root.isFocused)
+                root.setOnFocusChangeListener { _, focused ->
+                    movieTitle.scrollWhen(focused)
+                    timeStr.scrollWhen(focused)
+                }
 
                 // Episode and source belong under the title as ordinary text,
                 // not stamped across the poster in a red badge that wrapped to
                 // two lines and hid a third of the artwork.
-                val meta = buildList {
-                    if (item.isEpisode && item.epIndex >= 0) {
-                        add(ctx.getString(R.string.episode_n, item.epIndex + 1))
-                    }
-                    if (item.currentSourceName.isNotBlank()) add(item.currentSourceName)
-                }
-                timeStr.text = meta.joinToString(" · ")
+                val meta = card.metaText(ctx)
+                timeStr.text = meta
                 timeStr.isVisible = meta.isNotEmpty()
 
                 // Where you stopped sits on the bar that shows it. This slot
@@ -113,7 +114,7 @@ class HistoryAdapter : RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder>() 
     }
 
     override fun onBindViewHolder(holder: HistoryViewHolder, position: Int) {
-        holder.bind(item = list.get(position))
+        holder.bind(list[position])
     }
 
     @SuppressLint("DefaultLocale")

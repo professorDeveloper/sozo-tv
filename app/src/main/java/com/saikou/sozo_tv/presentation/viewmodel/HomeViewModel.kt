@@ -13,6 +13,7 @@ import com.saikou.sozo_tv.domain.model.CategoryGenreItem
 import com.saikou.sozo_tv.domain.model.GenreModel
 import com.saikou.sozo_tv.domain.model.HistoryHome
 import com.saikou.sozo_tv.domain.model.HistoryHomeItem
+import com.saikou.sozo_tv.domain.player.HistoryShelf
 import com.saikou.sozo_tv.domain.repository.HomeRepository
 import com.saikou.sozo_tv.domain.repository.TMDBHomeRepository
 import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
@@ -20,13 +21,20 @@ import com.saikou.sozo_tv.manager.FirebaseChannelsManager
 import com.saikou.sozo_tv.presentation.screens.home.HomeAdapter
 import com.saikou.sozo_tv.utils.Resource
 import com.saikou.sozo_tv.utils.UiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -50,14 +58,20 @@ class HomeViewModel(
         flowOf(null)
     }
 
-    private val historyFlow: Flow<HistoryHome?> = flow {
-        val enabled = preferenceManager.isHistoryEnabled()
-        emit(if (enabled) HistoryHome(list = historyRepository.getAllHistory()
-            .map { HistoryHomeItem(content = it) }.filter {
-                if (preferenceManager.isModeAnimeEnabled()) it.content.isAnime else !it.content.isAnime
+    private val homeShown = MutableStateFlow(false)
 
-            }) else null
-        )
+    /** The row follows the history while Home is on screen, and is read afresh when it comes back. */
+    fun setHomeShown(shown: Boolean) {
+        homeShown.value = shown
+    }
+
+    private val historyFlow: Flow<HistoryHome?> = continueWatching(homeShown) {
+        if (!preferenceManager.isHistoryEnabled()) flowOf(null)
+        else historyRepository.observeHistory().map { rows ->
+            val anime = preferenceManager.isModeAnimeEnabled()
+            HistoryHome(list = HistoryShelf.titles(rows.filter { it.isAnime == anime })
+                .map { HistoryHomeItem(content = it.row, place = it.place) })
+        }.flowOn(Dispatchers.Default)
     }
 
     val homeDataState: StateFlow<UiState<List<HomeAdapter.HomeData>>> = combine(
@@ -237,3 +251,10 @@ class HomeViewModel(
         }
     }
 }
+
+/** The row as [read] gives it while [shown], and the last one seen while it is not. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun <T> continueWatching(shown: Flow<Boolean>, read: () -> Flow<T?>): Flow<T?> =
+    shown.distinctUntilChanged()
+        .flatMapLatest { if (it) read().catch { emit(null) } else emptyFlow() }
+        .distinctUntilChanged()

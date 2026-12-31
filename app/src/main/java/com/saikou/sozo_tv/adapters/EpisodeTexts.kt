@@ -7,6 +7,8 @@ import androidx.recyclerview.widget.DiffUtil
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.domain.player.EpisodeLabel
 import com.saikou.sozo_tv.domain.player.EpisodePlace
+import com.saikou.sozo_tv.domain.player.HistoryCard
+import com.saikou.sozo_tv.domain.player.HistoryShelf
 import com.saikou.sozo_tv.parser.models.Data
 
 /** An episode with what it is called, so a changed name redraws its row like any other change. */
@@ -39,6 +41,10 @@ internal fun EpisodeLabel.placeText(context: Context): String? =
 internal fun EpisodeLabel.text(context: Context): String =
     listOfNotNull(placeText(context), title).joinToString(" · ")
         .ifEmpty { context.getString(R.string.play) }
+
+/** Which episode, from which source. */
+internal fun HistoryCard.metaText(context: Context): String =
+    listOfNotNull(place?.text(context), HistoryShelf.sourceName(row)).joinToString(" · ")
 
 /** A line too long for its card is cut while the card rests and read out in full under focus. */
 internal fun TextView.scrollWhen(focused: Boolean) {
