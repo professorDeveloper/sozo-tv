@@ -36,6 +36,10 @@ class RepoManager(private val context: Context, private val host: PluginHost) {
 
     companion object {
         private const val TAG = "CloudStreamRepo"
+        private const val KEY_LOADER = "loader_version"
+
+        /** Raise when the app learns to run plugins it could not. See [retryMissing]. */
+        private const val LOADER_VERSION = 2
         private val UA get() = SOZO_USER_AGENT
 
         /** 30x hops chased before a fetch is abandoned. */
@@ -375,6 +379,47 @@ class RepoManager(private val context: Context, private val host: PluginHost) {
         if (gh != null) return "${gh.groupValues[1]}/${gh.groupValues[2]}"
         return try { java.net.URL(url).host ?: url } catch (_: Throwable) { url }
     }
+
+    /**
+     * Give plugins an older version of the app could not run another chance.
+     *
+     * They are on disk but in no repo's list, and only a viewer pressing "check for updates"
+     * would ever bring them back. Runs once for each [LOADER_VERSION] and downloads no plugin.
+     */
+    fun retryMissing() {
+        if (prefs.getInt(KEY_LOADER, 1) >= LOADER_VERSION) return
+        val cached = cs3Dir.listFiles { f -> f.extension == "cs3" }.orEmpty()
+            .associateBy { it.name.substringBeforeLast('@') }
+        var complete = true
+        for (repo in savedRepos()) {
+            // A repo with no list at all is installed again in full by ensureLoaded.
+            val installed = namesIn(loadMeta().optJSONArray(repo) ?: continue)
+            runCatching {
+                val info = fetchRepo(repo)
+                val repoName = info.name ?: fallbackName(repo)
+                val published = fetchPlugins(info)
+                check(published.isNotEmpty()) { "no plugin list" }
+                val found = published.filter { it.internalName !in installed }
+                    .mapNotNull { ref -> cached[ref.internalName]?.let { ref to it } }
+                    .flatMap { (ref, file) -> providersOf(file, ref, repoName).map { entryOf(it, ref, file) } }
+                if (found.isNotEmpty() && repo in savedRepos()) {
+                    val meta = loadMeta()
+                    val entries = meta.optJSONArray(repo) ?: JSONArray()
+                    val now = namesIn(entries)
+                    found.filter { it.getString("internalName") !in now }.forEach(entries::put)
+                    saveMeta(meta.put(repo, entries))
+                }
+                Log.i(TAG, "retryMissing($repo): ${found.size} providers back")
+            }.onFailure {
+                complete = false
+                Log.e(TAG, "retryMissing $repo: ${it.message}")
+            }
+        }
+        if (complete) prefs.edit().putInt(KEY_LOADER, LOADER_VERSION).apply()
+    }
+
+    private fun namesIn(entries: JSONArray): Set<String> =
+        (0 until entries.length()).mapNotNull { entries.optJSONObject(it)?.optString("internalName") }.toSet()
 
     private fun providersOf(file: File, ref: PluginRef, repoName: String): List<PluginIndex.Provider> {
         val known = index.providers(file.name)
