@@ -73,10 +73,10 @@ import com.saikou.sozo_tv.data.repository.RemoteControlManager
 import com.saikou.sozo_tv.databinding.ContentControllerTvSeriesBinding
 import com.saikou.sozo_tv.databinding.SeriesPlayerScreenBinding
 import com.saikou.sozo_tv.domain.player.AutoAdvance
+import com.saikou.sozo_tv.domain.player.EpisodeLookup
 import com.saikou.sozo_tv.domain.player.NativeQualities
 import com.saikou.sozo_tv.domain.player.NativeTracks
 import com.saikou.sozo_tv.domain.player.PlayerErrorPolicy
-import com.saikou.sozo_tv.domain.player.SeasonNumber
 import com.saikou.sozo_tv.domain.player.SubtitleChoice
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
@@ -440,10 +440,7 @@ class SeriesPlayerScreen : Fragment() {
 
         model.isWatchedLiveData.observe(viewLifecycleOwner) { history ->
             if (model.currentEpisodeData.value is Resource.Success) return@observe
-            model.getCurrentEpisodeVodAnime(
-                args.id, args.seriesMainId, history,
-                episodeNum = episodeList.getOrNull(model.currentEpIndex)?.episode ?: 0,
-            )
+            openRequestedEpisode(history)
         }
 
         model.videoOptionsData.observe(viewLifecycleOwner) { options ->
@@ -475,7 +472,7 @@ class SeriesPlayerScreen : Fragment() {
             when (res) {
                 Resource.Loading -> {
                     hideError()
-                    showLoading(getString(R.string.episode_is_loading, currentEpisodeNumber()))
+                    showLoading(loadingLabel())
                 }
 
                 is Resource.Success -> {
@@ -491,7 +488,7 @@ class SeriesPlayerScreen : Fragment() {
                         getString(R.string.player_error_load_episode),
                         canSwitch = servers.size > 1,
                         titleRes = R.string.player_error_title_load,
-                    ) { requestEpisode(model.currentEpIndex) }
+                    ) { requestEpisode() }
                 }
 
                 else -> Unit
@@ -591,10 +588,30 @@ class SeriesPlayerScreen : Fragment() {
             .withEndAction { _binding?.playerToast?.isVisible = false }.start()
     }
 
-    private fun currentEpisodeNumber(): Int =
-        episodeList.getOrNull(model.currentEpIndex)?.episode?.takeIf { it > 0 }
+    /** 0 for a saved episode the source no longer lists and whose row does not say. */
+    private fun currentEpisodeNumber(): Int {
+        if (model.currentEpIndex < 0) {
+            return EpisodeLookup.savedNumber(model.getWatchedHistoryEntity?.title) ?: 0
+        }
+        return episodeList.getOrNull(model.currentEpIndex)?.episode?.takeIf { it > 0 }
             ?: ((model.currentPart.coerceAtLeast(1) - 1) * ExtensionParser.EPISODE_PAGE_SIZE +
                 model.currentEpIndex + 1)
+    }
+
+    /** "S2 · E1" for a show with seasons, where a bare number would not say which episode. */
+    private fun seasonLabel(index: Int): String? = EpisodeLookup.seasonPlace(episodeList, index)
+        ?.let { getString(R.string.season_episode_n, it.season, it.episode) }
+
+    private fun loadingLabel(): String {
+        seasonLabel(model.currentEpIndex)?.let { return "$it · ${getString(R.string.player_loading)}" }
+        val number = currentEpisodeNumber()
+        return if (number > 0) getString(R.string.episode_is_loading, number)
+        else getString(R.string.player_loading)
+    }
+
+    /** What plays now; an episode the source no longer lists is still known by its reference. */
+    private fun currentReference(): String =
+        episodeList.getOrNull(model.currentEpIndex)?.session ?: args.id
 
     /**
      * The source this title came from. A title opened from all-sources search, or from history,
@@ -605,12 +622,26 @@ class SeriesPlayerScreen : Fragment() {
         episodeList.getOrNull(model.currentEpIndex)?.serverId?.takeIf { it.isNotBlank() }
             ?: extensionEngine.getActiveProvider().orEmpty()
 
-    private fun requestEpisode(index: Int) {
-        val ep = episodeList.getOrNull(index) ?: return
+    private fun openRequestedEpisode(hasRow: Boolean) {
+        val row = model.getWatchedHistoryEntity.takeIf { hasRow }
+        model.currentEpIndex =
+            EpisodeLookup.indexOf(episodeList, model.currentEpIndex, args.id, row?.title)
+        episodeAdapter?.selectEpisode(model.currentEpIndex)
+        updateEpisodeMeta()
+        val reference = currentReference()
+        if (row != null && reference != args.id) model.reissued = reference to row
+        requestEpisode(isHistory = hasRow)
+    }
+
+    private fun requestEpisode(isHistory: Boolean = false) {
         model.getCurrentEpisodeVodAnime(
-            ep.session.toString(), args.seriesMainId, episodeNum = ep.episode ?: 0
+            currentReference(), args.seriesMainId, isHistory, currentSourceNumber()
         )
     }
+
+    private fun currentSourceNumber(): Int =
+        if (model.currentEpIndex < 0) currentEpisodeNumber()
+        else episodeList.getOrNull(model.currentEpIndex)?.episode ?: 0
 
     private fun openEpisode(index: Int) {
         if (index == model.currentEpIndex) return
@@ -644,10 +675,18 @@ class SeriesPlayerScreen : Fragment() {
         model.currentEpIndex = index
         episodeAdapter?.selectEpisode(index)
         updateEpisodeMeta()
-        requestEpisode(index)
+        requestEpisode()
     }
 
-    private fun openNextEpisode() = openEpisode(model.currentEpIndex + 1)
+    private fun openNextEpisode() = stepEpisode(1)
+
+    private fun openPreviousEpisode() = stepEpisode(-1)
+
+    private fun stepEpisode(by: Int) {
+        // Nobody knows what follows an episode the source no longer lists; the viewer picks.
+        if (model.currentEpIndex < 0 && episodeList.isNotEmpty()) toggleSidebarRight(true)
+        else openEpisode(model.currentEpIndex + by)
+    }
 
     /** Set while another part loads: whether to open its last episode (true) or its first. */
     private var pendingPartOpen: Boolean? = null
@@ -666,8 +705,6 @@ class SeriesPlayerScreen : Fragment() {
             part, args.seriesMainId, ShowResponse(args.name, args.id, args.image),
         )
     }
-
-    private fun openPreviousEpisode() = openEpisode(model.currentEpIndex - 1)
 
     private fun startPlayback(vod: VodMovieResponse) {
         val p = ensurePlayer()
@@ -731,7 +768,7 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun restartCurrent() {
-        val vod = currentVod ?: return requestEpisode(model.currentEpIndex)
+        val vod = currentVod ?: return requestEpisode()
         val p = ensurePlayer()
         val resume = p.currentPosition.coerceAtLeast(0L)
         p.stop()
@@ -936,7 +973,8 @@ class SeriesPlayerScreen : Fragment() {
         if (p.duration <= 0) return
         if (binding.upNextOverlay.isShowing) return
         when {
-            model.currentEpIndex >= episodeList.size - 1 && !hasNextPart() -> showEndCard()
+            model.currentEpIndex < 0 ||
+                model.currentEpIndex >= episodeList.size - 1 && !hasNextPart() -> showEndCard()
             !upNextCancelled -> openNextEpisode()
             else -> binding.pvPlayer.showController()
         }
@@ -1075,14 +1113,15 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun updateEpisodeMeta() {
         val c = _controls ?: return
+        val season = seasonLabel(model.currentEpIndex)
         val number = currentEpisodeNumber()
         val height = player?.videoFormat?.height ?: 0
-        c.episodeMeta.text = if (height > 0) {
-            getString(R.string.player_episode_meta_quality, number, height)
-        } else {
-            getString(R.string.player_episode_meta, number)
+        c.episodeMeta.text = when {
+            season != null -> if (height > 0) "$season · ${height}p" else season
+            height > 0 -> getString(R.string.player_episode_meta_quality, number, height)
+            else -> getString(R.string.player_episode_meta, number)
         }
-        c.episodeMeta.isVisible = true
+        c.episodeMeta.isVisible = season != null || number > 0
     }
 
     private fun updateRemaining(positionMs: Long, durationMs: Long) {
@@ -1133,7 +1172,7 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun showUpNext() {
-        if (dialogOpen || binding.playerError.root.isVisible) return
+        if (dialogOpen || binding.playerError.root.isVisible || model.currentEpIndex < 0) return
         val next = model.currentEpIndex + 1
         val ep = episodeList.getOrNull(next)
         // The first episode of the next part is not loaded yet; it is announced by number.
@@ -1141,10 +1180,16 @@ class SeriesPlayerScreen : Fragment() {
         upNextShown = true
         binding.pvPlayer.hideController()
         val number = ep?.episode?.takeIf { it > 0 } ?: (currentEpisodeNumber() + 1)
+        val label = when {
+            ep != null -> seasonLabel(next)
+            // It may open a new season, which starts its numbers over.
+            seasonLabel(model.currentEpIndex) != null -> getString(R.string.player_hint_next_episode)
+            else -> null
+        }
         binding.upNextOverlay.show(
             UpNextOverlayView.Spec(
                 title = args.name,
-                episodeLabel = getString(R.string.player_up_next_episode, number),
+                episodeLabel = label ?: getString(R.string.player_up_next_episode, number),
                 thumbnailUrl = ep?.snapshot ?: args.image,
                 seconds = AutoAdvance.COUNTDOWN_SECONDS,
             ),
@@ -1206,7 +1251,8 @@ class SeriesPlayerScreen : Fragment() {
                 remote.report(
                     screen = "player",
                     title = args.name,
-                    episode = episodeList.getOrNull(model.currentEpIndex)?.episode?.toString(),
+                    episode = seasonLabel(model.currentEpIndex)
+                        ?: episodeList.getOrNull(model.currentEpIndex)?.episode?.toString(),
                     playing = p.isPlaying,
                     positionMs = p.currentPosition.coerceAtLeast(0),
                     durationMs = p.duration.takeIf { it > 0 },
@@ -1346,7 +1392,9 @@ class SeriesPlayerScreen : Fragment() {
     }
 
     private fun downloadCurrent(vod: VodMovieResponse) {
-        val title = if (model.contentIsSeries == true) "${args.name} · ${currentEpisodeNumber()}" else args.name
+        val episode = seasonLabel(model.currentEpIndex)
+            ?: currentEpisodeNumber().takeIf { it > 0 }?.toString()
+        val title = if (model.contentIsSeries == true && episode != null) "${args.name} · $episode" else args.name
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val signed = if (vod.signerJson == null) vod
@@ -1400,18 +1448,22 @@ class SeriesPlayerScreen : Fragment() {
         return true
     }
 
+    private fun searchPlace() = EpisodeLookup.searchPlace(
+        episodeList, model.currentEpIndex, args.name, currentEpisodeNumber()
+    )
+
     private fun openWatchParty() {
-        val ep = episodeList.getOrNull(model.currentEpIndex)
+        val place = searchPlace()
         fun raw(value: String) = value.substringAfter('\u0001', value)
         val provider = contentProvider().removePrefix("sv:")
         val intent = Intent().setClassName(requireContext(), "com.saikou.sozo_tv.presentation.activities.WatchPartyActivity")
             .putExtra("provider", provider)
             .putExtra("contentUrl", raw(args.seriesMainId))
-            .putExtra("mediaRef", raw(ep?.session.orEmpty()))
+            .putExtra("mediaRef", raw(currentReference()))
             .putExtra("title", args.name)
             .putExtra("thumbnail", args.image)
-            .putExtra("episode", ep?.episode ?: 1)
-            .putExtra("season", SeasonNumber.of(ep?.title, args.name) ?: 1)
+            .putExtra("episode", place.episode?.takeIf { it > 0 } ?: 1)
+            .putExtra("season", place.season ?: 1)
             .putExtra("type", if (model.contentIsSeries == false) "movie" else "series")
         player?.pause()
         startActivity(intent)
@@ -1696,7 +1748,8 @@ class SeriesPlayerScreen : Fragment() {
             if (args.name.isBlank()) return
         }
         val currentSelected = extractorSubtitles.getOrNull(model.currentSubEpIndex)
-        val isSerial = episodeList.size > 1
+        val isSerial = model.contentIsSeries == true || episodeList.size > 1 || model.lastPart > 1
+        val place = searchPlace().takeIf { isSerial }
         val dialog = SubtitleChooserDialog.newInstance(
             extractorSubtitles,
             currentSelected,
@@ -1704,10 +1757,8 @@ class SeriesPlayerScreen : Fragment() {
             offsetMs = subtitleOffsetMs.toInt(),
             searchTitle = args.name,
             isSerial = isSerial,
-            season = if (isSerial) {
-                SeasonNumber.of(episodeList.getOrNull(model.currentEpIndex)?.title, args.name)
-            } else null,
-            episode = if (isSerial) currentEpisodeNumber() else null,
+            season = place?.season,
+            episode = place?.episode?.takeIf { it > 0 },
         )
         dialog.setOnOnlinePicked { picked ->
             onlineSubtitles = onlineSubtitles + picked
@@ -2000,9 +2051,9 @@ class SeriesPlayerScreen : Fragment() {
         val p = player ?: return null
         val position = p.currentPosition
         if (position <= 0) return null
+        val session = currentReference()
+        val existing = model.getWatchedHistoryEntity?.takeIf { it.session == session }
         val duration = p.duration.takeIf { it > 0 } ?: 0L
-        val ep = episodeList.getOrNull(model.currentEpIndex) ?: return null
-        val session = ep.session ?: return null
         val vod = currentVod
         val provider = contentProvider()
         val providerName = if (provider == extensionEngine.getActiveProvider()) {
@@ -2010,15 +2061,14 @@ class SeriesPlayerScreen : Fragment() {
         } else {
             provider.substringAfter(':', provider)
         }
-        val existing = model.getWatchedHistoryEntity
-        if (existing != null && existing.session == session) {
+        if (existing != null) {
             return existing.copy(
                 totalDuration = duration,
                 imdbID = args.seriesMainId,
                 isEpisode = true,
                 isSeries = model.contentIsSeries ?: existing.isSeries,
                 isAnime = model.contentIsAnime ?: existing.isAnime,
-                epIndex = model.currentEpIndex,
+                epIndex = model.currentEpIndex.takeIf { it >= 0 } ?: existing.epIndex,
                 lastPosition = position,
                 videoUrl = vod?.urlobj ?: existing.videoUrl,
                 currentQualityIndex = model.currentSelectedVideoOptionIndex,
@@ -2027,9 +2077,14 @@ class SeriesPlayerScreen : Fragment() {
                 currentSourceName = existing.currentSourceName.ifBlank { providerName },
             )
         }
+        val ep = episodeList.getOrNull(model.currentEpIndex) ?: return null
         return WatchHistoryEntity(
             session = session,
-            title = getString(R.string.history_episode_title, ep.title, currentEpisodeNumber()),
+            title = getString(
+                R.string.history_episode_title,
+                EpisodeLookup.savedLabel(episodeList, model.currentEpIndex) ?: args.name,
+                currentEpisodeNumber(),
+            ),
             mediaName = args.name,
             image = ep.snapshot ?: args.image,
             categoryProperty = "",

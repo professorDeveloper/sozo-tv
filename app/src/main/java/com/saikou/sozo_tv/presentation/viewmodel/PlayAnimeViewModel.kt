@@ -72,6 +72,9 @@ class PlayAnimeViewModel(
     val isWatchedLiveData = MutableLiveData<Boolean>()
     var getWatchedHistoryEntity: WatchHistoryEntity? = null
 
+    /** An episode's reference today, with the row it was saved in under an older one. */
+    var reissued: Pair<String, WatchHistoryEntity>? = null
+
     var parser = AnimeSources.getCurrent()
     private var activeAnimeSourceKey: String? = null
 
@@ -170,8 +173,12 @@ class PlayAnimeViewModel(
     }
 
     fun persistHistory(history: WatchHistoryEntity) {
+        val replaced = reissued?.takeIf { it.first == history.session }?.second
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            runCatching { watchHistoryRepository.addHistory(history) }
+            runCatching {
+                watchHistoryRepository.addHistory(history)
+                replaced?.let { watchHistoryRepository.removeHistory(it.session) }
+            }
                 .onFailure { Log.e(TAG, "persistHistory failed: ${it.message}", it) }
         }
     }
@@ -247,16 +254,11 @@ class PlayAnimeViewModel(
         episodeJob = viewModelScope.launch(Dispatchers.IO) {
             currentEpisodeData.postValue(Resource.Loading)
             runCatching {
-                isWatched = watchHistoryRepository.isWatched(episodeId)
-                if (isWatched) {
-                    getWatchedHistoryEntity =
-                        watchHistoryRepository.getWatchHistoryByVideoUrl(episodeId)
-                    currentSelectedVideoOptionIndex =
-                        getWatchedHistoryEntity?.currentQualityIndex ?: 0
-                } else {
-                    currentSelectedVideoOptionIndex = 0
-                    getWatchedHistoryEntity = null
-                }
+                val saved = watchHistoryRepository.getWatchHistoryByVideoUrl(episodeId)
+                    ?: reissued?.takeIf { it.first == episodeId }?.second?.copy(session = episodeId)
+                getWatchedHistoryEntity = saved
+                isWatched = saved != null
+                currentSelectedVideoOptionIndex = saved?.currentQualityIndex ?: 0
 
                 val sourceKey = if (!isHistory) SourceManager().getCurrentSourceKey()
                 else getWatchedHistoryEntity?.source ?: SourceManager().getCurrentSourceKey()
