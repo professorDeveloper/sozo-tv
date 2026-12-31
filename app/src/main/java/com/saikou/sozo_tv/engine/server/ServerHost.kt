@@ -361,6 +361,7 @@ class ServerHost(
             }
             epsOut.put(JSONObject().apply {
                 put("episode", e.optInt("episode", i + 1))
+                if (e.optInt("season") > 0) put("season", e.optInt("season"))
                 put("label", str(e, "label"))
                 put("mediaRef", direct ?: ref)
                 put("image", str(e, "image"))

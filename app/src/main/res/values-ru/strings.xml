@@ -40,6 +40,8 @@
     <string name="live_tv">ЖИВОЕ ТВ</string>
     <string name="retry">Повторить</string>
     <string name="episode_n">Серия %1$d</string>
+    <string name="season_n">Сезон %1$d</string>
+    <string name="season_episode_n">С%1$d · Э%2$d</string>
     <string name="now_playing">Сейчас играет</string>
     <string name="detail_load_failed">Не удалось загрузить описание. Попробуйте ещё раз.</string>
     <string name="guest">Гость</string>

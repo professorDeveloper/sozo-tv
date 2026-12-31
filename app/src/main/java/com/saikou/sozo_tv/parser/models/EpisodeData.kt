@@ -50,6 +50,7 @@ data class Data(
     val session: String? = null,
     val snapshot: String? = null,
     val title: String? = null,
+    /** 0 when the source does not say. */
     val season: Int = 0,
     val serverId: String = ""
 )

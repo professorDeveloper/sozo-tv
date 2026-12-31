@@ -40,6 +40,8 @@
     <string name="live_tv">CANLI TV</string>
     <string name="retry">Yeniden dene</string>
     <string name="episode_n">%1$d. bölüm</string>
+    <string name="season_n">%1$d. Sezon</string>
+    <string name="season_episode_n">%1$d. Sezon, %2$d. Bölüm</string>
     <string name="now_playing">Şu an oynuyor</string>
     <string name="detail_load_failed">Ayrıntılar yüklenemedi. Lütfen tekrar dene.</string>
     <string name="guest">Misafir</string>

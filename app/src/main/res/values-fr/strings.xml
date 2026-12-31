@@ -40,6 +40,8 @@
     <string name="live_tv">TV EN DIRECT</string>
     <string name="retry">Réessayer</string>
     <string name="episode_n">Épisode %1$d</string>
+    <string name="season_n">Saison %1$d</string>
+    <string name="season_episode_n">S%1$d · É%2$d</string>
     <string name="now_playing">En cours de lecture</string>
     <string name="detail_load_failed">Impossible de charger les détails. Réessaie.</string>
     <string name="guest">Invité</string>

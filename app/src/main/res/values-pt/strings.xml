@@ -40,6 +40,8 @@
     <string name="live_tv">TV AO VIVO</string>
     <string name="retry">Tentar de novo</string>
     <string name="episode_n">Episódio %1$d</string>
+    <string name="season_n">Temporada %1$d</string>
+    <string name="season_episode_n">T%1$d · E%2$d</string>
     <string name="now_playing">Tocando agora</string>
     <string name="detail_load_failed">Não foi possível carregar os detalhes. Tente novamente.</string>
     <string name="guest">Convidado</string>

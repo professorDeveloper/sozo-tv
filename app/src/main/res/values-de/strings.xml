@@ -40,6 +40,8 @@
     <string name="live_tv">LIVE-TV</string>
     <string name="retry">Wiederholen</string>
     <string name="episode_n">Folge %1$d</string>
+    <string name="season_n">Staffel %1$d</string>
+    <string name="season_episode_n">S%1$d · F%2$d</string>
     <string name="now_playing">Läuft gerade</string>
     <string name="detail_load_failed">Die Details ließen sich nicht laden. Bitte versuche es erneut.</string>
     <string name="guest">Gast</string>

@@ -40,6 +40,8 @@
     <string name="live_tv">JONLI TV</string>
     <string name="retry">Qayta urinish</string>
     <string name="episode_n">%1$d-qism</string>
+    <string name="season_n">%1$d-fasl</string>
+    <string name="season_episode_n">%1$d-fasl, %2$d-qism</string>
     <string name="now_playing">Hozir ijro etilmoqda</string>
     <string name="detail_load_failed">Tafsilotlarni yuklab bo‘lmadi. Qaytadan urinib ko‘ring.</string>
     <string name="guest">Mehmon</string>

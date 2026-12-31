@@ -40,6 +40,8 @@
     <string name="live_tv">TV LANGSUNG</string>
     <string name="retry">Coba lagi</string>
     <string name="episode_n">Episode %1$d</string>
+    <string name="season_n">Musim %1$d</string>
+    <string name="season_episode_n">M%1$d · E%2$d</string>
     <string name="now_playing">Sedang diputar</string>
     <string name="detail_load_failed">Detailnya tidak bisa dimuat. Coba lagi.</string>
     <string name="guest">Tamu</string>

@@ -86,7 +86,7 @@ class ExtensionParser : BaseParser() {
                 title = ep.label,
                 session = tag(p, ep.mediaRef),
                 snapshot = ep.image ?: detail.thumbnail ?: LocalData.anime404,
-                season = ep.season ?: 1,
+                season = ep.season ?: 0,
                 serverId = p,
             )
         }

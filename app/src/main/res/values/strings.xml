@@ -62,6 +62,8 @@
     <string name="live_tv">LIVE TV</string>
     <string name="retry">Retry</string>
     <string name="episode_n">Episode %1$d</string>
+    <string name="season_n">Season %1$d</string>
+    <string name="season_episode_n">S%1$d · E%2$d</string>
     <string name="now_playing">Now playing</string>
     <string name="detail_load_failed">Could not load the details. Please try again.</string>
     <string name="guest">Guest</string>
