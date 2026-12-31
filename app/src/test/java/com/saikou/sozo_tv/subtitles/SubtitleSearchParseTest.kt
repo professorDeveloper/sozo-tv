@@ -18,6 +18,15 @@ class SubtitleSearchParseTest {
     private fun parse(raw: String): List<OnlineSubtitle> = client.parseItems(raw)
 
     @Test
+    fun `reads the titles of the film index and the year they began`() {
+        val titles = client.parseTitles(
+            """{"metas":[{"id":"tt0903747","name":"Breaking Bad","releaseInfo":"2008–2013"},{"id":"kitsu:1"},{"id":"tt2"},7]}"""
+        )
+        assertEquals(listOf("tt0903747", "tt2"), titles.map { it.id })
+        assertEquals(listOf(2008, null), titles.map { it.year })
+    }
+
+    @Test
     fun `reads the file url under either name`() {
         val fromFile = parse("""{"items":[{"file":"https://a/x.srt","language":"en"}]}""")
         val fromUrl = parse("""{"items":[{"url":"https://a/x.srt","language":"en"}]}""")

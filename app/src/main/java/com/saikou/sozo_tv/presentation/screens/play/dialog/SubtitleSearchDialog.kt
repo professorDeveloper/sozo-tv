@@ -31,6 +31,7 @@ class SubtitleSearchDialog : DialogFragment() {
     private var isSerial: Boolean = false
     private var season: Int? = null
     private var episode: Int? = null
+    private var year: Int? = null
 
     private val searchClient: SubtitleSearchClient by inject()
     private val translationClient: SubtitleTranslationClient by inject()
@@ -54,11 +55,13 @@ class SubtitleSearchDialog : DialogFragment() {
             isSerial: Boolean,
             season: Int?,
             episode: Int?,
+            year: Int?,
         ): SubtitleSearchDialog = SubtitleSearchDialog().apply {
             this.title = title
             this.isSerial = isSerial
             this.season = season
             this.episode = episode
+            this.year = year
         }
 
         private val BRACKETED = Regex("""\(.*?\)""")
@@ -82,7 +85,7 @@ class SubtitleSearchDialog : DialogFragment() {
         binding.aiTranslateBtn.applyTvFocusScale(TV_FOCUS_SCALE_ROW)
         binding.close.applyTvFocusScale()
         binding.close.setOnClickListener { dismiss() }
-        binding.searchQuery.setText(title.replace(BRACKETED, "").trim())
+        binding.searchQuery.setText(ownName())
         binding.searchQuery.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 search()
@@ -101,6 +104,8 @@ class SubtitleSearchDialog : DialogFragment() {
         search()
     }
 
+    private fun ownName(): String = title.replace(BRACKETED, "").trim()
+
     private fun query(): String = binding.searchQuery.text?.toString()?.trim().orEmpty()
 
     private fun search() {
@@ -116,6 +121,7 @@ class SubtitleSearchDialog : DialogFragment() {
 
         val result = searchClient.search(
             title = q, isSerial = isSerial, season = season, episode = episode,
+            year = year, typed = q != ownName(),
         )
         val b = _binding ?: return
 

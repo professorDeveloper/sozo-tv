@@ -1889,6 +1889,7 @@ class SeriesPlayerScreen : Fragment() {
             isSerial = isSerial,
             season = place?.season,
             episode = place?.episode?.takeIf { it > 0 },
+            year = model.contentYear,
         )
         dialog.setOnOnlinePicked { picked ->
             onlineSubtitles = onlineSubtitles + picked

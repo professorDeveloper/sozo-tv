@@ -24,6 +24,7 @@ class SubtitleChooserDialog : DialogFragment() {
     private var searchIsSerial: Boolean = false
     private var searchSeason: Int? = null
     private var searchEpisode: Int? = null
+    private var searchYear: Int? = null
 
     private var onRowPicked: ((Int) -> Unit)? = null
     private var onStyleChanged: (() -> Unit)? = null
@@ -46,6 +47,7 @@ class SubtitleChooserDialog : DialogFragment() {
             isSerial: Boolean = false,
             season: Int? = null,
             episode: Int? = null,
+            year: Int? = null,
         ): SubtitleChooserDialog {
             return SubtitleChooserDialog().apply {
                 this.rows = rows
@@ -56,6 +58,7 @@ class SubtitleChooserDialog : DialogFragment() {
                 this.searchIsSerial = isSerial
                 this.searchSeason = season
                 this.searchEpisode = episode
+                this.searchYear = year
             }
         }
     }
@@ -136,7 +139,7 @@ class SubtitleChooserDialog : DialogFragment() {
     }
 
     private fun openSearch() {
-        SubtitleSearchDialog.newInstance(searchTitle, searchIsSerial, searchSeason, searchEpisode)
+        SubtitleSearchDialog.newInstance(searchTitle, searchIsSerial, searchSeason, searchEpisode, searchYear)
             .apply { setOnSubtitlePicked { adopt(it) } }
             .show(parentFragmentManager, "subtitle_search")
     }
