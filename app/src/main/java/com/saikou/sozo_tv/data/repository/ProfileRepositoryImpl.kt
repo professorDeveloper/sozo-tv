@@ -12,26 +12,16 @@ import com.saikou.sozo_tv.domain.repository.ProfileRepository
 class ProfileRepositoryImpl(private val store: DeviceSessionStore) : ProfileRepository {
 
     override suspend fun getCurrentProfileId(): Result<Profile> {
-        val session = store.current() ?: return Result.success(GUEST)
+        val session = store.current() ?: return Result.success(Profile.GUEST)
         return Result.success(
             Profile(
                 id = -1,
-                name = session.displayName ?: session.username,
+                name = session.displayName?.takeIf { it.isNotBlank() } ?: session.username,
                 avatarUrl = session.photoUrl,
                 bannerImg = "",
                 unreadNotificationCount = 0,
                 email = session.email,
             )
-        )
-    }
-
-    private companion object {
-        val GUEST = Profile(
-            id = -1,
-            name = "Guest",
-            avatarUrl = "",
-            bannerImg = "",
-            unreadNotificationCount = 0,
         )
     }
 }
