@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WatchHistoryDao {
@@ -14,6 +15,9 @@ interface WatchHistoryDao {
 
     @Query("SELECT * FROM watch_history ORDER BY watchedAt DESC")
     suspend fun getAllWatchHistory(): List<WatchHistoryEntity>
+
+    @Query("SELECT * FROM watch_history ORDER BY watchedAt DESC")
+    fun observeAllWatchHistory(): Flow<List<WatchHistoryEntity>>
 
     @Query("SELECT * FROM watch_history WHERE session= :id LIMIT 1")
     suspend fun getWatchHistoryByVideoUrl(id: String): WatchHistoryEntity?

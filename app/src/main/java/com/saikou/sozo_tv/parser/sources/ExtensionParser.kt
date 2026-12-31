@@ -7,6 +7,7 @@ import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.model.hianime.MegaTrack
 import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.domain.player.EpisodeMatch
+import com.saikou.sozo_tv.domain.player.EpisodePlace
 import com.saikou.sozo_tv.parser.base.BaseParser
 import com.saikou.sozo_tv.parser.models.AudioType
 import com.saikou.sozo_tv.parser.models.Data
@@ -88,6 +89,7 @@ class ExtensionParser : BaseParser() {
         val toIndex = (fromIndex + EPISODE_PAGE_SIZE).coerceAtMost(all.size)
         val slice = if (fromIndex >= all.size) emptyList() else all.subList(fromIndex, toIndex)
         val numbers = if (server) EpisodeMatch.runNumbers(all) else null
+        val places = EpisodePlace.ofShow(all)
         val list = slice.mapIndexed { index, ep ->
             Data(
                 episode = if (ep.episode > 0) ep.episode else fromIndex + index + 1,
@@ -98,6 +100,7 @@ class ExtensionParser : BaseParser() {
                 season = ep.season ?: 0,
                 serverId = p,
                 historyNumber = numbers?.get(fromIndex + index),
+                place = places?.get(fromIndex + index),
             )
         }
         return EpisodeData(

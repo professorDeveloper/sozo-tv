@@ -41,6 +41,7 @@ class HomeScreen : Fragment() {
     private val homeAdapter = HomeAdapter()
     private val settingsViewModel: SettingsViewModel by activityViewModel()
     private var initialFocusPlaced = false
+    private var firstRowChosen = false
     private var ownListeners: List<Any?> = emptyList()
 
     override fun onCreateView(
@@ -50,6 +51,16 @@ class HomeScreen : Fragment() {
         return binding.root
     }
 
+
+    override fun onStart() {
+        super.onStart()
+        homeViewModel.setHomeShown(true)
+    }
+
+    override fun onStop() {
+        homeViewModel.setHomeShown(false)
+        super.onStop()
+    }
 
     override fun onDestroyView() {
         LocalData.releaseListeners(ownListeners)
@@ -89,8 +100,12 @@ class HomeScreen : Fragment() {
             homeAdapter.submitList(state.data) {
                 if (_binding === currentBinding && !initialFocusPlaced && state.data.isNotEmpty()) {
                     initialFocusPlaced = true
-                    val firstRow = state.data.indexOfFirst { it !is BannerModel }
-                    if (firstRow > 0) binding.vgvHome.selectedPosition = firstRow
+                    // Only on the first visit: coming back, the grid restores the row the viewer left.
+                    if (!firstRowChosen) {
+                        firstRowChosen = true
+                        val firstRow = state.data.indexOfFirst { it !is BannerModel }
+                        if (firstRow > 0) binding.vgvHome.selectedPosition = firstRow
+                    }
                     binding.vgvHome.requestInitialFocus()
                 }
             }

@@ -1,113 +1,87 @@
 package com.saikou.sozo_tv.adapters
 
-import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import com.saikou.sozo_tv.utils.applyTvFocusScale
-import androidx.recyclerview.widget.DiffUtil
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.AsyncListDiffer
 import androidx.recyclerview.widget.RecyclerView
-import com.saikou.sozo_tv.R
-import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.databinding.EpisodeItemBinding
 import com.saikou.sozo_tv.parser.models.Data
 import com.saikou.sozo_tv.utils.LocalData
-import com.saikou.sozo_tv.utils.gone
+import com.saikou.sozo_tv.utils.applyTvFocusScale
 import com.saikou.sozo_tv.utils.loadImage
-import com.saikou.sozo_tv.utils.visible
-import java.util.concurrent.TimeUnit
 
-class SeriesPageAdapter(
-    val localEpisode: ArrayList<WatchHistoryEntity> = arrayListOf()
-) : RecyclerView.Adapter<SeriesPageAdapter.EpisodeViewHolder>() {
+class SeriesPageAdapter : RecyclerView.Adapter<SeriesPageAdapter.EpisodeViewHolder>() {
 
-    var episodeList: ArrayList<Data> = arrayListOf()
+    private val differ = AsyncListDiffer(this, EpisodeRowDiff)
+    private val rows get() = differ.currentList
+    private var progress: Map<String, Pair<Long, Long>> = emptyMap()
     private var onItemClicked: ((Data, Int) -> Unit)? = null
-    private var renderedProgress: Map<String?, Long> = emptyMap()
+
+    val episodes: List<Data> get() = rows.map { it.data }
 
     fun setOnItemClickedListener(listener: (Data, Int) -> Unit) {
         onItemClicked = listener
     }
 
-    override fun getItemCount(): Int = episodeList.size
+    /** [onCommitted] runs once the rows are in place, which is when one of them can be focused. */
+    fun submitList(next: List<Data>, onCommitted: () -> Unit = {}) =
+        differ.submitList(episodeRows(next), onCommitted)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EpisodeViewHolder {
-        val inflater = LayoutInflater.from(parent.context)
-        val binding = EpisodeItemBinding.inflate(inflater, parent, false)
-        return EpisodeViewHolder(binding)
+    /** Position and duration by episode reference. Only the rows whose bar moved are redrawn. */
+    fun setProgress(next: Map<String, Pair<Long, Long>>) {
+        val previous = progress
+        progress = next
+        rows.forEachIndexed { index, row ->
+            if (previous[row.data.session] != next[row.data.session]) notifyItemChanged(index, PROGRESS)
+        }
     }
 
-    override fun onBindViewHolder(holder: EpisodeViewHolder, position: Int) {
-        holder.bind(episodeList[position])
-    }
+    override fun getItemCount(): Int = rows.size
 
-    // Diffed rather than notifyDataSetChanged(): a blanket rebuild rebinds every visible row and
-    // drops D-pad focus out of the grid whenever a page is re-delivered with identical contents.
-    fun updateEpisodeItems(episodeList: List<Data>) {
-        val old = ArrayList(this.episodeList)
-        val oldProgress = renderedProgress
-        // Watch progress lives outside the episode payload, so it has to be part of the comparison
-        // or a row whose only change is "you watched it" would never redraw.
-        val newProgress: Map<String?, Long> =
-            localEpisode.associate { it.session to it.lastPosition }
-        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-            override fun getOldListSize() = old.size
-            override fun getNewListSize() = episodeList.size
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = EpisodeViewHolder(
+        EpisodeItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+    )
 
-            override fun areItemsTheSame(oldPos: Int, newPos: Int) =
-                old[oldPos].session == episodeList[newPos].session &&
-                        old[oldPos].episode == episodeList[newPos].episode
+    override fun onBindViewHolder(holder: EpisodeViewHolder, position: Int) =
+        holder.bind(rows[position])
 
-            override fun areContentsTheSame(oldPos: Int, newPos: Int) =
-                old[oldPos] == episodeList[newPos] &&
-                        oldProgress[old[oldPos].session] == newProgress[episodeList[newPos].session]
-        })
-        this.episodeList.clear()
-        this.episodeList.addAll(episodeList)
-        renderedProgress = newProgress
-        diff.dispatchUpdatesTo(this)
+    override fun onBindViewHolder(holder: EpisodeViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty() && payloads.all { it == PROGRESS }) holder.bindProgress(rows[position].data)
+        else holder.bind(rows[position])
     }
 
     inner class EpisodeViewHolder(private val binding: EpisodeItemBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
-        @SuppressLint("SetTextI18n")
-        fun bind(data: Data) {
+        fun bind(row: EpisodeRow) {
+            val (data, label) = row
             binding.apply {
-                // A recycled row can still carry the focus zoom transform (fillAfter), which would
-                // leave an unfocused episode drawn larger than its neighbours.
-                root.clearAnimation()
-                // progress data
-                val getLocalEp = localEpisode.find { it.session == data.session }
-                if (getLocalEp != null) {
-//                    timeStr.visible()
-                    progressBar.visible()
-                    progressBar.max = getLocalEp.totalDuration.toInt()
-                    progressBar.progress = getLocalEp.lastPosition.toInt()
-                } else {
-//                    timeStr.gone()
-                    progressBar.gone()
+                val context = root.context
+                // Without a title the number is the line under the picture; saying it twice adds nothing.
+                country.isVisible = label.title != null && !label.single
+                country.text = label.placeText(context)
+                topContainer.text = label.title ?: label.text(context)
+                topContainer.scrollWhen(root.isFocused)
+                root.applyTvFocusScale { _, focused -> topContainer.scrollWhen(focused) }
+                root.setOnClickListener {
+                    val clicked = bindingAdapterPosition
+                    if (clicked != RecyclerView.NO_POSITION) onItemClicked?.invoke(rows[clicked].data, clicked)
                 }
-                binding.country.text = data.episode.toString()
-                root.setOnClickListener { onItemClicked?.invoke(data, absoluteAdapterPosition) }
-                if (LocalData.isAnimeEnabled) {
-                    topContainer.text = topContainer.context
-                        .getString(R.string.episode_number, data.episode ?: 0)
-
-                } else {
-                    topContainer.text = data.title
-                }
-                root.applyTvFocusScale()
-
                 itemImg.loadImage(data.snapshot ?: LocalData.anime404)
             }
+            bindProgress(data)
+        }
+
+        fun bindProgress(data: Data) {
+            val percent = episodeProgressPercent(data.session?.let(progress::get))
+            binding.progressBar.isVisible = percent != null
+            binding.progressBar.max = 100
+            binding.progressBar.progress = percent ?: 0
         }
     }
 
-    @SuppressLint("DefaultLocale")
-    fun formatMillisToTime(millis: Long): String {
-        val hours = TimeUnit.MILLISECONDS.toHours(millis)
-        val minutes = TimeUnit.MILLISECONDS.toMinutes(millis) % 60
-        val seconds = TimeUnit.MILLISECONDS.toSeconds(millis) % 60
-        return String.format("%02d:%02d:%02d", hours, minutes, seconds)
+    private companion object {
+        const val PROGRESS = "episode-progress"
     }
 }

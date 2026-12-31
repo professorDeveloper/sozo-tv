@@ -14,7 +14,11 @@ import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.Resource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class EpisodeViewModel(
     private val watchHistoryRepository: WatchHistoryRepository,
@@ -24,43 +28,35 @@ class EpisodeViewModel(
     val dataFound: MutableLiveData<Resource<ShowResponse>> = MutableLiveData()
 
     var parser: BaseParser = AnimeSources.getCurrent()
-    var epListFromLocal = ArrayList<WatchHistoryEntity>()
+    private var partJob: Job? = null
 
-    fun loadEpisodeByPage(page: Int, id: String, showResponse: ShowResponse) {
+    /** The block of episodes on screen or on its way, counted from 0. -1 until one is asked for. */
+    var part = -1
+        private set
+
+    fun history(): Flow<List<WatchHistoryEntity>> = watchHistoryRepository.observeHistory()
+
+    fun loadPart(index: Int, media: ShowResponse) {
+        part = index
+        // The part asked for last wins, whichever answers last.
+        partJob?.cancel()
         episodeData.value = Resource.Loading
-        viewModelScope.launch {
+        partJob = viewModelScope.launch {
             episodeData.value = try {
-                val result = parser.loadEpisodes(id, page, showResponse)
-                if (result != null) Resource.Success(result) else Resource.Error(Exception("Episode not found"))
+                val result = withContext(Dispatchers.IO) { parser.loadEpisodes(media.link, index + 1, media) }
+                result?.current_page?.let { part = it - 1 }
+                result?.let { Resource.Success(it) } ?: Resource.Error(Exception())
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Resource.Error(e)
             }
         }
     }
 
-    private fun getEpisodesLocal() {
-        viewModelScope.launch {
-            epListFromLocal.clear()
-            epListFromLocal.addAll(watchHistoryRepository.getAllHistory())
-        }
-    }
-
-    /** Legacy title search — retained only for the (now unused) WrongTitleDialog. */
-    fun findEpisodes(title: String, isAdult: Boolean = false) {
-        viewModelScope.launch {
-            dataFound.value = Resource.Loading
-            val medias = runCatching { parser.search(title) }.getOrDefault(emptyList())
-            if (medias.isNotEmpty()) {
-                getEpisodesLocal()
-                dataFound.value = Resource.Success(medias[0])
-            } else {
-                dataFound.value =
-                    Resource.Error(Exception("Media not found wrong title or romanji"))
-            }
-        }
-    }
+    /** The source the title at [mediaId] belongs to, or null for one saved before ids carried it. */
+    fun providerOf(mediaId: Int): String? =
+        ExtensionContentRegistry.resolve(mediaId)?.provider?.takeIf { it.isNotEmpty() }
 
     /**
      * Open the EXACT media the user selected. [mediaId] is the registry id that carries the
@@ -73,7 +69,6 @@ class EpisodeViewModel(
             dataFound.value = Resource.Loading
             val entry = ExtensionContentRegistry.resolve(mediaId)
             if (entry != null && entry.provider.isNotEmpty() && entry.url.isNotEmpty()) {
-                getEpisodesLocal()
                 dataFound.value = Resource.Success(
                     ShowResponse(
                         name = entry.title ?: fallbackTitle,
@@ -82,13 +77,9 @@ class EpisodeViewModel(
                     )
                 )
             } else {
-                val medias = runCatching { parser.search(fallbackTitle) }.getOrDefault(emptyList())
-                if (medias.isNotEmpty()) {
-                    getEpisodesLocal()
-                    dataFound.value = Resource.Success(medias[0])
-                } else {
-                    dataFound.value = Resource.Error(Exception("Media not found"))
-                }
+                val media = runCatching { parser.search(fallbackTitle).firstOrNull() }
+                dataFound.value = media.getOrNull()?.let { Resource.Success(it) }
+                    ?: Resource.Error(media.exceptionOrNull() ?: NoSuchElementException())
             }
         }
     }

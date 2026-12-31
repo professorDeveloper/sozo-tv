@@ -81,6 +81,13 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         return getActiveProvider()?.let { deriveName(it) }
     }
 
+    /** What the viewer knows [id] as, active or not. */
+    suspend fun providerName(id: String): String {
+        if (id == getActiveProvider()) getActiveProviderName()?.let { return it }
+        val listed = runCatching { providers(groupForProvider(id)) }.getOrDefault(emptyList())
+        return listed.firstOrNull { it.id == id }?.name?.ifBlank { null } ?: deriveName(id)
+    }
+
     private fun deriveName(id: String): String = id.substringAfter(':', id)
 
     private fun providerFor(id: String?): String? = id?.ifEmpty { null } ?: getActiveProvider()

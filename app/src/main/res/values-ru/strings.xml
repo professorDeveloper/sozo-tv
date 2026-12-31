@@ -163,6 +163,11 @@
     <string name="sources_setup_repo">Настраиваем %1$s (%2$d/%3$d)…</string>
     <string name="sources_setup_repo_progress">Настраиваем %1$s (%2$d/%3$d) · %4$d/%5$d</string>
     <string name="sources_active">Активный источник: %1$s</string>
+    <string name="episodes_source">Источник: %1$s</string>
+    <string name="episodes_none">У этого тайтла пока нет серий.</string>
+    <string name="source_settings_unavailable">Настройки «%1$s» нельзя открыть на телевизоре. Источник работает с настройками по умолчанию.</string>
+    <string name="source_settings_none">У этого источника нет настроек.</string>
+    <string name="source_settings_failed">Не удалось загрузить настройки этого источника.</string>
     <string name="sources_empty">Провайдеров нет.</string>
     <string name="sources_no_match">Нет провайдеров по запросу «%1$s».</string>
     <string name="sources_load_failed">Не удалось загрузить провайдеров: %1$s</string>
