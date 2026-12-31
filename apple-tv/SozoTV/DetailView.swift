@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DetailView: View {
     @EnvironmentObject private var session: SessionStore
+    @StateObject private var watched = WatchedPlaces()
     let card: MediaCard
     let provider: String
     var resume: PlaybackHistoryContext? = nil
@@ -215,7 +216,13 @@ struct DetailView: View {
     }
     private func run(_ work: @escaping () async -> Void) { guard !busy else { return }; actionTask = Task { await work() } }
     private func current(_ scope: String) -> Bool { visible && !Task.isCancelled && session.profileScopeIdentity == scope }
+    private func history(for episode: Episode?, positionMs: Int64 = 0) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(provider: provider, contentUrl: url, title: title, thumbnail: detail?.thumbnail ?? card.thumbnail, isSerial: isSerial,
+                               episodeIndex: episode.flatMap { selected in episodeList.firstIndex(where: { $0.id == selected.id }) },
+                               episodeNumber: episode?.episode, positionMs: positionMs)
+    }
     private func resumePosition(for episode: Episode?) -> Int64 {
+        if let place = watched.positionMs(history(for: episode), scope: session.profileScopeIdentity) { return place }
         guard let resume else { return 0 }
         if !resume.isSerial { return resume.positionMs }
         guard let episode else { return 0 }
@@ -380,6 +387,6 @@ struct DetailView: View {
     private func playbackItem(_ source: VideoSource) -> PlaybackItem? {
         guard let stream = PlaybackSourcePolicy.playableURL(source.videoUrl, type: source.type) else { return nil }
         let playbackTitle = isSerial ? title + " · " + (selectedEpisode?.label ?? "Episode") : title
-        return PlaybackItem(url: stream, title: playbackTitle, headers: PlaybackSourcePolicy.headers(base: candidateHeaders, source: source.headers ?? [:]), history: PlaybackHistoryContext(provider: provider, contentUrl: url, title: title, thumbnail: detail?.thumbnail ?? card.thumbnail, isSerial: isSerial, episodeIndex: selectedEpisode.flatMap { selected in episodeList.firstIndex(where: { $0.id == selected.id }) }, episodeNumber: selectedEpisode?.episode, positionMs: sourceSwitchPositionMs ?? resumePosition(for: selectedEpisode)), subtitles: candidateSubtitles)
+        return PlaybackItem(url: stream, title: playbackTitle, headers: PlaybackSourcePolicy.headers(base: candidateHeaders, source: source.headers ?? [:]), history: history(for: selectedEpisode, positionMs: sourceSwitchPositionMs ?? resumePosition(for: selectedEpisode)), subtitles: candidateSubtitles, watched: watched)
     }
 }

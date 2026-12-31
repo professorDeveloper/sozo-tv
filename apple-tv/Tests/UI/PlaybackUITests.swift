@@ -199,6 +199,21 @@ final class PlaybackUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.source.1"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testPlayingAgainAfterMenuGoesOnFromWhereTheViewerLeft() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
+        for _ in 0..<2 { openPlayerMenu("Playback options"); choosePlayerAction("Forward 10 seconds") }
+        let position = app.staticTexts["player.position"], episode = app.buttons["detail.episode.0"]
+        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (Int(position.label) ?? 0) >= 22 }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 12), .completed)
+        for _ in 0..<3 where !episode.isHittable { XCUIRemote.shared.press(.menu); sleep(2) }
+        focusAndSelectButton("detail.episode.0")
+        let resumed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 20 }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [resumed], timeout: 10), .completed, "It must not start from the beginning: \(position.exists ? position.label : "-")")
+    }
+
     func testNextEpisodeSkipsOverlappingEpisodePage() throws {
         continueAfterFailure = false
         app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--next-page-overlap"]

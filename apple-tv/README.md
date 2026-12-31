@@ -176,7 +176,8 @@ Select reveals AVKit's timeline, audio and embedded subtitle controls. The Playb
 Library and activity reset when the selected account/profile changes. A failed account-name save retries the typed draft; notification pagination retries the same failed page. Foundation and remote-driven UI regressions cover these paths.
 
 ### Additional recovery and presentation checks
-Source changes preserve the current playback position rather than the initial resume point.
+Source changes preserve the current playback position rather than the initial resume point. Playing
+a title again from its page goes on from where the viewer stopped there.
 Explicit pagination metadata keeps overlapping search/episode pages traversable; Next episode
 can continue across an overlapping page. Support and Friends retries repeat the failed read
 operation and preserve drafts. Missing saved sources fall back to a currently available TV source.

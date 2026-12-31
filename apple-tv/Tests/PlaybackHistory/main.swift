@@ -15,3 +15,19 @@ assert(episode.payload(positionSeconds: 5, durationSeconds: 100)!["episodeNumber
 let ambiguous = PlaybackHistoryContext(provider: "server", contentUrl: "show", title: "Series", thumbnail: nil, isSerial: true, episodeIndex: nil, episodeNumber: nil)
 assert(ambiguous.payload(positionSeconds: 5, durationSeconds: 100) == nil)
 print("Playback payload: canonical identity, movie/episode indices, invalid/empty times, clamping and no invented watch time passed")
+
+func place(_ index: Int?, _ number: Int?) -> PlaybackHistoryContext {
+    PlaybackHistoryContext(provider: "server", contentUrl: "show", title: "Series", thumbnail: nil, isSerial: true, episodeIndex: index, episodeNumber: number)
+}
+MainActor.assumeIsolated {
+    let places = WatchedPlaces()
+    assert(places.positionMs(movie, scope: "adult") == nil)
+    places.keep(movie, positionSeconds: 2400, durationSeconds: 6000, scope: "adult")
+    places.keep(movie, positionSeconds: .nan, durationSeconds: 6000, scope: "adult")
+    assert(places.positionMs(movie, scope: "adult") == 2_400_000 && places.positionMs(movie, scope: "kids") == nil)
+    places.keep(movie, positionSeconds: 5900, durationSeconds: 6000, scope: "adult")
+    assert(places.positionMs(movie, scope: "adult") == 0, "A finished film starts again from the beginning")
+    places.keep(place(0, 1), positionSeconds: 100, durationSeconds: 1000, scope: "adult")
+    assert(places.positionMs(place(0, 1), scope: "adult") == 100_000 && places.positionMs(place(12, 1), scope: "adult") == nil, "Episode 1 of another season is another episode")
+}
+print("Watched places: newest position per profile and episode, finished titles start again")

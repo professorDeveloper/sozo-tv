@@ -1,6 +1,9 @@
+import Combine
 import Foundation
 
 struct PlaybackHistoryContext {
+    /// The rest is credits.
+    static let finishedShare = 0.95
     let provider: String
     let contentUrl: String
     let title: String
@@ -30,5 +33,23 @@ struct PlaybackHistoryContext {
             if let episodeNumber { body["episodeNumber"] = episodeNumber }
         }
         return body
+    }
+}
+
+/// Where the viewer stopped while a title's page is open. The page keeps the history it was
+/// opened with, so without this a second Play would go back to the older place and then save it.
+@MainActor
+final class WatchedPlaces: ObservableObject {
+    @Published private var places: [String: Int64] = [:]
+
+    func keep(_ context: PlaybackHistoryContext, positionSeconds: Double, durationSeconds: Double, scope: String) {
+        guard positionSeconds.isFinite, positionSeconds > 0, durationSeconds.isFinite, durationSeconds > 0 else { return }
+        places[Self.key(context, scope)] = positionSeconds / durationSeconds < PlaybackHistoryContext.finishedShare ? Int64(positionSeconds * 1000) : 0
+    }
+    func positionMs(_ context: PlaybackHistoryContext, scope: String) -> Int64? { places[Self.key(context, scope)] }
+
+    /// The index in the list, because every season has its own episode 1.
+    private static func key(_ context: PlaybackHistoryContext, _ scope: String) -> String {
+        "\(scope)|\(context.isSerial ? context.episodeIndex ?? -1 : -1)"
     }
 }

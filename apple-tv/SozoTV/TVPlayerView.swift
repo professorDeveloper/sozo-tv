@@ -10,6 +10,7 @@ struct PlaybackItem: Identifiable {
     let headers: [String: String]
     var history: PlaybackHistoryContext? = nil
     var subtitles: [SubtitleTrack] = []
+    var watched: WatchedPlaces? = nil
     /// nil follows the profile's setting.
     var autoPlay: Bool? = nil
     var notice: String? = nil
@@ -505,10 +506,12 @@ struct TVPlayerView: UIViewControllerRepresentable {
             if sinceSave >= 30 { enqueueSnapshot(); sinceSave = 0 }
         }
         private func enqueueSnapshot() {
-            guard sameScope, playedSeconds >= 1, let player,
-                  player.currentItem?.status == .readyToPlay,
-                  let body = history?.payload(positionSeconds: player.currentTime().seconds,
-                                              durationSeconds: player.currentItem?.duration.seconds ?? 0) else { return }
+            guard sameScope, playedSeconds >= 1, let player, let history,
+                  player.currentItem?.status == .readyToPlay else { return }
+            let position = player.currentTime().seconds, duration = player.currentItem?.duration.seconds ?? 0
+            guard let body = history.payload(positionSeconds: position, durationSeconds: duration) else { return }
+            // This also runs while SwiftUI takes the player down, when nothing may be published.
+            Task { [item, scope] in item.watched?.keep(history, positionSeconds: position, durationSeconds: duration, scope: scope) }
             pending = body
             guard !saving else { return }
             saving = true

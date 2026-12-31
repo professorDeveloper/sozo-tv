@@ -46,7 +46,7 @@ struct ContinueWatchingItem: Decodable, Identifiable {
         !provider.isEmpty && !provider.contains(":") && !contentUrl.isEmpty && !contentUrl.contains("\u{1}")
             && (deletedAt ?? "").isEmpty && (positionMs ?? 0) > 0
             && (isSerial != true || episodeNumber != nil || episodeIndex != nil)
-            && (durationMs ?? 0) > 0 && Double(positionMs ?? 0) / Double(durationMs ?? 1) < 0.95
+            && (durationMs ?? 0) > 0 && Double(positionMs ?? 0) / Double(durationMs ?? 1) < PlaybackHistoryContext.finishedShare
     }
     var card: MediaCard { MediaCard(provider: provider, title: title, contentUrl: contentUrl, slug: nil, thumbnail: thumbnail, type: isSerial == true ? "series" : "movie") }
     var context: PlaybackHistoryContext { PlaybackHistoryContext(provider: provider, contentUrl: contentUrl, title: title ?? "", thumbnail: thumbnail, isSerial: isSerial ?? false, episodeIndex: episodeIndex, episodeNumber: episodeNumber, positionMs: max(0, positionMs ?? 0)) }
