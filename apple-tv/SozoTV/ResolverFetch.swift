@@ -177,9 +177,10 @@ final class ResolverFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable
     static func describe(_ error: Error?, host: String) -> String {
         switch (error as? URLError)?.code {
         case .timedOut: return "\(host) did not answer in time."
-        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed: return "Apple TV has no internet connection."
+        case .notConnectedToInternet, .dataNotAllowed: return "Apple TV has no internet connection."
+        case .networkConnectionLost: return "\(host) closed the connection."
         case .appTransportSecurityRequiresSecureConnection: return "\(host) is only offered without encryption (http), which this app does not open."
-        case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .secureConnectionFailed:
+        case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
             return "\(host) does not have a valid certificate."
         default: return "\(host) could not be reached."
         }

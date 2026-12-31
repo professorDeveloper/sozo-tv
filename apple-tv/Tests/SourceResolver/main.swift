@@ -141,6 +141,9 @@ let broken = await failure { try await media(makeRuntime("const Provider = {"), 
 require(broken?.name == "SyntaxError", "a script that does not parse ends the call: \(String(describing: broken))")
 let empty = await failure { try await media(makeRuntime("const Nothing = 1;"), "x") } as? SourceRuntime.Failure
 require(empty?.name == "ReferenceError", "a script without a Provider ends the call")
+require(ResolverFetch.describe(URLError(.networkConnectionLost), host: "a.test") == "a.test closed the connection.", "one site closing the connection is not a missing internet connection")
+require(ResolverFetch.describe(URLError(.notConnectedToInternet), host: "a.test").contains("no internet"), "a missing one is")
+require(ResolverFetch.describe(URLError(.secureConnectionFailed), host: "a.test") == "a.test could not be reached.", "a cut TLS handshake says nothing about the certificate")
 print("PASS: script errors, refused pages and broken scripts all end with a reason")
 
 for ref in ["never", "loop", "slow"] {
@@ -169,11 +172,12 @@ print("PASS: timeouts and leaving a page end the script, its downloads and nothi
 // Where the scripts come from.
 let cache = FileManager.default.temporaryDirectory.appendingPathComponent("sozo-scripts-\(UUID().uuidString)")
 defer { try? FileManager.default.removeItem(at: cache) }
-var served = 3, scriptType = "application/javascript"
+var served = 3, scriptType = "application/javascript", busy = false, listed = 0
 FakeWeb.lock.withLock { FakeWeb.seen = [] }
 FakeWeb.handler = { request in
     switch request.url!.path {
-    case "/api/extractors": return Stub(#"{"runtime":{"version":2},"items":[]}"#, type: "application/json")
+    case "/api/extractors" where busy: return Stub(status: 500)
+    case "/api/extractors": return Stub(#"{"runtime":{"version":2},"items":[{"name":"fake","version":\#(listed)}]}"#, type: "application/json")
     case "/api/extractors/runtime": return Stub(runtimeCode, type: scriptType, headers: ["X-Extractor-Version": "2"])
     case "/api/extractors/fake": return Stub(fakeCode, type: scriptType, headers: ["X-Extractor-Version": "\(served)"])
     default: return Stub(status: 404)
@@ -194,8 +198,16 @@ served = 4
 _ = try await resolvers().call(SourceExtractor(name: "fake", version: 4, scope: "all"), "resolveMedia", arguments: ["film", [:] as [String: Any]], timeout: 10)
 require(FakeWeb.requests("/api/extractors/fake").count == 2, "a new version is downloaded")
 require(try FileManager.default.contentsOfDirectory(atPath: cache.path).sorted() == ["fake@4.js", "runtime@2.js"], "and replaces the old one")
+served = 5; listed = 5
+_ = try await resolvers().call(SourceExtractor(name: "fake", version: 4, scope: "all"), "resolveMedia", arguments: ["film", [:] as [String: Any]], timeout: 10)
+require(FakeWeb.requests("/api/extractors/fake").count == 3, "a script newer than the source list the app started with is downloaded too")
+let hourly = ResolverScripts(api: api("https://sozo.test/api"), folder: nil, runtimeAge: 0)
+_ = try await hourly.runtime()
+busy = true
+require(try await hourly.runtime().version == 2, "a busy API does not stop a source whose script is already here")
+busy = false
 scriptType = "text/html"
-require(await failure { try await resolvers().call(SourceExtractor(name: "fake", version: 5, scope: "all"), "resolveMedia", arguments: ["x"], timeout: 5) } != nil, "a sign-in page is not run as a script")
+require(await failure { try await resolvers().call(SourceExtractor(name: "fake", version: 6, scope: "all"), "resolveMedia", arguments: ["x"], timeout: 5) } != nil, "a sign-in page is not run as a script")
 scriptType = "application/javascript"
 let plain = FakeWeb.lock.withLock { FakeWeb.seen.count }
 do { _ = try await api("http://sozo.test/api").script(named: "fake"); require(false, "http is refused") } catch {}

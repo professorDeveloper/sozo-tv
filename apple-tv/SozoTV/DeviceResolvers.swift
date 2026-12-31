@@ -19,15 +19,23 @@ protocol SourceResolving: Sendable {
 actor ResolverScripts {
     private struct Manifest: Decodable {
         struct Runtime: Decodable { let version: Int }
+        struct Script: Decodable { let name: String; let version: Int }
         let runtime: Runtime
+        let items: LossyList<Script>?
     }
     private let api: APIClient
     private let folder: URL?
+    private let runtimeAge: TimeInterval
     private var loaded: [String: (version: Int, code: String)] = [:]
+    /// Script versions from the extractor list. An Apple TV can stay on for days with the
+    /// source list it started with, and a script changes when its site does.
+    private var listed: [String: Int] = [:]
     private var runtimeChecked: Date?
     private static let runtimeName = "runtime"
 
-    init(api: APIClient = .shared, folder: URL? = ResolverScripts.defaultFolder) { self.api = api; self.folder = folder }
+    init(api: APIClient = .shared, folder: URL? = ResolverScripts.defaultFolder, runtimeAge: TimeInterval = 3600) {
+        self.api = api; self.folder = folder; self.runtimeAge = runtimeAge
+    }
 
     static var defaultFolder: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("SourceScripts", isDirectory: true)
@@ -36,14 +44,22 @@ actor ResolverScripts {
     /// The shared helpers every script is written against. Their version comes from the
     /// extractor list, asked for again after an hour.
     func runtime() async throws -> (version: Int, code: String) {
-        if let checked = runtimeChecked, Date().timeIntervalSince(checked) < 3600, let known = loaded[Self.runtimeName] { return known }
-        let manifest: Manifest = try await api.request("extractors")
+        if let checked = runtimeChecked, Date().timeIntervalSince(checked) < runtimeAge, let known = loaded[Self.runtimeName] { return known }
+        let manifest: Manifest
+        do { manifest = try await api.request("extractors") }
+        catch {
+            // A busy API must not stop a source whose script is already here.
+            guard !Task.isCancelled, let known = loaded[Self.runtimeName] else { throw error }
+            return known
+        }
+        listed = Dictionary((manifest.items?.items ?? []).map { ($0.name, $0.version) }, uniquingKeysWith: max)
         let value = try await script(Self.runtimeName, version: manifest.runtime.version)
         runtimeChecked = Date()
         return value
     }
 
-    func script(_ name: String, version: Int) async throws -> (version: Int, code: String) {
+    func script(_ name: String, version wanted: Int) async throws -> (version: Int, code: String) {
+        let version = max(wanted, listed[name] ?? 0)
         // The source list may be older than the script the API serves by now.
         if let known = loaded[name], version > 0, known.version >= version { return known }
         if version > 0, let file = file(name, version), let code = try? String(contentsOf: file, encoding: .utf8), !code.isEmpty {
