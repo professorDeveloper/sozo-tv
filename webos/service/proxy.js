@@ -7,7 +7,9 @@ var url = require('url');
 var crypto = require('crypto');
 var dns = require('dns');
 var net = require('net');
+var tls = require('tls');
 var zlib = require('zlib');
+var roots = require('./roots.js');
 
 var PLAYLIST = 'application/vnd.apple.mpegurl';
 var MAX_PLAYLIST = 4 * 1024 * 1024;
@@ -159,6 +161,13 @@ function publicLookup(isPublic) {
   };
 }
 
+// Node 8 (webOS 5 and 6) offers one elliptic curve unless told otherwise, and some hosts refuse it. v0.12 has no 'auto'.
+var CURVES = (function () {
+  try { tls.createSecureContext({ ecdhCurve: 'auto' }); return 'auto'; } catch (e) { return null; }
+}());
+var UNKNOWN_ROOT = /^(CERT_UNTRUSTED|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/;
+var newerRoot = {};
+
 // Follows redirects; hold.req is always the live request, so the caller can abort whichever hop is open.
 // send: {headers, range, method, body, manual}. manual hands a redirect back instead of following it.
 function fetchUpstream(target, send, hops, policy, hold, cb) {
@@ -177,6 +186,8 @@ function fetchUpstream(target, send, hops, policy, hold, cb) {
   if (send.range) opts.headers.Range = send.range;
   if (send.method) opts.method = send.method;
   if (send.body) opts.headers['Content-Length'] = Buffer.byteLength(send.body, 'utf8');
+  if (CURVES) opts.ecdhCurve = CURVES;
+  if (newerRoot[opts.host]) opts.ca = roots;
   var done = false;
   var req;
   // http.request throws on some URLs (an odd scheme or host); that must become a 502, not an uncaught exception.
@@ -203,7 +214,21 @@ function fetchUpstream(target, send, hops, policy, hold, cb) {
   }
   hold.req = req;
   req.setTimeout(TIMEOUT, function () { req.abort(); });
-  req.on('error', function (e) { if (!done) { done = true; cb(e); } });
+  // Node 0.12 (webOS 4) ignores opts.lookup, so the address is checked here too, before anything is sent to it.
+  if (policy.publicOnly) req.on('socket', function (s) {
+    if (s.connecting === false) return;
+    s.on('lookup', function (err, ip) { if (ip && !policy.isPublic(ip)) s.destroy(new Error('refused address ' + ip)); });
+  });
+  req.on('error', function (e) {
+    if (done) return;
+    done = true;
+    if (UNKNOWN_ROOT.test(e.code) && !opts.ca && !hold.aborted) {
+      newerRoot[opts.host] = true;
+      fetchUpstream(target, send, hops, policy, hold, cb);
+      return;
+    }
+    cb(e);
+  });
   req.end(send.body || undefined);
 }
 
@@ -467,7 +492,8 @@ function readText(up, bodiless, max, cb) {
     if (size > max) { finish(new Error('too large')); return; }
     chunks.push(c);
   });
-  src.on('end', function () { finish(null); });
+  // Before Node 13 a connection cut half way ends like a whole answer.
+  src.on('end', function () { finish(up.complete === false ? new Error('cut off') : null); });
   src.on('error', function (e) { finish(e); });
 }
 

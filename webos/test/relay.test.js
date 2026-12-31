@@ -3,8 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const http = require('http');
+const https = require('https');
 const path = require('path');
+const tls = require('tls');
+const { X509Certificate } = require('crypto');
 const zlib = require('zlib');
+const { EventEmitter } = require('events');
+const { PassThrough } = require('stream');
 const acorn = require('acorn');
 const { ROOT } = require('./helper.js');
 const proxy = require('../service/proxy.js');
@@ -520,4 +525,84 @@ test('relay /f: a packed page is unpacked, an empty one is left alone, and size 
     assert.deepEqual((await ask({ url: site + '/big' })).body, { status: 0, error: 'too large' });
     assert.deepEqual((await ask({ url: site + '/slow' })).body, { status: 0, error: 'timeout' });
   }, { limits: { timeout: 700, body: 10000 } });
+});
+
+// The TV's Node.js is v0.12 on webOS 4 and v8 on 5 and 6. What those do differently is imitated here.
+function patched(lib, make, run) {
+  const real = lib.request;
+  lib.request = make(real);
+  return run().finally(() => { lib.request = real; });
+}
+
+test('relay: a name that leads to the home network is refused on Node 0.12 too, which ignores a custom lookup', async () => {
+  let hits = 0;
+  const site = http.createServer((req, res) => { hits++; res.end('router'); });
+  await new Promise((resolve) => site.listen(0, () => resolve()));
+  const relay = await startRelay();
+  const target = 'http://localhost:' + site.address().port + '/';
+  try {
+    await patched(http, (real) => (opts, cb) => { delete opts.lookup; return real.call(http, opts, cb); }, async () => {
+      const at = 'http://127.0.0.1:' + relay.port + '/' + relay.token;
+      const asked = await fetch(at + '/f', { method: 'POST', body: JSON.stringify({ url: target }) });
+      assert.deepEqual(await asked.json(), { status: 0, error: 'refused' });
+      assert.equal((await fetch(at + '/p?u=' + encodeURIComponent(target))).status, 403);
+    });
+  } finally {
+    relay.server.close();
+    site.close();
+  }
+  assert.equal(hits, 0);
+});
+
+test('relay: a certificate the TV cannot place is checked against newer public roots, once per host and never skipped', async () => {
+  const tries = [];
+  const site = http.createServer((req, res) => res.end(req.method));
+  const port = await listen(site);
+  const relay = await startRelay({ allowPrivate: true });
+  const oldTv = (real) => (opts, cb) => {
+    tries.push([opts.host, !!opts.ca, opts.ecdhCurve]);
+    assert.notEqual(opts.rejectUnauthorized, false);
+    const known = opts.host !== 'bad.test' && opts.ca;
+    const req = http.request({ host: '127.0.0.1', port, path: opts.path, method: opts.method }, known ? cb : () => {});
+    if (!known) process.nextTick(() => req.destroy(Object.assign(new Error('certificate not trusted'), { code: 'CERT_UNTRUSTED' })));
+    return req;
+  };
+  const ask = async (url) => (await fetch('http://127.0.0.1:' + relay.port + '/' + relay.token + '/f', { method: 'POST', body: JSON.stringify({ url, method: 'POST', body: 'x' }) })).json();
+  try {
+    await patched(https, oldTv, async () => {
+      assert.equal((await ask('https://new.test/')).data, 'POST');
+      assert.equal((await ask('https://new.test/2')).status, 200);
+      assert.deepEqual(await ask('https://bad.test/'), { status: 0, error: 'network' });
+    });
+  } finally {
+    relay.server.close();
+    site.close();
+  }
+  assert.deepEqual(tries, [['new.test', false, 'auto'], ['new.test', true, 'auto'], ['new.test', true, 'auto'], ['bad.test', false, 'auto'], ['bad.test', true, 'auto']]);
+});
+
+test('the extra roots are ones that Node.js itself trusts', () => {
+  const own = new Set(tls.rootCertificates.map((p) => new X509Certificate(p).fingerprint256));
+  const names = require('../service/roots.js').map((p) => {
+    const cert = new X509Certificate(p);
+    assert.ok(own.has(cert.fingerprint256), cert.subject);
+    return cert.subject;
+  }).join('\n');
+  // Let's Encrypt, arte.tv and the Kanal D video host.
+  for (const name of [/CN=ISRG Root X1$/m, /CN=DigiCert Global Root G2$/m, /OU=GlobalSign Root CA - R6$/m]) assert.match(names, name);
+});
+
+test('relay /f: a page cut off half way is a failure, not a short page', async () => {
+  // Up to Node 12 such an answer just ends, and only `complete` tells.
+  const ended = (opts, cb) => {
+    const res = Object.assign(new PassThrough(), { statusCode: 200, headers: {}, complete: opts.path === '/whole' });
+    setImmediate(() => { cb(res); res.end('half'); });
+    return Object.assign(new EventEmitter(), { end() {}, abort() {}, setTimeout() {} });
+  };
+  await withFetch(() => {}, async ({ ask }) => {
+    await patched(http, () => ended, async () => {
+      assert.equal((await ask({ url: 'http://a.test/whole' })).body.data, 'half');
+      assert.deepEqual((await ask({ url: 'http://a.test/' })).body, { status: 0, error: 'network' });
+    });
+  });
 });
