@@ -6,19 +6,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <androidx.media3.ui.PlayerView
-        android:id="@+id/trailer_view"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:show_timeout="0"
-        app:use_controller="false"
-        app:surface_type="texture_view" />
-
-
     <ImageView
         android:id="@+id/replace_image"
         android:layout_width="match_parent"
@@ -57,6 +44,67 @@
         <include layout="@layout/shimmer_detail_skeleton" />
     </com.facebook.shimmer.ShimmerFrameLayout>
 
+    <!-- Over the skeleton once a source is slow: loading goes on behind it. -->
+    <LinearLayout
+        android:id="@+id/detailSlowLayout"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="40dp"
+        android:background="@drawable/glass_panel_bg"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:fontFamily="@font/days"
+            android:gravity="center"
+            android:text="@string/detail_still_loading"
+            android:textColor="@color/lb_tv_white"
+            android:textSize="@dimen/tv_text_subtitle" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnSlowRetry"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:fontFamily="@font/days"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:text="@string/retry"
+                android:textColor="@color/login_button_text_color"
+                android:textSize="@dimen/tv_text_body" />
+
+            <TextView
+                android:id="@+id/btnSlowCancel"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:fontFamily="@font/days"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:text="@string/detail_cancel"
+                android:textColor="@color/login_button_text_color"
+                android:textSize="@dimen/tv_text_body" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Error / retry state (shown on load failure or timeout so loading never hangs forever). -->
     <LinearLayout
         android:id="@+id/detailErrorLayout"
@@ -79,21 +127,36 @@
             android:textSize="18sp" />
 
         <LinearLayout
-            android:id="@+id/btnRetry"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
-            android:background="@drawable/background_button"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="24dp">
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/btnRetry"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:duplicateParentState="true"
+                android:layout_height="44dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
                 android:fontFamily="@font/days"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
                 android:text="@string/retry"
+                android:textColor="@color/login_button_text_color"
+                android:textSize="@dimen/tv_text_body" />
+
+            <TextView
+                android:id="@+id/btnFindElsewhere"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:background="@drawable/background_button"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:fontFamily="@font/days"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:text="@string/detail_find_elsewhere"
                 android:textColor="@color/login_button_text_color"
                 android:textSize="@dimen/tv_text_body" />
         </LinearLayout>

@@ -38,7 +38,6 @@ object LocalData {
         viewAllClickListenerrr = listener
     }
 
-    var trailer: String = ""
     const val SOURCE = "subSource"
 
     const val MOVIE_SOURCE = "movieSubSource"
@@ -159,7 +158,6 @@ object LocalData {
         )
     )
 
-    var bookmark: Boolean = false
     var isBookmarkClicked: Boolean = false
     var characterBookmark: Boolean = false
     const val FILE_NAME_GENRES: String = "genres"

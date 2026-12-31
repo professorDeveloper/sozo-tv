@@ -11,12 +11,15 @@ import com.saikou.sozo_tv.domain.model.CastDetailModel
 import com.saikou.sozo_tv.domain.model.DetailModel
 import com.saikou.sozo_tv.domain.model.MainModel
 import com.saikou.sozo_tv.domain.repository.DetailRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -75,6 +78,16 @@ class DetailRepositoryImpl(
         }
     }
 
+    override fun cancelLoad(id: Int) {
+        inFlight.remove(id)?.cancel()
+    }
+
+    /** A caller that was itself cancelled wants no answer; one whose shared load was needs to know. */
+    private suspend fun <T> abandoned(e: CancellationException): Result<T> {
+        currentCoroutineContext().ensureActive()
+        return Result.failure(e)
+    }
+
     private fun recordAnilistId(detail: ExtDetail) {
         val mediaId = detail.anilistId ?: return
         if (mediaId <= 0) return
@@ -105,6 +118,8 @@ class DetailRepositoryImpl(
                     )
                 )
             Result.success(detail.toDetailModel(id))
+        } catch (e: CancellationException) {
+            abandoned(e)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -120,6 +135,8 @@ class DetailRepositoryImpl(
         return try {
             val detail = loadDetail(id)
             Result.success(detail?.cast?.mapIndexed { i, c -> c.toCast(i) } ?: emptyList())
+        } catch (e: CancellationException) {
+            abandoned(e)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -132,6 +149,8 @@ class DetailRepositoryImpl(
         return try {
             val detail = loadDetail(id)
             Result.success(detail?.related?.map { it.toMainModel() } ?: emptyList())
+        } catch (e: CancellationException) {
+            abandoned(e)
         } catch (e: Exception) {
             Result.failure(e)
         }

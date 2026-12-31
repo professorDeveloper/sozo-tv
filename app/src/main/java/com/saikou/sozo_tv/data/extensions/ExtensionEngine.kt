@@ -425,7 +425,7 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         // longer than a season of twelve. One Piece and Slime failed on
         // AnimeKai for no reason other than this ceiling, while the same
         // titles loaded on the phone.
-        private const val DETAIL_TIMEOUT_MS = 45_000L
+        const val DETAIL_TIMEOUT_MS = 45_000L
 
         private const val MAX_GLOBAL_PROVIDERS = Int.MAX_VALUE
 
