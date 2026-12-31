@@ -448,7 +448,8 @@ struct DetailView: View {
         item.subtitles = candidateSubtitles; item.watched = watched
         item.skip = candidateSkip; item.hasNext = hasNextEpisode
         item.subject = SubtitleSubject(title: SubtitleSubject.searchable(title), isSerial: isSerial, season: place?.season, episode: place?.episode,
-                                       imdbID: SubtitleSubject.imdbID(in: selectedEpisode?.mediaRef) ?? SubtitleSubject.imdbID(in: url))
+                                       imdbID: SubtitleSubject.imdbID(in: selectedEpisode?.mediaRef) ?? SubtitleSubject.imdbID(in: url),
+                                       year: (detail?.year?.text).flatMap { Int($0.prefix(4)) })
         return item
     }
 }

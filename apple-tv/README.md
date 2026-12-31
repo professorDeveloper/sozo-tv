@@ -160,7 +160,8 @@ kept for each profile. `PlayerOffers.swift` holds these rules.
 subtitle service, as the Android TV app does. The chosen subtitle language comes first, then the
 app's, then English. When nobody shared that language and the account has translations left today,
 a translation is offered. The service looks titles up by IMDb number. When a source gives none, the
-app asks Cinemeta (`v3-cinemeta.strem.io`), which is told the title and nothing else. The next
+app asks Cinemeta (`v3-cinemeta.strem.io`), which is told the title and nothing else. The year
+has to match as well, because Cinemeta answers a name it does not know with other titles. The next
 episode is searched in the same language. Files in the older Cyrillic, Turkish and Western code pages are read by their
 language, and one broken line no longer spoils a file.
 

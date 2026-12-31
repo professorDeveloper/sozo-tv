@@ -15,6 +15,18 @@ precondition(SubtitleSearch.imdbID(fromLookup: Data(#"{"metas":[{"id":"kitsu:1"}
 precondition(SubtitleSearch.imdbID(fromLookup: Data(#"{"metas":[]}"#.utf8)) == nil && SubtitleSearch.imdbID(fromLookup: Data("<html>".utf8)) == nil)
 print("PASS: the title is found by its IMDb number, and only the title is sent to the film index")
 
+// What the index really answers for the Uzbek film "Shaytanat", which it does not know.
+let strangers = Data(#"{"metas":[{"id":"tt16539454","name":"Pushpa: The Rule - Part 2","releaseInfo":"2024"},{"id":"tt1588170","name":"I Saw the Devil","releaseInfo":"2010"}]}"#.utf8)
+precondition(SubtitleSearch.imdbID(fromLookup: strangers, title: "Shaytanat", year: 1998) == nil, "Another film's subtitles are worse than none")
+precondition(SubtitleSearch.imdbID(fromLookup: strangers, title: "I Saw the Devil", year: 2011) == "tt1588170")
+precondition(SubtitleSearch.imdbID(fromLookup: strangers, title: "Shaytanat") == "tt16539454", "Without a year the first one stands")
+let remakes = Data(#"{"metas":[{"id":"tt0000001","name":"Dune","releaseInfo":"2020"},{"id":"tt1160419","name":"Dune","releaseInfo":"2021"},{"id":"tt0903747","name":"Breaking Bad","releaseInfo":"2008–2013"}]}"#.utf8)
+precondition(SubtitleSearch.imdbID(fromLookup: remakes, title: "Dune", year: 2021) == "tt1160419")
+precondition(SubtitleSearch.imdbID(fromLookup: remakes, title: "breaking bad", year: 2012, isSerial: true) == "tt0903747", "Sources give a later season its own year")
+precondition(SubtitleSearch.imdbID(fromLookup: remakes, title: "breaking bad", year: 2012) == nil)
+print("PASS: a title the film index does not know is not taken for another one")
+
+
 let answer = try JSONDecoder().decode(OnlineSubtitles.self, from: Data(#"""
 {"items":[{"label":"English","file":"https://s.test/1","language":"eng","kind":"captions","default":true},
 {"label":"English","file":"https://s.test/2","language":"eng"},{"label":"English","file":"https://s.test/1","language":"eng"},

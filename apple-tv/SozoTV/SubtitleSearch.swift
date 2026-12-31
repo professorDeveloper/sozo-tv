@@ -60,6 +60,7 @@ struct SubtitleSubject: Equatable {
     var episode: Int?
     /// Known when the source names its titles by IMDb number.
     var imdbID: String?
+    var year: Int?
 
     /// Sources add the year, the dub or the episode in brackets, which finds nothing.
     static func searchable(_ title: String) -> String {
@@ -119,9 +120,21 @@ enum SubtitleSearch {
         guard let name = title.addingPercentEncoding(withAllowedCharacters: allowed), !name.isEmpty else { return nil }
         return URL(string: "https://v3-cinemeta.strem.io/catalog/\(isSerial ? "series" : "movie")/top/search=\(name).json")
     }
-    static func imdbID(fromLookup data: Data) -> String? {
-        struct Answer: Decodable { struct Meta: Decodable { let id: String }; let metas: LossyList<Meta>? }
-        return (try? JSONDecoder().decode(Answer.self, from: data))?.metas?.items.first { $0.id.hasPrefix("tt") }?.id
+    /// The index answers a name it does not know with other titles, so the year has to match too.
+    static func imdbID(fromLookup data: Data, title: String = "", year: Int? = nil, isSerial: Bool = false) -> String? {
+        struct Meta: Decodable {
+            let id: String; let name: String?; let releaseInfo: String?
+            var year: Int? { releaseInfo.flatMap { Int($0.prefix(4)) } }
+        }
+        struct Answer: Decodable { let metas: LossyList<Meta>? }
+        let found = (try? JSONDecoder().decode(Answer.self, from: data))?.metas?.items.filter { $0.id.hasPrefix("tt") } ?? []
+        guard let year else { return found.first?.id }
+        if let same = found.first(where: { $0.year == year }) { return same.id }
+        return found.first { meta in
+            guard let made = meta.year else { return false }
+            // Sources give a later season its own year.
+            return abs(made - year) <= 1 || isSerial && made < year && meta.name?.lowercased() == title.lowercased()
+        }?.id
     }
 }
 

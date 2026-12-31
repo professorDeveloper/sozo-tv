@@ -68,6 +68,7 @@ final class SubtitleFinder: ObservableObject {
         defer { transport.finishTasksAndInvalidate() }
         let (data, response) = try await transport.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SourceFailure(reason: localized("The film index did not answer. Please try again.")) }
-        return SubtitleSearch.imdbID(fromLookup: data)
+        // A name the viewer typed is their own choice, and the source's year may be what was wrong.
+        return SubtitleSearch.imdbID(fromLookup: data, title: title, year: title == subject.title ? subject.year : nil, isSerial: subject.isSerial)
     }
 }
