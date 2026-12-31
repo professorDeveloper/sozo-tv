@@ -29,6 +29,7 @@ import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.remote.remote.RemoteCommand
 import com.saikou.sozo_tv.data.repository.RemoteControlManager
 import com.saikou.sozo_tv.data.repository.HouseholdProfileRepository
+import com.saikou.sozo_tv.data.repository.WatchHistorySyncRepository
 import com.saikou.sozo_tv.presentation.profiles.ProfileAvatarResources
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private val remote: RemoteControlManager by inject()
     private val engine: ExtensionEngine by inject()
     private val householdProfiles: HouseholdProfileRepository by inject()
+    private val historySync: WatchHistorySyncRepository by inject()
     private var _binding: ActivityMainBinding? = null
     private var headerBinding: ContentHeaderMenuMainTvBinding? = null
     private val binding get() = _binding!!
@@ -55,6 +57,12 @@ class MainActivity : AppCompatActivity() {
         setupNavigation()
         setupBackBehaviour()
         observeRemote()
+    }
+
+    /** Continue Watching is on this screen, and the phone may have moved on since it was last here. */
+    override fun onStart() {
+        super.onStart()
+        historySync.syncAsync()
     }
 
     /**
