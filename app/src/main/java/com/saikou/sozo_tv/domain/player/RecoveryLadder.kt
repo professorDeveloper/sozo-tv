@@ -101,6 +101,7 @@ class RecoveryLadder(private val clockMs: () -> Long = { System.nanoTime() / 1_0
     fun played(ms: Long) {
         if (wantedKey == null) return
         playedMs += ms
+        begunAt = begunAt?.plus(ms)
         if (playedMs >= HEALTHY_MS) reset()
     }
 

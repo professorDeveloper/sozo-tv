@@ -109,6 +109,16 @@ class RecoveryLadderTest {
     }
 
     @Test
+    fun `time spent watching is not time spent searching`() {
+        assertEquals(Step.OtherLink(1), ladder.failed(Kind.NETWORK, links, 0, online = true))
+        repeat(90) {
+            now += 1_000
+            ladder.played(1_000)
+        }
+        assertEquals(Step.OtherLink(2), ladder.failed(Kind.NETWORK, links, 1, online = true))
+    }
+
+    @Test
     fun `a format this TV cannot decode is not asked for again`() {
         val hevc = listOf(option("a1", "A", "2160p"))
         assertEquals(Step.GiveUp, ladder.failed(Kind.CODEC, hevc, 0, online = true))
