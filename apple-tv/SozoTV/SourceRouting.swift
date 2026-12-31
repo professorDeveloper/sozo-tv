@@ -45,7 +45,7 @@ struct SourceRouting {
     /// Sources that answer, but only with files AVPlayer does not open.
     static let unplayable: [String: String] = {
         let mkv = "Its files are MKV, a format Apple TV does not play."
-        return ["hdhub4u": mkv, "fourkhdhub": mkv, "uhdmovies": mkv, "cinestream": mkv,
+        return ["hdhub4u": mkv, "fourkhdhub": mkv, "cinestream": mkv,
                 "torastream": "Its videos are torrents.",
                 "latanime": "Its videos open only inside web pages, which Apple TV does not have.",
                 "vsmov": "Its video is packed inside pictures, which this app does not unpack."]
