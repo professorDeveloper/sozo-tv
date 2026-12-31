@@ -65,8 +65,8 @@
     try {
       var body = JSON.parse(bodyText);
       if (body && typeof body.code === 'string') code = body.code;
-      // 400 and 429 are about the request, not about the source.
-      if (body && status !== 400 && status !== 429) reason = reasonText(body.message);
+      // 400 and 429 are about the request, and these two codes about the API's own limits, not about the source.
+      if (body && status !== 400 && status !== 429 && code !== 'ROUTE_TIMEOUT' && code !== 'PROVIDER_BUSY') reason = reasonText(body.message);
     } catch (e) { code = null; }
     return { kind: 'http', status: status, code: code, retryAfter: retryAfter === undefined ? null : retryAfter, reason: reason };
   }

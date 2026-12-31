@@ -141,6 +141,10 @@ test('a server failure carries the reason, and the message changes with it', () 
   assert.equal(Api.errorKey(at(503, 'Service Unavailable')), 'err.unavailable');
   assert.equal(at(400, 'search query must be at least 2 chars').reason, '', 'about the request, not the source');
   assert.equal(at(429, 'slow down, please').reason, '');
+  const slow = at(503, "Upstream so'rov juda uzoq davom etdi, qaytadan urinib ko'ring", 'ROUTE_TIMEOUT');
+  assert.equal(slow.reason, '', 'the API\'s own time limit, in Uzbek for everyone');
+  assert.equal(Api.errorKey(slow), 'err.unavailable');
+  assert.equal(at(503, 'vidapi is busy, try again', 'PROVIDER_BUSY').reason, '');
   assert.equal(at(451, 'This source is closed in your region', 'GEO_BLOCKED').reason, 'This source is closed in your region');
   assert.equal(Api.httpError(502, '<html>').reason, '');
 });
