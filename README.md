@@ -15,7 +15,7 @@ the same Sozo backend (`apisozo`):
 | --- | --- | --- |
 | Android TV | `app/` | Kotlin, Leanback launcher, Media3 ExoPlayer, min SDK 24. Also runs CloudStream (`.cs3`) and Aniyomi (`.apk`) extensions and an embedded torrent server. |
 | Apple TV | `apple-tv/` | Native SwiftUI + AVKit, generated with XcodeGen. Uses only server-provided sources; see [`apple-tv/README.md`](apple-tv/README.md) for what it leaves out on purpose. |
-| LG webOS TV | `webos/` | Plain ES5 web app with no build step, for webOS TV 4.x and newer. **Not yet run on a real TV**; see [`webos/README.md`](webos/README.md). |
+| LG webOS TV | `webos/` | Plain ES5 web app with no build step, for webOS TV 4.x and newer. Tried on one webOS 10.3 TV, not on older ones; see [`webos/README.md`](webos/README.md). |
 
 The Android TV and Apple TV apps have household profiles, continue watching, search and localized UI.
 The webOS app has no login or profiles, and keeps continue watching on the TV.
