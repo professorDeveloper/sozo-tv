@@ -29,7 +29,7 @@ npm run package
 ```
 
 This copies only the shipped files to `dist/app` and the relay service (`service/`) to `dist/service`,
-runs `ares-package --check`, and writes `dist/ipk/com.soplay.sozo.webos_<version>_all.ipk` (about 263 KB). It
+runs `ares-package --check`, and writes `dist/ipk/com.soplay.sozo.webos_<version>_all.ipk` (about 278 KB). It
 then opens the ipk and fails unless it holds exactly the shipped app and service files, byte for byte.
 `ares-package` prints a generic Node.js version notice for any package with a service; that one notice is
 allowed, because `service/` is held to ES5 by the tests.
@@ -91,7 +91,8 @@ This has not been tried with Sozo, and Sozo is not in the Homebrew Channel repos
 
 On 2026-12-31 the backend listed 57 ordinary sources. The app allows 26 (`js/lib/providers.js`): 14 that the
 backend opens itself, and 12 that open on the TV. It shows one only if the live API still offers it. The
-catalogue changes often.
+catalogue changes often. Until the viewer chooses a source the app opens uzbeklar or, while the API reports
+uzbeklar as down, the first source in the list that is not.
 
 ### Opened by the backend
 
@@ -173,7 +174,8 @@ that the relay could read:
 | artees | Series, films, documentaries | Spanish | HLS, 1080p, seek | 8 of 8 |
 
 **Where a script runs.** In a Web Worker of the page, started from the script's text. It has no page, storage, Luna
-bridge or network there. Its only way out is a message to the app, which passes the request to the service.
+bridge or network there: `fetch` and the like are removed before it starts. Its way out is a message to the app,
+which passes the request to the service. When the viewer leaves a screen, the requests it was waiting for are dropped.
 The Node.js of the service was not used for this: it has no such isolation, and it is as old as the TV
 ([v0.12 on webOS 4, v8 on 5 and 6](https://webostv.developer.lge.com/develop/guides/js-service-basics)).
 
@@ -189,6 +191,18 @@ service is down or there is no Worker. By [LG's engine table](https://webostv.de
 
 The API's shared runtime (ES2020) is loaded from Chromium 80 on. All twelve scripts were run without it, at the
 level in this table, and still gave a playable stream.
+
+The service matters as much as the engine, because its Node.js makes the requests. On 2026-12-31 it was run on the
+official Node.js builds of the versions named above, on a Mac, with one to three titles per source:
+
+| Node.js | TVs | Result |
+| --- | --- | --- |
+| v0.12.2 | webOS 4 | All eleven gave a stream the relay could read. Without `service/roots.js` two did. |
+| v8.12.0 | webOS 5 and 6 | All twelve did. Without `service/roots.js` and the curve setting nine did. |
+
+`service/roots.js` holds 13 public root certificates that these versions are too old to know, such as Let's Encrypt's. The
+relay tries them only for a host whose certificate it could not confirm, and never skips the check. LG's own builds of
+Node.js may differ from the official ones.
 
 ### The relay service (webOS only)
 
@@ -256,7 +270,8 @@ Adult providers are never listed or opened, and the `X-Sozo-Adult` header is nev
   slip through, and a real fix needs a filter on the server by certification. The text filter also
   removes some harmless titles.
 - **Old certificates.** Several sources and image hosts use Let's Encrypt chains. A webOS 4 TV may not
-  trust that root, and the app cannot fix that.
+  trust that root. The relay brings newer roots of its own, but images and streams that do not go through it
+  depend on the TV.
 - **Network.** Sources were measured from one connection in Tashkent, and may behave differently elsewhere.
 - **Playback.** No DASH, DRM, torrents, downloads or dub switching, and mkv only from cinestream. With native
   HLS the TV picks the variant, so the only quality choice is the source list.
@@ -279,7 +294,7 @@ SOZO_LIVE=1 SOZO_SOURCES=vidapi,rutube node --test test/e2e/sources.test.js   # 
 ```
 
 CI runs `npm test` and `npm run package`. The live suite needs a browser with H.264 and AAC. It depends on
-real streams and is not fully stable: on the final code one of four journey runs failed, when a chosen
+real streams and is not fully stable: in November 2026 one of four journey runs failed, when a chosen
 anilibria quality fell back to the other one and the journey could not continue. Run it gently, as it uses
 the production API.
 
