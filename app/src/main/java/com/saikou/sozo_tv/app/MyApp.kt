@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import androidx.appcompat.app.AppCompatDelegate
 import com.bugsnag.android.Bugsnag
 import com.bugsnag.android.performance.BugsnagPerformance
 import com.google.firebase.FirebaseApp
@@ -40,6 +41,8 @@ class MyApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Before the first screen: set from inside one, it creates that screen, and its video, twice.
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
 
         initSozoUserAgent(this)
         com.saikou.sozo_tv.engine.network.ExtensionDns.initialize(this)
