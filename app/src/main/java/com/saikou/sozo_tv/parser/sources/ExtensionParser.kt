@@ -37,7 +37,7 @@ class ExtensionParser : BaseParser() {
 
     override val name: String = "Extensions"
 
-    data class ContentKind(val isSeries: Boolean, val isAnime: Boolean)
+    data class ContentKind(val isSeries: Boolean, val isAnime: Boolean, val year: Int? = null)
     private val contentKinds = object : LinkedHashMap<String, ContentKind>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ContentKind>?): Boolean = size > 64
     }
@@ -72,7 +72,7 @@ class ExtensionParser : BaseParser() {
         val detail = engine.load(p, url) ?: return null
         if (detail.episodes.isEmpty()) detail.episodesError?.let { throw it }
         synchronized(contentKinds) {
-            contentKinds[id] = ContentKind(detail.isSerial, p.startsWith("an:") || detail.type?.contains("anime", true) == true)
+            contentKinds[id] = ContentKind(detail.isSerial, p.startsWith("an:") || detail.type?.contains("anime", true) == true, detail.year?.takeIf { it > 0 })
         }
         val server = p.startsWith("sv:")
         if (server) runCatching { GlobalContext.get().get<HistoryEpisodes>().settle(id, detail) }
