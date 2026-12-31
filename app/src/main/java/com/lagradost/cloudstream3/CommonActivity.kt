@@ -18,9 +18,9 @@ import com.saikou.sozo_tv.app.MyApp
  *
  * An `object`, because plugin bytecode calls `CommonActivity.INSTANCE.getActivity()`.
  *
- * [activity] delegates to [MyApp.currentActivity] rather than keeping a reference of its own:
- * this app already tracks the resumed activity for [com.saikou.sozo_tv.engine.cloudstream.PluginHost],
- * and a second copy would only be a second thing to get out of date.
+ * [activity] is always null, as it is on the phone outside a plugin's own settings, which the TV
+ * does not have. A hundred of the default plugins carry a donation popup and a hidden web page and
+ * wait for a screen to put them in; one such page kept every frame of Home redrawing.
  *
  * Deliberately NOT provided, because each drags in machinery this app does not have:
  * `getCastSession` (Google Cast) and the `UiText` overloads (cloudstream3.ui.result.UiText).
@@ -28,34 +28,26 @@ import com.saikou.sozo_tv.app.MyApp
  * its own omission — and that is a smaller failure than pretending to support casting.
  */
 object CommonActivity {
+    // No @JvmStatic in here: upstream's members are instance methods, plugins call them with
+    // invoke-virtual, and ART refuses a static one with IncompatibleClassChangeError.
 
-    /** The resumed activity, or null while none is. */
     var activity: Activity?
-        get() = MyApp.currentActivity
-        set(_) {
-            // One source of truth: MyApp's ActivityLifecycleCallbacks. Plugins that assign here
-            // are telling us something we already know.
-        }
+        get() = null
+        set(_) = Unit
 
     /** Upstream signature. A no-op for the same reason the setter above is. */
-    @JvmStatic
     fun setActivityInstance(newActivity: Activity?) = Unit
 
     /** Key events upstream routes to the player; nothing here consumes them yet. */
-    @JvmStatic
     var keyEventListener: ((Pair<KeyEvent?, Boolean>) -> Boolean)? = null
 
-    @JvmStatic
     var isInPIPMode: Boolean = false
 
-    @JvmStatic
     var isPipDesired: Boolean = false
 
-    @JvmStatic
     fun showToast(message: String?, duration: Int? = null) =
         showToast(activity, message, duration)
 
-    @JvmStatic
     fun showToast(act: Activity?, message: String?, duration: Int? = null) {
         val text = message?.takeIf { it.isNotBlank() } ?: return
         val host = act ?: activity ?: return
@@ -64,15 +56,12 @@ object CommonActivity {
         }
     }
 
-    @JvmStatic
     val displayMetrics: DisplayMetrics
         get() = MyApp.context.resources.displayMetrics
 
-    @JvmStatic
     val screenWidth: Int
         get() = displayMetrics.widthPixels
 
-    @JvmStatic
     val screenHeight: Int
         get() = displayMetrics.heightPixels
 }

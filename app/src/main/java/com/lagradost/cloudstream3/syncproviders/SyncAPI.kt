@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.syncproviders
 
 import com.lagradost.cloudstream3.syncproviders.providers.AniListApi
+import com.lagradost.cloudstream3.syncproviders.providers.SimklApi
 import com.lagradost.cloudstream3.utils.UiText
 
 /**
@@ -50,6 +51,8 @@ class SyncRepo(val api: SyncAPI) {
      * rather than being answered wrongly.
      */
     fun authUser(): AuthUser? = null
+
+    suspend fun library(): Result<SyncAPI.LibraryMetadata?> = Result.success(null)
 }
 
 /** CloudStream's account registry. */
@@ -61,5 +64,7 @@ class AccountManager {
          * no-op for a NullPointerException inside the plugin.
          */
         val aniListApi = AniListApi()
+
+        val simklApi = SimklApi()
     }
 }

@@ -16,6 +16,8 @@ import androidx.preference.PreferenceManager
  * actually link against. Adding more is safe; removing this breaks AnimePahe.
  */
 object DataStore {
+    fun getFolderName(folder: String, path: String): String = "$folder/$path"
+
     fun getSharedPrefs(context: Context): SharedPreferences =
         PreferenceManager.getDefaultSharedPreferences(context)
 

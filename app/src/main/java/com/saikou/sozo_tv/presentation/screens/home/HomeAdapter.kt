@@ -83,7 +83,14 @@ class HomeAdapter :
         const val VIEW_HISTORY_ITEM = 10
         const val VIEW_ALL =32
 
+        private const val CARDS_ON_SCREEN = 7
     }
+
+    /** The cards of every row, so that a row coming into view takes over those of one that left. */
+    private val cards by lazy { RecyclerView.RecycledViewPool().apply {
+        listOf(VIEW_CATEGORY_FILMS_ITEM, VIEW_GENRE_ITEM, VIEW_CHANNEL_ITEM, VIEW_HISTORY_ITEM)
+            .forEach { setMaxRecycledViews(it, 2 * CARDS_ON_SCREEN) }
+    } }
 
     /**
      * RecyclerView yangi ViewHolder yaratishni talab qilganda chaqiriladi.
@@ -91,6 +98,7 @@ class HomeAdapter :
      */
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return ViewHolderFactory.create(parent, viewType)
+            .also { (it as? CardRowViewHolder)?.shareCards(cards) }
     }
 
     /**
@@ -356,22 +364,33 @@ class HomeAdapter :
         }
     }
 
-    class GenreViewHolder(private val binding: ItemCategoryBinding) :
+    /** A titled row of cards. */
+    abstract class CardRowViewHolder(private val binding: ItemCategoryBinding) :
         RecyclerView.ViewHolder(binding.root) {
+        // ONE child adapter, so the row keeps its horizontal scroll/focus position across
+        // recycling; only submitList (DiffUtil) on rebind.
         private val childAdapter = HomeAdapter()
-        fun bind(item: CategoryGenre) {
-            binding.tvCategoryTitle.text = item.name
+
+        init {
             binding.hgvCategory.apply {
                 setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
-
-                // Reuse ONE child adapter so the row keeps its horizontal scroll/focus
-                // position across recycling; only submitList (DiffUtil) on rebind.
-                if (adapter !== childAdapter) adapter = childAdapter
-                childAdapter.submitList(item.list)
-
                 setItemSpacing(resources.getDimensionPixelSize(R.dimen.home_spacing))
+                setInitialPrefetchItemCount(CARDS_ON_SCREEN)
+                itemAnimator = null
+                adapter = childAdapter
             }
         }
+
+        fun shareCards(pool: RecyclerView.RecycledViewPool) = binding.hgvCategory.setRecycledViewPool(pool)
+
+        protected fun show(title: String, cards: List<HomeData>) {
+            binding.tvCategoryTitle.text = title
+            childAdapter.submitList(cards)
+        }
+    }
+
+    class GenreViewHolder(binding: ItemCategoryBinding) : CardRowViewHolder(binding) {
+        fun bind(item: CategoryGenre) = show(item.name, item.list)
     }
 
     class GenreItemViewHolder(private val binding: ItemGenreBinding) :
@@ -386,35 +405,12 @@ class HomeAdapter :
         }
     }
 
-    class ChannelViewHolder(private val binding: ItemCategoryBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        private val childAdapter = HomeAdapter()
-        fun bind(item: CategoryChannel) {
-            binding.tvCategoryTitle.text = item.name
-            binding.hgvCategory.apply {
-                setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
-
-                if (adapter !== childAdapter) adapter = childAdapter
-                childAdapter.submitList(item.list)
-
-                setItemSpacing(resources.getDimensionPixelSize(R.dimen.home_spacing))
-            }
-        }
+    class ChannelViewHolder(binding: ItemCategoryBinding) : CardRowViewHolder(binding) {
+        fun bind(item: CategoryChannel) = show(item.name, item.list)
     }
 
-    class HistoryViewHolder(private val binding: ItemCategoryBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        private val childAdapter = HomeAdapter()
-        fun bind(item: HistoryHome) {
-            binding.tvCategoryTitle.setText(R.string.history_continue_watching)
-            binding.hgvCategory.apply {
-                setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
-                if (adapter !== childAdapter) adapter = childAdapter
-                childAdapter.submitList(item.list)
-
-                setItemSpacing(resources.getDimensionPixelSize(R.dimen.home_spacing))
-            }
-        }
+    class HistoryViewHolder(binding: ItemCategoryBinding) : CardRowViewHolder(binding) {
+        fun bind(item: HistoryHome) = show(item.name, item.list)
     }
 
     class HistoryItemViewHolder(private val binding: EpisodeItemBinding) :
@@ -483,26 +479,16 @@ class HomeAdapter :
     /**
      * Kategoriya elementlarini ko‘rsatish uchun ViewHolder.
      */
-    class ItemCategoryViewHolder(private val binding: ItemCategoryBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        private val childAdapter = HomeAdapter()
-        fun bind(item: Category) {
-            binding.tvCategoryTitle.text = item.name
-
-            val listWithViewAll: List<HomeData> = if (item.slug.isNullOrEmpty()) item.list
+    class ItemCategoryViewHolder(binding: ItemCategoryBinding) : CardRowViewHolder(binding) {
+        fun bind(item: Category) = show(
+            item.name,
+            if (item.slug.isNullOrEmpty()) item.list
             else item.list + ViewAllData(
                 rowId = item.rowId,
                 categoryTitle = item.name,
                 slug = item.slug
             )
-
-            binding.hgvCategory.apply {
-                setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
-                if (adapter !== childAdapter) adapter = childAdapter
-                childAdapter.submitList(listWithViewAll)
-                setItemSpacing(resources.getDimensionPixelSize(R.dimen.home_spacing))
-            }
-        }
+        )
     }
 
     /**
