@@ -1,0 +1,24 @@
+# Compiled ahead of time instead of being interpreted on a TV box's slow cores.
+# The libraries that ship their own rules are not repeated here.
+HSPLcom/saikou/sozo_tv/adapters/**->**(**)**
+HSPLcom/saikou/sozo_tv/app/**->**(**)**
+HSPLcom/saikou/sozo_tv/components/**->**(**)**
+HSPLcom/saikou/sozo_tv/data/**->**(**)**
+HSPLcom/saikou/sozo_tv/databinding/**->**(**)**
+HSPLcom/saikou/sozo_tv/di/**->**(**)**
+HSPLcom/saikou/sozo_tv/domain/**->**(**)**
+HSPLcom/saikou/sozo_tv/engine/server/**->**(**)**
+HSPLcom/saikou/sozo_tv/presentation/**->**(**)**
+HSPLcom/saikou/sozo_tv/utils/**->**(**)**
+Lcom/saikou/sozo_tv/**;
+HSPLandroidx/leanback/widget/**->**(**)**
+Landroidx/leanback/widget/**;
+HSPLandroidx/constraintlayout/core/**->**(**)**
+HSPLandroidx/constraintlayout/widget/ConstraintLayout;->**(**)**
+HSPLandroidx/constraintlayout/widget/ConstraintLayout$*;->**(**)**
+Landroidx/constraintlayout/core/**;
+HSPLcom/bumptech/glide/**->**(**)**
+Lcom/bumptech/glide/**;
+HSPLorg/koin/core/**->**(**)**
+HSPLokhttp3/internal/**->**(**)**
+HSPLcom/google/gson/internal/**->**(**)**
