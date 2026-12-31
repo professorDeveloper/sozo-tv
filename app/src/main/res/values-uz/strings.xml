@@ -517,7 +517,7 @@
     <string name="party_source_missing">Xonadagi manba bu televizorda yo‘q yoki bu profilga ruxsat etilmagan. “Manbalar” bo‘limini tekshiring.</string>
     <string name="party_not_shareable">Bu videoni xona bilan bo‘lishib bo‘lmaydi. Uni boshqa manbadan sinab ko‘ring.</string>
     <string name="party_playback_failed">Video shu yerda to‘xtadi. “Manba” tugmasi bilan boshqasini sinab ko‘ring yoki qaytadan qo‘shiling.</string>
-    <string name="party_account_changed">Akkaunt almashdi. Yangisi bilan qaytadan qo‘shiling.</string>
+    <string name="party_account_changed">Hisob almashdi. Yangisi bilan qaytadan qo‘shiling.</string>
     <string name="party_profile_changed">Profil almashdi. Yangi profildan qaytadan qo‘shiling.</string>
     <string name="party_closed">Bu xona yopildi.</string>
     <string name="party_left">Siz xonadan chiqdingiz.</string>
@@ -552,7 +552,7 @@
     <string name="profile_save_failed">Profil saqlanmadi. Qaytadan urinib ko‘ring.</string>
     <string name="profile_delete_failed">Profil o‘chirilmadi. Qaytadan urinib ko‘ring.</string>
     <string name="profile_name_taken">Bunday nomli profil allaqachon bor.</string>
-    <string name="profile_limit_reached">Bu akkauntga boshqa profil qo‘shib bo‘lmaydi.</string>
+    <string name="profile_limit_reached">Bu hisobga boshqa profil qo‘shib bo‘lmaydi.</string>
     <string name="profile_gone">Bu profil endi mavjud emas.</string>
     <string name="profile_kids_locked">Bolalar profilidan profillarni o‘zgartirib bo‘lmaydi.</string>
     <string name="profile_main_locked">Asosiy profilni o‘chirib yoki bolalar profiliga aylantirib bo‘lmaydi.</string>

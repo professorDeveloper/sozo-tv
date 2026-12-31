@@ -40,7 +40,7 @@ sealed class DeviceLoginState {
 
     data object Expired : DeviceLoginState()
 
-    /** Either a local reason ([messageRes]) or the server's own message — never both. */
+    /** [words] say why, in the app's language. */
     data class Failed(@StringRes val words: Int) : DeviceLoginState()
 }
 
