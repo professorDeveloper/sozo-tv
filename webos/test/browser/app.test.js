@@ -2,7 +2,7 @@
 // Runs the real page in current Chromium with a mocked API. This is not Chromium 53 and not a TV.
 const test = require('node:test');
 const assert = require('node:assert');
-const { openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, range, card, pagedSeries, savedEpisode, sleep, keyEvent, cursorState } = require('./harness.js');
+const { TV_UA, RELAY, tvService, savedSource, scripts, openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, range, card, pagedSeries, savedEpisode, sleep, keyEvent, cursorState } = require('./harness.js');
 
 test.after(closeBrowser);
 
@@ -349,7 +349,7 @@ test('source picker lists only allowed sources, marks health, remembers the choi
   await page.waitForSelector('.source-card');
   await waitFocus(page, /Uzbeklar/);
   const names = await page.evaluate(() => Array.from(document.querySelectorAll('.source-card .source-name')).map((n) => n.textContent));
-  assert.equal(names.length, 16);
+  assert.equal(names.length, 14, 'off a TV, only the sources the API opens itself');
   assert.equal(names.some((n) => /thenkiri|Peertube|Internet Archive|nyaa/i.test(n)), false);
   assert.ok(/AnimeVost/.test(names[names.length - 1]), 'a down source sorts last');
   assert.ok(await hasText(page, 'May be unavailable'));
@@ -678,9 +678,7 @@ test('keyboard switches to Cyrillic and back, backspace edits the query', async 
 });
 
 test('a source without search says so and offers another source', async () => {
-  const { page, context } = await openApp({
-    init: () => { localStorage.setItem('sozo.v1.settings', JSON.stringify({ provider: 'vidapi' })); }
-  });
+  const { page, context } = await openApp({ userAgent: TV_UA, init: tvService(0, savedSource('vidapi')) });
   await page.waitForFunction(() => window.Sozo.App && window.Sozo.App.provider);
   await page.waitForSelector('.row');
   await page.waitForTimeout(100);
@@ -697,9 +695,7 @@ test('a source without search says so and offers another source', async () => {
 });
 
 test('vidapi shows no related row and no view-all card', async () => {
-  const { page, context } = await openApp({
-    init: () => { localStorage.setItem('sozo.v1.settings', JSON.stringify({ provider: 'vidapi' })); }
-  });
+  const { page, context } = await openApp({ userAgent: TV_UA, init: tvService(0, savedSource('vidapi')) });
   await page.waitForSelector('.row');
   assert.equal(await count(page, '.card-more'), 0);
   await context.close();
@@ -1070,6 +1066,67 @@ test('a smaller window scales the 1920 canvas and stays navigable', async () => 
   await waitFocus(page, /Title 0/);
   await pressCode(page, 39);
   await waitFocus(page, /Title 1/);
+  await context.close();
+});
+
+test('on a TV the source chosen last opens even when the relay answers late', async () => {
+  const { page, log, context } = await openApp({ userAgent: TV_UA, init: tvService(900, savedSource('vidapi')) });
+  await page.waitForSelector('.row');
+  assert.equal(await page.evaluate(() => window.Sozo.App.provider.id), 'vidapi');
+  noErrors(log);
+  await context.close();
+});
+
+test('sources that need their script are hidden where it cannot run, and nothing waits for them', async () => {
+  const seen = (page) => page.evaluate(() => window.Sozo.App.providers.map((p) => p.id));
+  const tv = await openApp({ userAgent: TV_UA, init: tvService(0) });
+  await onHome(tv.page);
+  assert.ok((await seen(tv.page)).includes('vidapi') && (await seen(tv.page)).includes('rutube'));
+  await tv.context.close();
+  const old = await openApp({ userAgent: TV_UA, init: tvService(0, savedSource('vidapi') + 'delete window.Worker;') });
+  await onHome(old.page);
+  assert.equal(await old.page.evaluate(() => window.Sozo.App.provider.id), 'uzbeklar');
+  assert.equal((await seen(old.page)).some((id) => id === 'vidapi' || id === 'rutube'), false);
+  await old.context.close();
+  const desktop = await openApp();
+  await onHome(desktop.page);
+  assert.equal((await seen(desktop.page)).some((id) => id === 'vidapi' || id === 'rutube'), false);
+  await desktop.context.close();
+});
+
+test('a relay that comes up after the first screen adds its sources without moving the viewer', async () => {
+  const { page, context } = await openApp({ userAgent: TV_UA, init: tvService(7500) });
+  await waitFocus(page, /Title 5000/);
+  const has = () => page.evaluate(() => window.Sozo.App.isVisible('vidapi'));
+  assert.equal(await has(), false);
+  await press(page, 'ArrowDown');
+  await waitFocus(page, /Title 0/);
+  await page.waitForFunction(() => window.Sozo.App.isVisible('vidapi'), null, { timeout: 8000 });
+  await waitFocus(page, /Title 0/);
+  await context.close();
+});
+
+test('a device source fills Home, View all and Detail from its script, through the relay', async () => {
+  const script = `var Provider = {
+    getHome: function () { return dartFetch({ url: 'https://site.test/home', headers: { Referer: 'https://site.test/' } }).then(function (r) {
+      return { sections: [{ key: 'row-0', label: 'From the script', viewAll: { type: 'category', slug: 'row-0' }, items: r.data.map(function (t, i) { return { provider: 'rutube', title: t, contentUrl: 'rutube:' + i, thumbnail: null }; }) }] }; }); },
+    getCategory: function () { return Promise.resolve({ items: [{ provider: 'rutube', title: 'Listed', contentUrl: 'rutube:9' }], page: 1, totalPages: 1 }); },
+    getDetail: function (u) { return Promise.resolve({ provider: 'rutube', title: 'Detail ' + u, contentUrl: u, isSerial: false, related: [] }); },
+    getEpisodes: function (u) { return Promise.resolve({ isSerial: false, episodes: [{ episode: 1, label: 'Play', mediaRef: 'm' }] }); }
+  };`;
+  const { page, log, context } = await openApp({
+    userAgent: TV_UA, init: tvService(0, savedSource('rutube')), routes: scripts({ rutube: script }),
+    media: (u) => (u === RELAY + 'f' ? { text: JSON.stringify({ status: 200, url: 'https://site.test/home', headers: { 'content-type': 'application/json' }, data: '["First film","Bad XXX film","Second film"]' }) } : null)
+  });
+  await waitFocus(page, /First film/);
+  assert.equal(await hasText(page, 'From the script'), true);
+  assert.equal(await hasText(page, 'Bad XXX film'), false, 'the 18+ filter covers scripts too');
+  await press(page, 'Enter');
+  await waitFocus(page, /Play/);
+  assert.equal(await hasText(page, 'Detail rutube:0'), true);
+  assert.equal(log.api.some((r) => /contents\/(home|detail|episodes)/.test(r.url)), false, 'the server was not asked');
+  assert.equal(log.external.some((u) => u.includes('site.test')), false, 'the page itself never calls the site');
+  noErrors(log);
   await context.close();
 });
 

@@ -808,7 +808,7 @@
         hls.on(Hls.Events.MANIFEST_PARSED, function () { if (id === token) { refreshButtons(); doPlay(); } });
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { if (id === token) refreshButtons(); });
         hls.attachMedia(video);
-        hls.loadSource(source.url);
+        hls.loadSource(relabelled(source));
       });
     }
 

@@ -77,6 +77,7 @@
         }
         var items = data && data.items;
         app.liveProviders = items;
+        app.device.offer(items);
         // Health is optional: without it the status simply reads as unknown.
         reqs.add(app.api.health(function (herr, health) {
           if (!herr) app.health = health;

@@ -3,8 +3,24 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { Providers, Platform, fixture } = require('./helper.js');
 
-test('allowlist is exactly the sixteen approved ids', () => {
-  assert.deepEqual(Providers.list.map((p) => p.id).sort(), ['anikage', 'anilibria', 'animeav1', 'animevost', 'cinestream', 'idub', 'livetvindia', 'rareanimes', 'sportstv', 'supercartoons', 'tioanime', 'uhdmovies', 'uzbeklar', 'vidapi', 'worldlivetv', 'yummyanime']);
+const ON_DEVICE = ['anidub', 'animaunt', 'animeindo', 'arte', 'artede', 'artees', 'dreamcast', 'kanald', 'multsinfo', 'rutube', 'showtv'];
+const FROM_SERVER = ['anikage', 'anilibria', 'animeav1', 'animevost', 'cinestream', 'idub', 'livetvindia', 'rareanimes', 'sportstv', 'supercartoons', 'tioanime', 'uzbeklar', 'worldlivetv', 'yummyanime'];
+const ids = (list) => list.map((p) => p.id).sort();
+const engine = (level) => (needs) => level >= needs;
+
+test('allowlist is exactly the approved ids', () => {
+  assert.deepEqual(ids(Providers.list), ON_DEVICE.concat(FROM_SERVER, 'vidapi').sort());
+});
+
+test('a source that needs its script shows only on a TV that can run it, and the others show everywhere', () => {
+  const items = fixture('providers').items;
+  assert.deepEqual(ids(Providers.visible(items, null, engine(2020))), ON_DEVICE.concat(FROM_SERVER, 'vidapi').sort());
+  assert.deepEqual(ids(Providers.visible(items, null, engine(2018))), ON_DEVICE.concat(FROM_SERVER, 'vidapi').sort(), 'webOS 5');
+  assert.deepEqual(ids(Providers.visible(items, null, engine(5))), ON_DEVICE.concat(FROM_SERVER).sort(), 'webOS 4');
+  assert.deepEqual(ids(Providers.visible(items, null, engine(0))), FROM_SERVER, 'no relay, or no Worker');
+  assert.deepEqual(ids(Providers.visible(items, null)), FROM_SERVER);
+  const bare = items.map((p) => Object.assign({}, p, { extractor: undefined }));
+  assert.deepEqual(ids(Providers.visible(bare, null, engine(2020))), FROM_SERVER, 'the API no longer ships the scripts');
 });
 
 test('excluded providers cannot appear even if the API returns them', () => {
@@ -12,7 +28,7 @@ test('excluded providers cannot appear even if the API returns them', () => {
   assert.deepEqual(Providers.visible(items, null).map((p) => p.id), ['uzbeklar']);
 });
 
-test('nsfw, browseOnly, client mode and missing providers stay hidden', () => {
+test('nsfw, browseOnly, missing providers, and client mode of a source without its script here stay hidden', () => {
   const v = Providers.visible([
     { id: 'uzbeklar', mode: 'server', nsfw: true },
     { id: 'idub', mode: 'hybrid', browseOnly: true },
@@ -25,8 +41,8 @@ test('nsfw, browseOnly, client mode and missing providers stay hidden', () => {
 
 test('health: down sorts last but stays, unchecked and missing read as unknown', () => {
   const items = fixture('providers').items;
-  const v = Providers.visible(items, { sources: { uzbeklar: { ok: false }, idub: { ok: true, unchecked: 'device' }, vidapi: { ok: true } } });
-  assert.equal(v.length, 16);
+  const v = Providers.visible(items, { sources: { uzbeklar: { ok: false }, idub: { ok: true, unchecked: 'device' }, vidapi: { ok: true } } }, engine(2020));
+  assert.equal(v.length, Providers.list.length);
   assert.equal(v[v.length - 1].id, 'uzbeklar');
   assert.equal(v[v.length - 1].health, 'down');
   assert.equal(v.find((p) => p.id === 'idub').health, 'unknown');
@@ -59,13 +75,12 @@ test('exit uses the first available route and never throws', () => {
   assert.equal(Platform.isWebOS('Mozilla/5.0 Chrome/120'), false);
 });
 
-test('only relayHeaders providers go through the relay with headers, and never via hls.js', () => {
-  const relayed = Providers.list.filter((p) => p.relayHeaders === true).map((p) => p.id).sort();
-  assert.deepEqual(relayed, ['anikage', 'animeav1', 'cinestream', 'rareanimes', 'tioanime', 'uhdmovies', 'yummyanime']);
-  assert.deepEqual(Providers.list.filter((p) => p.mkv === true).map((p) => p.id).sort(), ['cinestream', 'uhdmovies']);
-  for (const id of relayed) {
-    const p = Providers.byId(id);
-    assert.equal(p.relabel, true, id);
-    assert.equal(p.hlsjs, false, id);
+test('a relayHeaders provider goes through the relay, and to hls.js only if it cannot show without the relay', () => {
+  const relayed = Providers.list.filter((p) => p.relayHeaders === true);
+  assert.deepEqual(ids(relayed), ON_DEVICE.concat('anikage', 'animeav1', 'cinestream', 'rareanimes', 'tioanime', 'yummyanime').sort());
+  assert.deepEqual(ids(Providers.list.filter((p) => p.mkv === true)), ['cinestream']);
+  for (const p of relayed) {
+    assert.equal(p.relabel, true, p.id);
+    assert.equal(p.hlsjs, !!p.device, p.id);
   }
 });

@@ -8,7 +8,8 @@
       hosts: /^[a-z0-9]+\.uzbeklar\.biz$/, ignoreHeaders: ['referer', 'user-agent'], hlsjs: false },
     { id: 'idub', kind: 'vod', search: true, viewAll: true, related: true,
       hosts: /^v\.mover\.uz$/, ignoreHeaders: [], hlsjs: false },
-    { id: 'vidapi', kind: 'vod', search: false, viewAll: false, related: false,
+    // device: its links come from the API's script for it, which needs that engine level (js/lib/device.js).
+    { id: 'vidapi', kind: 'vod', search: false, viewAll: false, related: false, device: 2018,
       hosts: null, ignoreHeaders: ['referer', 'origin', 'user-agent'], hlsjs: true, relabel: true },
     { id: 'anilibria', kind: 'vod', search: true, viewAll: true, related: true,
       hosts: /^cache\.libria\.fun$/, ignoreHeaders: ['user-agent'], hlsjs: true },
@@ -34,11 +35,15 @@
     { id: 'yummyanime', kind: 'vod', search: true, viewAll: true, related: true,
       hosts: null, ignoreHeaders: [], hlsjs: false, relabel: true, relayHeaders: true },
     // mkv: direct Matroska files (h264/HEVC + EAC3) that only the TV's own media pipeline can play.
-    { id: 'uhdmovies', kind: 'vod', search: true, viewAll: true, related: true,
-      hosts: null, ignoreHeaders: [], hlsjs: false, relabel: true, relayHeaders: true, mkv: true },
     { id: 'cinestream', kind: 'vod', search: true, viewAll: true, related: true,
       hosts: null, ignoreHeaders: [], hlsjs: false, relabel: true, relayHeaders: true, mkv: true }
   ];
+
+  // Sources the API does not open itself (mode `client`): their lists come from the script as well.
+  ['rutube', 'multsinfo', 'dreamcast', 'animaunt', 'anidub', 'animeindo', 'kanald', 'showtv', 'arte', 'artede', 'artees'].forEach(function (id) {
+    LIST.push({ id: id, kind: 'vod', search: true, viewAll: true, related: true, device: 5, catalogue: true,
+      hosts: null, ignoreHeaders: [], hlsjs: true, relabel: true, relayHeaders: true });
+  });
 
   var DEFAULT_ID = 'uzbeklar';
 
@@ -58,8 +63,9 @@
     return s.ok === true ? 'ok' : 'unknown';
   }
 
-  // A provider shows only if it is allowlisted and the live API still offers it.
-  function visible(liveItems, health) {
+  // A provider shows only if it is allowlisted, the live API still offers it, and this TV can run its
+  // script when it needs one. able(level) is Sozo.Device's.
+  function visible(liveItems, health, able) {
     var out = [];
     if (!liveItems || !liveItems.length) return out;
     for (var i = 0; i < LIST.length; i++) {
@@ -67,7 +73,8 @@
       for (var j = 0; j < liveItems.length; j++) {
         var live = liveItems[j];
         if (!live || live.id !== p.id) continue;
-        if (live.mode !== 'server' && live.mode !== 'hybrid') break;
+        if (live.mode !== 'server' && live.mode !== 'hybrid' && !(live.mode === 'client' && p.catalogue)) break;
+        if (p.device && !(live.extractor && able && able(p.device))) break;
         if (live.browseOnly === true || live.nsfw) break;
         if (Sozo.Filter && Sozo.Filter.isAdultText(live.name)) break;
         out.push({

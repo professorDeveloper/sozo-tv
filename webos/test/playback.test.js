@@ -67,15 +67,13 @@ test('headers: only names this provider is known not to enforce, envelope and so
 test('mkv: only providers marked mkv accept it, by type or by path, as a file', () => {
   const byType = { videoUrl: 'https://w.test/abc', type: 'mkv' };
   const byPath = { videoUrl: 'https://r2.test/hub/Film.2026.1080p.mkv', type: 'mp4' };
-  for (const id of ['uhdmovies', 'cinestream']) {
-    const out = eligible({ videoSources: [byType, byPath] }, id).sources;
-    assert.equal(out.length, 2, id);
-    assert.ok(out.every((s) => !s.isHls), id);
-  }
+  const out = eligible({ videoSources: [byType, byPath] }, 'cinestream').sources;
+  assert.equal(out.length, 2);
+  assert.ok(out.every((s) => !s.isHls));
   assert.equal(reason(byType, {}, 'anikage'), 'type');
   assert.equal(reason(byPath, {}, 'anikage'), 'path');
-  assert.equal(reason({ videoUrl: 'https://w.test/a.mpd', type: 'mkv' }, {}, 'uhdmovies'), 'path');
-  assert.equal(reason({ videoUrl: 'https://w.test/a', type: 'iframe' }, {}, 'uhdmovies'), 'type');
+  assert.equal(reason({ videoUrl: 'https://w.test/a.mpd', type: 'mkv' }, {}, 'cinestream'), 'path');
+  assert.equal(reason({ videoUrl: 'https://w.test/a', type: 'iframe' }, {}, 'cinestream'), 'type');
 });
 
 test('relayHeaders: relayable names pass and travel with the source, source overriding the envelope', () => {
