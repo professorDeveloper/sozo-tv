@@ -1,0 +1,129 @@
+name: Release post → Telegram
+run-name: >-
+  ${{ inputs.preview && 'Preview of the post' || 'Post' }}:
+  ${{ inputs.tag || github.event.release.tag_name || 'next version' }}
+
+# The finished post of a release: banner, text, links and buttons, ready to be
+# forwarded to the channel. It goes to TELEGRAM_CHAT_IDS, the owner's chat, and
+# nowhere else.
+#
+# It is sent once, when the release becomes public, because before that its
+# links lead nowhere. release.yml sends only the files. When release.yml
+# publishes by itself it starts this workflow, since what GITHUB_TOKEN
+# publishes starts none.
+#
+# The words are the short list on the release page: edit it there while the
+# release is a draft and the post follows. See tools/release/release_post.py.
+#
+# By hand (Actions → this workflow → Run workflow) it is a dry run unless
+# "preview" is switched off: the post is attached to the run and nothing is
+# sent. The same on a computer: python3 tools/release/release_post.py preview
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of a release, a draft too, e.g. v1.1.0. Empty: preview the next version'
+        type: string
+        required: false
+      preview:
+        description: 'Dry run: attach the post to this run, send nothing'
+        type: boolean
+        default: true
+      again:
+        description: 'Send it even though this release already had its post'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # sees drafts, and marks a release as posted
+
+concurrency:
+  group: release-post-${{ inputs.tag || github.event.release.tag_name || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  post:
+    # The Sozo-app copy of this repository carries this file too.
+    if: github.repository_owner == 'professorDeveloper'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      PREVIEW: ${{ inputs.preview && 'true' || 'false' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Read the release
+        id: release
+        run: |
+          set -euo pipefail
+          if [ -z "${TAG}" ]; then
+            if [ "${PREVIEW}" != true ]; then
+              echo "::error title=No tag::Say which release to post, or leave 'preview' on."
+              exit 1
+            fi
+            echo "send=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh release view "${TAG}" --json databaseId,tagName,isDraft,isPrerelease,body,assets > release.json
+          SEND=yes
+          if [ "${PREVIEW}" = true ]; then
+            SEND=no
+          elif [ "$(jq -r .isDraft release.json)" = true ]; then
+            echo "::error title=Still a draft::The links of ${TAG} open for nobody else yet. Publish it and the post is sent by itself."
+            exit 1
+          elif [ "${GITHUB_EVENT_NAME}" = release ] && [ "$(jq -r .isPrerelease release.json)" = true ]; then
+            echo "::notice title=Pre-release::No post is sent by itself; the app does not offer pre-releases either. Run this workflow for ${TAG} to send one."
+            SEND=no
+          fi
+          echo "send=${SEND}" >> "$GITHUB_OUTPUT"
+
+      # The tools are this checkout's; the notes and pictures are the release's.
+      - name: Build the post
+        run: |
+          set -euo pipefail
+          # The banner is set in Inter; without it the runner uses Liberation Sans.
+          timeout 120 sudo apt-get install -y -qq fonts-inter > /dev/null 2>&1 || true
+          if [ -z "${TAG}" ]; then
+            python3 tools/release/release_post.py preview --out post
+          else
+            git checkout "${TAG}" -- release 2> /dev/null || true
+            python3 tools/release/release_post.py log --sha "${TAG}" --tag "${TAG}" --out changes.txt
+            python3 tools/release/release_post.py build --release release.json --log changes.txt --out post --preview
+          fi
+          {
+            echo '### The post'
+            echo '```'
+            cat post/post.txt
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-post
+          path: post
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Send it
+        if: steps.release.outputs.send == 'yes'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+          AGAIN: ${{ inputs.again && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_IDS}" ]; then
+            echo "::warning title=Not sent::TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_IDS are not set. The post is attached to this run."
+            exit 0
+          fi
+          tools/release/send_release_post.sh post release.json
