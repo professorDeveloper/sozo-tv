@@ -2197,6 +2197,7 @@ class SeriesPlayerScreen : Fragment() {
         } else {
             provider.substringAfter(':', provider)
         }
+        val ep = episodeList.getOrNull(model.currentEpIndex)
         if (existing != null) {
             return existing.copy(
                 totalDuration = duration,
@@ -2211,11 +2212,11 @@ class SeriesPlayerScreen : Fragment() {
                 watchedAt = System.currentTimeMillis(),
                 providerId = existing.providerId.ifBlank { provider },
                 currentSourceName = existing.currentSourceName.ifBlank { providerName },
-                episodeNumber = ep.historyNumber,
-                episodeLabel = ep.title,
+                episodeNumber = ep?.historyNumber ?: existing.episodeNumber,
+                episodeLabel = ep?.title ?: existing.episodeLabel,
             )
         }
-        val ep = episodeList.getOrNull(model.currentEpIndex) ?: return null
+        if (ep == null) return null
         return WatchHistoryEntity(
             session = session,
             title = getString(
