@@ -97,7 +97,7 @@ val koinModule = module {
     viewModel { UpdateViewModel() }
     viewModel { AnilistViewModel(repository = get()) }
     viewModel { ViewAllViewModel(get()) }
-    viewModel { SettingsViewModel(get(), profileRepo = get(), deviceAuth = get(), userLists = get(), historySync = get(), anilist = get(), mal = get(), history = get(), bookmarks = get(), householdProfiles = get()) }
+    viewModel { SettingsViewModel(get(), profileRepo = get(), deviceAuth = get(), userLists = get(), historySync = get(), anilist = get(), mal = get(), history = get(), householdProfiles = get()) }
     viewModel { LiveTvViewModel(dao = get()) }
     viewModel { SplashViewModel(appVersionClient = get()) }
     viewModel { PlayAnimeViewModel(watchHistoryRepository = get(), historySync = get()) }
@@ -108,7 +108,10 @@ val koinModule = module {
     viewModel { CastDetailViewModel(repo = get(), bookmarkRepo = get()) }
     viewModel {
         BookmarkViewModel(
-            bookmarkRepository = get(),
+            lists = get(),
+            oldBookmarks = get(),
+            profiles = get(),
+            engine = get(),
             characterRepo = get(),
             channelDao = get()
         )

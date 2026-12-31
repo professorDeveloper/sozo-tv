@@ -403,4 +403,24 @@
     <string name="content_controls_summary">Chaînes de l’accueil : %1$s \u2022 Adultes : %2$s</string>
     <string name="language_section_title">Langue</string>
     <string name="language_section_hint">La langue dans laquelle Sozo parle sur cette télévision</string>
+    <string name="my_list">Ma liste</string>
+    <string name="list_watching">En cours</string>
+    <string name="list_watch_later">À voir plus tard</string>
+    <string name="list_watched">Vu</string>
+    <string name="list_dropped">Abandonné</string>
+    <string name="list_add_title">Ajouter à la liste</string>
+    <string name="list_empty">Cette liste est encore vide. Ajoute des titres depuis leur page.</string>
+    <string name="list_empty_signed_out">Rien ici pour l’instant. Connecte-toi pour voir ce que tu as enregistré sur ton téléphone.</string>
+    <string name="list_unreachable">Ton compte est injoignable pour le moment. Voici la copie de cette télé.</string>
+    <string name="my_list_add">Ajouter à Ma liste</string>
+    <string name="my_list_remove">Retirer de Ma liste</string>
+    <string name="detail_still_loading">Chargement toujours en cours. Cette source est lente à répondre.</string>
+    <string name="detail_cancel">Annuler</string>
+    <string name="detail_find_elsewhere">Chercher d’autres sources</string>
+    <string name="detail_trailer">Bande-annonce</string>
+    <string name="unplayable_title">Cette source ne peut pas lire ce titre</string>
+    <string name="unplayable_moved_to_app">La source a déplacé ce titre dans sa propre application : il n’y a plus rien à lire ici. Une autre source l’a peut-être encore.</string>
+    <string name="unplayable_no_player">La source référence ce titre mais n’a aucun lecteur pour lui. Une autre source l’a peut-être.</string>
+    <string name="unplayable_other">Il n’y a rien à lire ici pour le moment. Une autre source l’a peut-être encore.</string>
+    <string name="account_delete_hint">Pour supprimer ton compte, ouvre Sozo sur ton téléphone : Profil, puis Supprimer le compte.</string>
 </resources>

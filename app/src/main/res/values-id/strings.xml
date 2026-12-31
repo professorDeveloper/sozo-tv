@@ -397,4 +397,24 @@
     <string name="content_controls_summary">Kanal Beranda: %1$s \u2022 Dewasa: %2$s</string>
     <string name="language_section_title">Bahasa</string>
     <string name="language_section_hint">Bahasa yang dipakai Sozo di televisi ini</string>
+    <string name="my_list">Daftar saya</string>
+    <string name="list_watching">Sedang ditonton</string>
+    <string name="list_watch_later">Tonton nanti</string>
+    <string name="list_watched">Sudah ditonton</string>
+    <string name="list_dropped">Berhenti ditonton</string>
+    <string name="list_add_title">Tambah ke daftar</string>
+    <string name="list_empty">Daftar ini masih kosong. Tambahkan judul dari halamannya.</string>
+    <string name="list_empty_signed_out">Belum ada apa-apa di sini. Masuk untuk melihat yang kamu simpan di ponsel.</string>
+    <string name="list_unreachable">Akunmu sedang tidak bisa dihubungi. Ini salinan di TV ini.</string>
+    <string name="my_list_add">Tambahkan ke Daftar saya</string>
+    <string name="my_list_remove">Hapus dari Daftar saya</string>
+    <string name="detail_still_loading">Masih memuat. Sumber ini lambat menjawab.</string>
+    <string name="detail_cancel">Batal</string>
+    <string name="detail_find_elsewhere">Cari sumber lain</string>
+    <string name="detail_trailer">Trailer</string>
+    <string name="unplayable_title">Sumber ini tidak bisa memutar judul ini</string>
+    <string name="unplayable_moved_to_app">Sumber telah memindahkan judul ini ke aplikasinya sendiri, jadi tidak ada lagi yang bisa diputar di sini. Sumber lain mungkin masih punya.</string>
+    <string name="unplayable_no_player">Sumber mencantumkan judul ini tetapi tidak punya pemutar untuknya. Sumber lain mungkin punya.</string>
+    <string name="unplayable_other">Saat ini tidak ada yang bisa diputar di sini. Sumber lain mungkin masih punya.</string>
+    <string name="account_delete_hint">Untuk menghapus akun, buka Sozo di ponsel: Profil, lalu Hapus akun.</string>
 </resources>

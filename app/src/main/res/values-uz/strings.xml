@@ -414,4 +414,24 @@
     <string name="profile_load_failed">Profillarni yuklab bo‘lmadi</string>
     <string name="profile_name_required">Profil nomini kiriting</string>
     <string name="profile_delete_confirm">Bu profil va uning TV tarixini o‘chirasizmi?</string>
+    <string name="my_list">Mening ro‘yxatim</string>
+    <string name="list_watching">Ko‘ryapman</string>
+    <string name="list_watch_later">Keyinroq ko‘rish</string>
+    <string name="list_watched">Ko‘rilgan</string>
+    <string name="list_dropped">Tashladim</string>
+    <string name="list_add_title">Ro‘yxatga qo‘shish</string>
+    <string name="list_empty">Bu ro‘yxat hozircha bo‘sh. Filmni o‘z sahifasidan qo‘shing.</string>
+    <string name="list_empty_signed_out">Bu yerda hozircha hech narsa yo‘q. Telefonda saqlaganlaringizni ko‘rish uchun hisobga kiring.</string>
+    <string name="list_unreachable">Hisobingizga hozir ulanib bo‘lmadi. Bu shu televizordagi nusxa.</string>
+    <string name="my_list_add">Ro‘yxatimga qo‘shish</string>
+    <string name="my_list_remove">Ro‘yxatimdan olib tashlash</string>
+    <string name="detail_still_loading">Hali yuklanmoqda. Bu manba sekin javob beryapti.</string>
+    <string name="detail_cancel">Bekor qilish</string>
+    <string name="detail_find_elsewhere">Boshqa manbalardan izlash</string>
+    <string name="detail_trailer">Treyler</string>
+    <string name="unplayable_title">Bu manba buni o‘ynata olmaydi</string>
+    <string name="unplayable_moved_to_app">Manba buni o‘z ilovasiga ko‘chirgan, bu yerda o‘ynatadigan narsa qolmagan. Boshqa manbada bo‘lishi mumkin.</string>
+    <string name="unplayable_no_player">Manba buni ro‘yxatda ko‘rsatadi, lekin unga pleyer yo‘q. Boshqa manbada bo‘lishi mumkin.</string>
+    <string name="unplayable_other">Hozir bu yerda o‘ynatadigan narsa yo‘q. Boshqa manbada bo‘lishi mumkin.</string>
+    <string name="account_delete_hint">Hisobni o‘chirish uchun telefonda Sozo’ni oching: Profil, so‘ng Hisobni o‘chirish.</string>
 </resources>

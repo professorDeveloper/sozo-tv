@@ -403,4 +403,24 @@
     <string name="content_controls_summary">Canales de Inicio: %1$s \u2022 Adultos: %2$s</string>
     <string name="language_section_title">Idioma</string>
     <string name="language_section_hint">El idioma en el que Sozo habla en esta televisión</string>
+    <string name="my_list">Mi lista</string>
+    <string name="list_watching">Viendo</string>
+    <string name="list_watch_later">Ver más tarde</string>
+    <string name="list_watched">Visto</string>
+    <string name="list_dropped">Abandonado</string>
+    <string name="list_add_title">Añadir a la lista</string>
+    <string name="list_empty">Esta lista aún está vacía. Añade títulos desde su página.</string>
+    <string name="list_empty_signed_out">Aquí aún no hay nada. Inicia sesión para ver lo que guardaste en el teléfono.</string>
+    <string name="list_unreachable">Ahora mismo no se puede acceder a tu cuenta. Esta es la copia de este televisor.</string>
+    <string name="my_list_add">Añadir a Mi lista</string>
+    <string name="my_list_remove">Quitar de Mi lista</string>
+    <string name="detail_still_loading">Sigue cargando. Esta fuente tarda en responder.</string>
+    <string name="detail_cancel">Cancelar</string>
+    <string name="detail_find_elsewhere">Buscar otras fuentes</string>
+    <string name="detail_trailer">Tráiler</string>
+    <string name="unplayable_title">Esta fuente no puede reproducir este título</string>
+    <string name="unplayable_moved_to_app">La fuente ha trasladado este título a su propia aplicación, así que aquí no queda nada que reproducir. Puede que otra fuente lo tenga.</string>
+    <string name="unplayable_no_player">La fuente incluye este título pero no tiene reproductor para él. Puede que otra fuente lo tenga.</string>
+    <string name="unplayable_other">Ahora mismo no hay nada que reproducir aquí. Puede que otra fuente lo tenga.</string>
+    <string name="account_delete_hint">Para eliminar tu cuenta, abre Sozo en el teléfono: Perfil y luego Eliminar cuenta.</string>
 </resources>

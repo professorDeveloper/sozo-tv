@@ -397,4 +397,24 @@
     <string name="content_controls_summary">Startkanalen: %1$s \u2022 Volwassenen: %2$s</string>
     <string name="language_section_title">Taal</string>
     <string name="language_section_hint">De taal die Sozo op deze televisie spreekt</string>
+    <string name="my_list">Mijn lijst</string>
+    <string name="list_watching">Aan het kijken</string>
+    <string name="list_watch_later">Later kijken</string>
+    <string name="list_watched">Bekeken</string>
+    <string name="list_dropped">Gestopt</string>
+    <string name="list_add_title">Aan lijst toevoegen</string>
+    <string name="list_empty">Deze lijst is nog leeg. Voeg titels toe vanaf hun pagina.</string>
+    <string name="list_empty_signed_out">Hier staat nog niets. Log in om te zien wat je op je telefoon hebt bewaard.</string>
+    <string name="list_unreachable">Je account is nu niet bereikbaar. Dit is de kopie op deze tv.</string>
+    <string name="my_list_add">Aan Mijn lijst toevoegen</string>
+    <string name="my_list_remove">Uit Mijn lijst verwijderen</string>
+    <string name="detail_still_loading">Nog aan het laden. Deze bron antwoordt traag.</string>
+    <string name="detail_cancel">Annuleren</string>
+    <string name="detail_find_elsewhere">Andere bronnen zoeken</string>
+    <string name="detail_trailer">Trailer</string>
+    <string name="unplayable_title">Deze bron kan deze titel niet afspelen</string>
+    <string name="unplayable_moved_to_app">De bron heeft deze titel naar zijn eigen app verplaatst, dus hier is niets meer om af te spelen. Een andere bron heeft hem misschien nog.</string>
+    <string name="unplayable_no_player">De bron vermeldt deze titel, maar heeft er geen speler voor. Een andere bron heeft hem misschien.</string>
+    <string name="unplayable_other">Hier is nu niets om af te spelen. Een andere bron heeft hem misschien nog.</string>
+    <string name="account_delete_hint">Wil je je account verwijderen? Open Sozo op je telefoon: Profiel, dan Account verwijderen.</string>
 </resources>
