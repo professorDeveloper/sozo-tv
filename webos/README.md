@@ -99,7 +99,7 @@ Results are from one live run in desktop Chrome in November 2026, with one title
 
 | Source | Type | Language | Result in desktop Chrome |
 | --- | --- | --- | --- |
-| uzbeklar | Films and series | Uzbek | Played, 720p mp4 |
+| uzbeklar | Films and series | Uzbek | Played, 720p mp4. On 2026-12-31 the API found no player for 5 of 5 titles (`SOURCE_NO_PLAYER`), and the app says so. |
 | idub | Films and series | Uzbek | Played, 720p mp4 |
 | animevost | Anime | Russian | Played, 720p mp4 |
 | supercartoons | Cartoons | English | Played, 720x525 mp4 |
