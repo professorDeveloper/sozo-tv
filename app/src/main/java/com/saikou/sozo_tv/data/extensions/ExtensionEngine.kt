@@ -408,6 +408,10 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         ExtParser.media(b.loadLinksJson(provider, mediaRef))
     }
 
+    /** What another device can resolve in place of [mediaRef]: a film's reference here is this TV's own. */
+    fun sharedReference(provider: String, mediaRef: String): String =
+        if (groupForProvider(provider) == ExtGroup.SERVER) serverHost.serverReference(provider, mediaRef) else mediaRef
+
     suspend fun aniyomiConfigurable(provider: String): ConfigurableAnimeSource? =
         withContext(Dispatchers.IO) {
             aniyomiRepos.ensureLoaded()

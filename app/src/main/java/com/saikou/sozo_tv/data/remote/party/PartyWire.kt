@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.data.remote.party
 
+import com.saikou.sozo_tv.domain.player.HistoryIdentity
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,11 +30,12 @@ data class PartyPlayback(val positionMs: Long, val playing: Boolean, val rate: F
     }
 }
 
-/** Local direct payloads contain signed URLs; share their catalog identity instead. */
+/** Local film references mean nothing to other devices, and saved links are signed: share the catalog identity. */
 internal object PartyIdentity {
     fun reference(mediaRef: String, contentUrl: String?): String {
         require(mediaRef.isNotBlank()) { "This video has no shareable episode reference" }
-        val result = if (mediaRef.startsWith("direct::")) contentUrl?.takeIf { it.isNotBlank() && !it.startsWith("direct::") }
+        val local = mediaRef.startsWith("direct::") || HistoryIdentity.filmUrl(mediaRef) != null
+        val result = if (local) contentUrl?.takeIf { it.isNotBlank() && !it.startsWith("direct::") }
             ?: error("This video has no shareable catalog identity") else mediaRef
         require(result.length <= 500) { "This provider's episode reference is too long for watch parties" }
         return result

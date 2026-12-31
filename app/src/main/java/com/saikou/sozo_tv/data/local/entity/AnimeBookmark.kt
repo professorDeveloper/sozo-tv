@@ -71,5 +71,9 @@ data class WatchHistoryEntity(
     val isSeries: Boolean = false,
     var source: String = "",
     val currentSourceName: String = "",
-    val providerId: String = ""
+    val providerId: String = "",
+    /** The number the phone files this episode under. Null for rows saved before it was kept. */
+    val episodeNumber: Int? = null,
+    /** What the source calls the episode, unlike [title], which is worded for this TV. */
+    val episodeLabel: String? = null,
 )

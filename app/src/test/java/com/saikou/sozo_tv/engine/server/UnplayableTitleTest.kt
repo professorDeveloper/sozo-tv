@@ -41,7 +41,7 @@ class UnplayableTitleTest {
         val got = load("""{"isSerial":false,"noticeCode":"SOURCE_NO_PLAYER","episodes":[{"episode":1,"label":"Play","mediaRef":"m1"}]}""")
         assertTrue(got.playable)
         assertNull(got.playableReason)
-        assertEquals("m1", got.episodes.single().mediaRef)
+        assertEquals("Play", got.episodes.single().label)
     }
 
     @Test fun `a reason is a bare code or the whole sentence`() {

@@ -24,7 +24,7 @@ class ProfileDatabaseProvider(
         val name = namespace?.let { "movie_database_${safeKey(it)}" } ?: DEFAULT_DATABASE
         return databases.computeIfAbsent(name) {
             Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
         }
     }
