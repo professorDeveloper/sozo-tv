@@ -131,7 +131,10 @@ struct ProfileLibraryView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 if !history {
-                    Picker("Collection", selection: $kind) { Text("Favorites").tag("favorites"); Text("Watch later").tag("watch-later"); Text("Watched").tag("watched") }.pickerStyle(.segmented).disabled(busy)
+                    Picker("Collection", selection: $kind) {
+                        Text("Favorites").tag("favorites")
+                        ForEach(TitleStatus.allCases) { Text($0.title).tag($0.rawValue) }
+                    }.pickerStyle(.segmented).disabled(busy)
                 }
                 if busy { ProgressView(history ? "Loading watch history" : "Loading collection") }
                 if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
@@ -188,6 +191,7 @@ struct ProfileLibraryView: View {
         await request.run {
             let _: ProfileJSON = try await session.request(history ? "auth/history/item" : pending.path, method: "DELETE", body: body)
         } apply: { _ in
+            if !history { SavedTitles.shared.removed(item["contentUrl"].string, from: pending.path) }
             if path == pending.path { items.removeAll { $0.libraryKey == item.libraryKey } }
             request.notice = localized("Removed from this profile")
         }

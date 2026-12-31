@@ -57,4 +57,7 @@ swiftc SozoTV/Models.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/PlaybackLadd
 swiftc SozoTV/AppLanguage.swift Tests/AppLanguage/main.swift -o "$check_dir/language"
 "$check_dir/language"
 
+swiftc SozoTV/SavedTitles.swift Tests/SavedTitles/main.swift -o "$check_dir/saved"
+"$check_dir/saved"
+
 python3 scripts/check-localization.py
