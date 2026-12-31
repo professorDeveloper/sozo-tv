@@ -1,10 +1,10 @@
 {
   "id": "com.soplay.sozo.webos.service",
-  "description": "Loopback HLS relay so the native player gets correct content types",
+  "description": "Loopback relay: video with correct content types for the native player, and web pages for the source scripts the Sozo API serves",
   "services": [
     {
       "name": "com.soplay.sozo.webos.service",
-      "description": "Loopback HLS relay so the native player gets correct content types",
+      "description": "Loopback relay: video with correct content types for the native player, and web pages for the source scripts the Sozo API serves",
       "commands": [
         { "name": "relay", "description": "Start the relay and report its port and token", "public": false }
       ]

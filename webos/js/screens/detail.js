@@ -27,6 +27,8 @@
     var episodes = saved.episodes || [];
     var isSerial = saved.isSerial || false;
     var episodesState = saved.episodesState || 'loading';
+    var episodesError = null;
+    var unplayable = null;
     var seasonIndex = saved.seasonIndex || 0;
     var pageNext = saved.pageNext || 0;
     var pageTotal = saved.pageTotal || 0;
@@ -215,6 +217,7 @@
       if (episodesState === 'error') {
         episodesSlot.appendChild(h('div', 'detail-inline', [
           h('div', 'status-text', View.t('detail.episodesError')),
+          View.reasonLine(episodesError),
           View.button(View.t('common.retry'), function () {
             Nav.focus(actionsEl.querySelector('.fc'));
             movesAtStart = Nav.moves();
@@ -228,7 +231,10 @@
         return;
       }
       if (!episodes.length) {
-        episodesSlot.appendChild(h('div', 'detail-inline', h('div', 'status-text', View.t('detail.noEpisodes'))));
+        episodesSlot.appendChild(h('div', 'detail-inline', [
+          h('div', 'status-text', View.t(unplayable ? 'detail.noVideo' : 'detail.noEpisodes')),
+          View.reasonLine(unplayable)
+        ]));
         return;
       }
       // A film whose only stream reference is one episode needs no list.
@@ -343,6 +349,7 @@
       reqs.add(app.api.episodes(providerId, url, 1, function (err, body) {
         if (err) {
           episodesState = 'error';
+          episodesError = err;
           renderEpisodes();
           renderActions();
           Nav.ensure();
@@ -351,6 +358,7 @@
         isSerial = body.isSerial === true;
         episodes = Filter.episodes(body.episodes);
         envelope = Model.isFilmEnvelope(body) ? body : null;
+        unplayable = body.playable === false ? { reason: Sozo.Api.reasonText(body.playableReason) } : null;
         episodesState = 'ready';
         pageTotal = envelope ? 0 : parseInt(body.totalPages, 10) || 1;
         pageNext = pageTotal > 1 ? 2 : 0;

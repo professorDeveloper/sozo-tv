@@ -4,16 +4,33 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const L = require('./lib.js');
+const proxy = require('../../service/proxy.js');
+const { Providers } = require('../helper.js');
+const { TV_UA } = require('../browser/harness.js');
 const { K, key, sleep, travelTo, invariants, shot } = L;
 
-const IDS = (process.env.SOZO_SOURCES || 'uzbeklar,idub,vidapi,anilibria,animevost,supercartoons,worldlivetv,livetvindia,sportstv').split(',');
+// These resolve on the TV, so they run with its user agent and the real relay on this computer.
+const ON_DEVICE = Providers.list.filter((p) => p.device).map((p) => p.id);
+const IDS = (process.env.SOZO_SOURCES || ['uzbeklar', 'idub', 'anilibria', 'animevost', 'supercartoons', 'worldlivetv', 'livetvindia', 'sportstv'].concat(ON_DEVICE).join(',')).split(',');
 
-test('every offered source ends in playback or a clear choice', { skip: process.env.SOZO_LIVE ? false : 'set SOZO_LIVE=1', timeout: 900000 }, async (t) => {
+const startRelay = () => new Promise((resolve, reject) => proxy.start((err, r) => (err ? reject(err) : resolve(r))));
+
+test('every offered source ends in playback or a clear choice', { skip: process.env.SOZO_LIVE ? false : 'set SOZO_LIVE=1', timeout: 2400000 }, async (t) => {
+  const relay = await startRelay();
+  t.after(() => { relay.server.close(); relay.server.closeAllConnections(); });
   for (const id of IDS) {
     await t.test(id, { timeout: 240000 }, async (st) => {
       // A fresh browser each time: one long-lived instance started getting connection resets from the API.
       const browser = await L.launch();
-      const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US' });
+      const tv = ON_DEVICE.includes(id);
+      const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US', userAgent: tv ? TV_UA : undefined });
+      if (tv) {
+        await context.addInitScript(({ port, token }) => {
+          window.PalmServiceBridge = function () {
+            this.call = () => setTimeout(() => this.onservicecallback(JSON.stringify({ returnValue: true, port, token })), 0);
+          };
+        }, { port: relay.port, token: relay.token });
+      }
       const page = await context.newPage();
       const log = L.watch(page, context);
       try {
@@ -43,9 +60,9 @@ test('every offered source ends in playback or a clear choice', { skip: process.
         await travelTo(page, () => document.querySelector('.home .row .card'));
         const title = (await L.focusInfo(page)).text.slice(0, 40);
         await key(page, K.ok);
-        await page.waitForFunction(() => document.querySelector('.detail-actions .btn-primary') || document.querySelector('.detail .status-error') || /Could not load/.test((document.querySelector('.detail-episodes') || {}).textContent || ''), null, { timeout: 100000 });
+        await page.waitForFunction(() => document.querySelector('.detail-actions .btn-primary') || document.querySelector('.detail .status-error') || document.querySelector('.detail-inline:not(.detail-loading)'), null, { timeout: 100000 });
         if (!(await page.evaluate(() => !!document.querySelector('.detail-actions .btn-primary')))) {
-          st.diagnostic(id + ': detail offers no Play for "' + title + '"');
+          st.diagnostic(id + ': detail offers no Play for "' + title + '": ' + await page.evaluate(() => (document.querySelector('.detail-inline, .detail .status-error') || {}).textContent));
           await shot(page, 'src-' + id + '-detail');
           return;
         }

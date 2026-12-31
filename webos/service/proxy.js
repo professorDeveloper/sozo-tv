@@ -1,11 +1,15 @@
 'use strict';
-// Loopback HLS relay for the webOS native player: same bytes, corrected content types.
+// Loopback relay for the app. /p: media for the native player, same bytes with corrected content types.
+// /t: a file's tracks. /f: one page or API answer for a source script, which CORS keeps from the app itself.
 var http = require('http');
 var https = require('https');
 var url = require('url');
 var crypto = require('crypto');
 var dns = require('dns');
 var net = require('net');
+var tls = require('tls');
+var zlib = require('zlib');
+var roots = require('./roots.js');
 
 var PLAYLIST = 'application/vnd.apple.mpegurl';
 var MAX_PLAYLIST = 4 * 1024 * 1024;
@@ -14,6 +18,12 @@ var TIMEOUT = 20000;
 var UA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
 var RELAY_HEADERS = { 'user-agent': 'User-Agent', referer: 'Referer', origin: 'Origin', accept: 'Accept', 'accept-language': 'Accept-Language' };
 var MAX_HEADER = 1024;
+var FETCH_METHODS = { GET: 1, HEAD: 1, POST: 1 };
+var MAX_FETCH_REQUEST = 256 * 1024;
+var MAX_FETCH_BODY = 6 * 1024 * 1024;
+var MAX_FETCH_HEADERS = 30;
+var MAX_FETCH_HEADER = 4096;
+var FETCH_TIMEOUT = 25000;
 
 function isUpstream(u) {
   return /^https?:\/\/[^\/\s]+/i.test(u || '');
@@ -151,7 +161,15 @@ function publicLookup(isPublic) {
   };
 }
 
+// Node 8 (webOS 5 and 6) offers one elliptic curve unless told otherwise, and some hosts refuse it. v0.12 has no 'auto'.
+var CURVES = (function () {
+  try { tls.createSecureContext({ ecdhCurve: 'auto' }); return 'auto'; } catch (e) { return null; }
+}());
+var UNKNOWN_ROOT = /^(CERT_UNTRUSTED|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/;
+var newerRoot = {};
+
 // Follows redirects; hold.req is always the live request, so the caller can abort whichever hop is open.
+// send: {headers, range, method, body, manual}. manual hands a redirect back instead of following it.
 function fetchUpstream(target, send, hops, policy, hold, cb) {
   var lib = /^https:/i.test(target) ? https : http;
   var opts;
@@ -166,25 +184,29 @@ function fetchUpstream(target, send, hops, policy, hold, cb) {
   opts.headers = { 'User-Agent': UA, 'Accept': '*/*' };
   for (var name in send.headers) if (Object.prototype.hasOwnProperty.call(send.headers, name)) opts.headers[name] = send.headers[name];
   if (send.range) opts.headers.Range = send.range;
+  if (send.method) opts.method = send.method;
+  if (send.body) opts.headers['Content-Length'] = Buffer.byteLength(send.body, 'utf8');
+  if (CURVES) opts.ecdhCurve = CURVES;
+  if (newerRoot[opts.host]) opts.ca = roots;
   var done = false;
   var req;
-  // http.get throws on some URLs (an odd scheme or host); that must become a 502, not an uncaught exception.
+  // http.request throws on some URLs (an odd scheme or host); that must become a 502, not an uncaught exception.
   try {
-    req = lib.get(opts, onResponse);
+    req = lib.request(opts, onResponse);
   } catch (e) {
     cb(e);
     return;
   }
   function onResponse(res) {
     var loc = res.headers.location;
-    if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
+    if (res.statusCode >= 300 && res.statusCode < 400 && loc && !send.manual) {
       res.resume();
       req.abort();
       done = true;
       var next = resolve(target, loc);
       if (next === null || hops >= MAX_REDIRECTS || !isUpstream(next)) { cb(new Error('bad redirect')); return; }
       if (hold.aborted) return;
-      fetchUpstream(next, send, hops + 1, policy, hold, cb);
+      fetchUpstream(next, afterRedirect(send, res.statusCode, target, next), hops + 1, policy, hold, cb);
       return;
     }
     done = true;
@@ -192,8 +214,40 @@ function fetchUpstream(target, send, hops, policy, hold, cb) {
   }
   hold.req = req;
   req.setTimeout(TIMEOUT, function () { req.abort(); });
-  req.on('error', function (e) { if (!done) { done = true; cb(e); } });
+  // Node 0.12 (webOS 4) ignores opts.lookup, so the address is checked here too, before anything is sent to it.
+  if (policy.publicOnly) req.on('socket', function (s) {
+    if (s.connecting === false) return;
+    s.on('lookup', function (err, ip) { if (ip && !policy.isPublic(ip)) s.destroy(new Error('refused address ' + ip)); });
+  });
+  req.on('error', function (e) {
+    if (done) return;
+    done = true;
+    if (UNKNOWN_ROOT.test(e.code) && !opts.ca && !hold.aborted) {
+      newerRoot[opts.host] = true;
+      fetchUpstream(target, send, hops, policy, hold, cb);
+      return;
+    }
+    cb(e);
+  });
+  req.end(send.body || undefined);
 }
+
+// As browsers do: a POST becomes a GET unless the status says to repeat it, and a cookie stays with its host.
+function afterRedirect(send, status, from, to) {
+  var headers = {};
+  var keepBody = status === 307 || status === 308;
+  var sameHost = url.parse(from).host === url.parse(to).host;
+  for (var k in send.headers) {
+    if (!Object.prototype.hasOwnProperty.call(send.headers, k)) continue;
+    if (!sameHost && /^cookie$/i.test(k)) continue;
+    if (!keepBody && send.body && /^content-type$/i.test(k)) continue;
+    headers[k] = send.headers[k];
+  }
+  return { headers: headers, range: send.range, method: keepBody || send.method === 'HEAD' ? send.method : undefined, body: keepBody ? send.body : undefined };
+}
+
+// Before Node 13 a connection cut half way ends like a whole answer.
+function cutOff(up) { return up.complete === false; }
 
 function sendPlaylist(up, res, finalUrl, wrap, first) {
   var chunks = [first];
@@ -207,6 +261,7 @@ function sendPlaylist(up, res, finalUrl, wrap, first) {
   });
   up.on('end', function () {
     if (dead) return;
+    if (cutOff(up)) { res.writeHead(502); res.end(); return; }
     var body = rewritePlaylist(Buffer.concat(chunks).toString('utf8'), finalUrl, wrap);
     res.writeHead(200, { 'Content-Type': PLAYLIST, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-cache' });
     res.end(body);
@@ -219,10 +274,11 @@ function sendMedia(up, res, type, first) {
   var h = { 'Content-Type': type, 'Access-Control-Allow-Origin': '*' };
   ['content-length', 'content-range', 'accept-ranges'].forEach(function (k) { if (up.headers[k]) h[k] = up.headers[k]; });
   res.writeHead(up.statusCode, h);
+  up.on('end', function () { if (cutOff(up)) res.destroy(); else res.end(); });
   if (res.write(first) === false) {
-    res.once('drain', function () { up.pipe(res); });
+    res.once('drain', function () { up.pipe(res, { end: false }); });
   } else {
-    up.pipe(res);
+    up.pipe(res, { end: false });
   }
 }
 
@@ -372,20 +428,129 @@ function handleTracks(res, target, headers, policy, hold) {
   });
 }
 
-function handle(req, res, token, wrap, policy) {
+// Any header a page may need, but never one that says who the viewer is to Sozo or steers the connection.
+var FETCH_BLOCKED = /^(host|connection|keep-alive|content-length|transfer-encoding|te|trailer|upgrade|expect|accept-encoding|range|authorization|proxy-.*|x-forwarded-.*|x-sozo-.*)$/i;
+
+function fetchHeaders(raw) {
+  var out = {};
+  var n = 0;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (var k in raw) {
+    if (!Object.prototype.hasOwnProperty.call(raw, k) || raw[k] === null || raw[k] === undefined) continue;
+    var v = String(raw[k]);
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(k) || FETCH_BLOCKED.test(k)) continue;
+    if (v.length > MAX_FETCH_HEADER || !/^[\x20-\x7e]*$/.test(v)) continue;
+    // One spelling per name: Node sends both when a script sets its own user-agent beside the default.
+    out[/^user-agent$/i.test(k) ? 'User-Agent' : /^accept$/i.test(k) ? 'Accept' : k] = v;
+    if (++n >= MAX_FETCH_HEADERS) break;
+  }
+  return out;
+}
+
+// {url, method, headers, body, manual} from the request's JSON, or null when it is not a request /f may make.
+function parseFetch(raw) {
+  var o = null;
+  try { o = JSON.parse(raw); } catch (e) { return null; }
+  if (!o || typeof o !== 'object' || typeof o.url !== 'string' || !isUpstream(o.url)) return null;
+  var method = String(o.method || 'GET').toUpperCase();
+  if (!Object.prototype.hasOwnProperty.call(FETCH_METHODS, method)) return null;
+  var body;
+  if (method === 'POST' && o.body !== null && o.body !== undefined) body = typeof o.body === 'string' ? o.body : JSON.stringify(o.body);
+  return { url: o.url, method: method, headers: fetchHeaders(o.headers), body: body, manual: o.followRedirects === false };
+}
+
+function readRequest(req, max, cb) {
+  var chunks = [];
+  var size = 0;
+  var done = false;
+  req.on('data', function (c) {
+    if (done) return;
+    size += c.length;
+    if (size > max) { done = true; cb(new Error('too large')); return; }
+    chunks.push(c);
+  });
+  req.on('end', function () { if (!done) { done = true; cb(null, Buffer.concat(chunks).toString('utf8')); } });
+  req.on('error', function (e) { if (!done) { done = true; cb(e); } });
+}
+
+// The whole body as text, unpacked, and never more than max bytes of it before or after unpacking.
+function readText(up, bodiless, max, cb) {
+  var enc = bodiless ? '' : String(up.headers['content-encoding'] || '').toLowerCase();
+  var src = up;
+  if (enc === 'gzip' || enc === 'x-gzip' || enc === 'deflate') {
+    src = zlib.createUnzip();
+    up.on('error', function (e) { finish(e); });
+    up.pipe(src);
+  }
+  var chunks = [];
+  var size = 0;
+  var done = false;
+  function finish(err) {
+    if (done) return;
+    done = true;
+    if (err) up.destroy();
+    cb(err || null, err ? '' : Buffer.concat(chunks).toString('utf8'));
+  }
+  src.on('data', function (c) {
+    if (done) return;
+    size += c.length;
+    if (size > max) { finish(new Error('too large')); return; }
+    chunks.push(c);
+  });
+  src.on('end', function () { finish(cutOff(up) ? new Error('cut off') : null); });
+  src.on('error', function (e) { finish(e); });
+}
+
+// POST /<token>/f: answers {status, url, headers, data}, or {status: 0, error} when the site gave no answer.
+function handleFetch(req, res, policy, hold, limits) {
+  var timer = null;
+  function reply(status, body) {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (res.headersSent) return;
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(body));
+  }
+  readRequest(req, MAX_FETCH_REQUEST, function (bad, raw) {
+    var ask = bad ? null : parseFetch(raw);
+    if (!ask) { reply(400, { status: 0, error: 'bad request' }); return; }
+    ask.headers['Accept-Encoding'] = 'gzip, deflate';
+    timer = setTimeout(function () {
+      hold.aborted = true;
+      if (hold.req) hold.req.abort();
+      reply(200, { status: 0, error: 'timeout' });
+    }, limits.timeout);
+    fetchUpstream(ask.url, ask, 0, policy, hold, function (err, up, finalUrl) {
+      if (err) { reply(200, { status: 0, error: /^refused/.test(err.message) ? 'refused' : 'network' }); return; }
+      // Such an answer may still name a packing, and unpacking nothing is an error.
+      var bodiless = ask.method === 'HEAD' || up.statusCode === 204 || up.statusCode === 304;
+      readText(up, bodiless, limits.body, function (err2, text) {
+        if (err2) { reply(200, { status: 0, error: err2.message === 'too large' ? 'too large' : 'network' }); return; }
+        var headers = {};
+        for (var k in up.headers) if (Object.prototype.hasOwnProperty.call(up.headers, k)) headers[k] = [].concat(up.headers[k]).join(',');
+        reply(200, { status: up.statusCode, url: finalUrl, headers: headers, data: text });
+      });
+    });
+  });
+}
+
+function handle(req, res, token, wrap, policy, limits) {
   var parsed = url.parse(req.url, true);
-  var kind = parsed.pathname === '/' + token + '/p' ? 'p' : parsed.pathname === '/' + token + '/t' ? 't' : '';
+  var m = /^\/([0-9a-f]+)\/([ptf])$/.exec(parsed.pathname || '');
+  var kind = m && m[1] === token ? m[2] : '';
   if (!kind) { res.writeHead(404); res.end(); return; }
-  var target = String(parsed.query.u || '');
-  if (!isUpstream(target)) { res.writeHead(400); res.end(); return; }
-  var headers = parseHeaders(parsed.query.h);
-  var carried = Object.keys(headers).length ? JSON.stringify(headers) : '';
-  var wrapOn = function (u) { return wrap(u, carried); };
+  if ((req.method === 'POST') !== (kind === 'f')) { res.writeHead(405); res.end(); return; }
   var hold = { req: null, aborted: false };
   res.on('close', function () {
     hold.aborted = true;
     if (hold.req) hold.req.abort();
   });
+  if (kind === 'f') { handleFetch(req, res, policy, hold, limits); return; }
+  var target = String(parsed.query.u || '');
+  if (!isUpstream(target)) { res.writeHead(400); res.end(); return; }
+  var headers = parseHeaders(parsed.query.h);
+  var carried = Object.keys(headers).length ? JSON.stringify(headers) : '';
+  var wrapOn = function (u) { return wrap(u, carried); };
   if (kind === 't') { handleTracks(res, target, headers, policy, hold); return; }
   fetchUpstream(target, { range: req.headers.range, headers: headers }, 0, policy, hold, function (err, up, finalUrl) {
     if (err) {
@@ -394,7 +559,12 @@ function handle(req, res, token, wrap, policy) {
       return;
     }
     if (up.statusCode >= 400) { up.resume(); res.writeHead(up.statusCode); res.end(); return; }
-    up.on('error', function () { if (!res.headersSent) res.writeHead(502); res.end(); });
+    // Once the length is sent only a closed connection tells the player; it would wait for the rest otherwise.
+    up.on('error', function () {
+      if (res.headersSent) { res.destroy(); return; }
+      res.writeHead(502);
+      res.end();
+    });
     var got = false;
     up.once('data', function (first) {
       got = true;
@@ -415,15 +585,16 @@ function callerAllowed(sender, appId) {
 }
 
 // Listens on loopback only, on a free port; every path carries a per-run token.
-// options.allowPrivate and options.isPublic are for tests against a local upstream; the service sets neither.
+// options are for tests: allowPrivate and isPublic for a local upstream, limits for smaller /f limits. The service sets none.
 function start(cb, options) {
   var o = options || {};
   var policy = { publicOnly: !o.allowPrivate, isPublic: o.isPublic || isPublicAddress };
+  var limits = o.limits || { timeout: FETCH_TIMEOUT, body: MAX_FETCH_BODY };
   var token = crypto.randomBytes(12).toString('hex');
   var wrap = null;
   var server = http.createServer(function (req, res) {
-    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
-    handle(req, res, token, wrap, policy);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') { res.writeHead(405); res.end(); return; }
+    handle(req, res, token, wrap, policy, limits);
   });
   server.on('error', function (e) { cb(e); });
   server.listen(0, '127.0.0.1', function () {
@@ -433,4 +604,4 @@ function start(cb, options) {
   });
 }
 
-module.exports = { sniff: sniff, rewritePlaylist: rewritePlaylist, wrapper: wrapper, parseHeaders: parseHeaders, scanHead: scanHead, isUpstream: isUpstream, isPublicAddress: isPublicAddress, callerAllowed: callerAllowed, start: start, PLAYLIST: PLAYLIST };
+module.exports = { sniff: sniff, rewritePlaylist: rewritePlaylist, wrapper: wrapper, parseHeaders: parseHeaders, parseFetch: parseFetch, scanHead: scanHead, isUpstream: isUpstream, isPublicAddress: isPublicAddress, callerAllowed: callerAllowed, start: start, PLAYLIST: PLAYLIST };

@@ -89,6 +89,8 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .status { padding: 180px 80px 0; text-align: center; }
 .status-title { font-size: 52px; font-weight: 700; margin-bottom: 16px; }
 .status-text { font-size: 32px; color: #c8c8c8; }
+.status-reason { font-size: 28px; color: #9a9a9a; margin-top: 16px; }
+.pl-panel-head .status-reason { margin: -8px 0 24px; }
 .status-actions { margin-top: 44px; }
 .status-actions .btn:last-child { margin-right: 0; }
 .status-error .btn { margin-top: 0; }
@@ -155,6 +157,7 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .detail-actions { margin-top: 28px; display: flex; }
 .detail-inline { padding: 8px 80px 24px; }
 .detail-inline .status-text { margin-bottom: 16px; }
+.detail-inline .status-reason { margin: -4px 0 20px; }
 
 /* Settings */
 .settings-section { padding-bottom: 28px; }

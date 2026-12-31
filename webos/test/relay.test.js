@@ -3,7 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const http = require('http');
+const https = require('https');
 const path = require('path');
+const tls = require('tls');
+const { X509Certificate } = require('crypto');
+const zlib = require('zlib');
+const { EventEmitter } = require('events');
+const { PassThrough } = require('stream');
 const acorn = require('acorn');
 const { ROOT } = require('./helper.js');
 const proxy = require('../service/proxy.js');
@@ -109,8 +115,10 @@ test('Relabel: on webOS it subscribes once and wraps URLs after the service answ
   assert.equal(r.wrap('https://a.test/x', { Referer: 'https://r.test/' }), 'http://127.0.0.1:4321/ab12/p?u=https%3A%2F%2Fa.test%2Fx&h=' + encodeURIComponent('{"Referer":"https://r.test/"}'));
   assert.equal(r.wrap('https://a.test/x', {}), 'http://127.0.0.1:4321/ab12/p?u=https%3A%2F%2Fa.test%2Fx', 'no headers, no h');
   assert.equal(r.tracksUrl('https://a.test/x', { Referer: 'https://r.test/' }), 'http://127.0.0.1:4321/ab12/t?u=https%3A%2F%2Fa.test%2Fx&h=' + encodeURIComponent('{"Referer":"https://r.test/"}'));
+  assert.equal(r.fetchUrl(), 'http://127.0.0.1:4321/ab12/f');
   inst.onservicecallback(JSON.stringify({ returnValue: false, errorText: 'gone' }));
   assert.equal(r.ready(), false, 'a failure falls back to the plain URL');
+  assert.equal(r.fetchUrl(), null);
   inst.onservicecallback('not json');
   assert.equal(r.wrap('https://a.test/x'), 'https://a.test/x');
   inst.onservicecallback(JSON.stringify({ returnValue: true, port: 1, token: '../x' }));
@@ -161,7 +169,8 @@ test('relay: by default a LAN or loopback upstream is refused, by literal addres
 test('relay: a redirect to a refused address is refused at that hop', async () => {
   let hits = 0;
   const inner = http.createServer((req, res) => { hits++; res.end('secret'); });
-  const innerPort = await new Promise((r) => inner.listen(0, '127.0.0.2', () => r(inner.address().port)));
+  // Every interface, as macOS cannot listen on 127.0.0.2 alone. There, a relay that tried it would answer 502.
+  const innerPort = await new Promise((r) => inner.listen(0, '0.0.0.0', () => r(inner.address().port)));
   const hop = http.createServer((req, res) => { res.writeHead(302, { Location: 'http://127.0.0.2:' + innerPort + '/secret' }); res.end(); });
   const hopPort = await listen(hop);
   // Only 127.0.0.1 counts as public here, so the first hop passes and the redirect target does not.
@@ -406,6 +415,212 @@ test('relay /t: lists text subtitles in the TV\'s numbering, from the head or th
     assert.deepEqual(await (await fetch(t('/junk'))).json(), { audio: [], subtitles: [] });
     assert.equal((await fetch(t('/gone'))).status, 502);
     assert.ok(seenRef.every((r) => r === 'https://r.test/'), 'headers reach every range request');
+  } finally {
+    relay.server.close();
+    up.close();
+  }
+});
+
+// What a source script asks through /f, against a server on this computer.
+async function withFetch(handler, run, options) {
+  const site = http.createServer(handler);
+  const port = await listen(site);
+  const relay = await startRelay(Object.assign({ allowPrivate: true }, options));
+  const ask = async (req) => {
+    const res = await fetch('http://127.0.0.1:' + relay.port + '/' + relay.token + '/f', { method: 'POST', body: typeof req === 'string' ? req : JSON.stringify(req) });
+    return { http: res.status, body: await res.json() };
+  };
+  try {
+    await run({ ask, relay, site: 'http://127.0.0.1:' + port });
+  } finally {
+    relay.server.close();
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
+test('relay /f: a script gets the status, final address, headers and text of a page', async () => {
+  const seen = [];
+  await withFetch((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      seen.push({ url: req.url, method: req.method, headers: req.headers, body });
+      if (req.url === '/old') { res.writeHead(302, { Location: '/new' }); res.end(); return; }
+      res.writeHead(req.url === '/gone' ? 404 : 200, { 'Content-Type': 'application/json', 'Set-Cookie': ['a=1', 'b=2'] });
+      res.end('{"title":"Дюна"}');
+    });
+  }, async ({ ask, site }) => {
+    const got = await ask({ url: site + '/old', headers: { Referer: 'https://a.test/', 'user-agent': 'Script', 'X-Requested-With': 'XMLHttpRequest' } });
+    assert.equal(got.http, 200);
+    assert.deepEqual([got.body.status, got.body.url, got.body.data], [200, site + '/new', '{"title":"Дюна"}']);
+    assert.equal(got.body.headers['content-type'], 'application/json');
+    assert.equal(got.body.headers['set-cookie'], 'a=1,b=2');
+    assert.deepEqual([seen[1].headers.referer, seen[1].headers['user-agent'], seen[1].headers['x-requested-with']], ['https://a.test/', 'Script', 'XMLHttpRequest']);
+    assert.equal((await ask({ url: site + '/gone' })).body.status, 404, 'the script reads a refusal itself');
+    await ask({ url: site + '/form', method: 'post', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'q=дюна' });
+    assert.deepEqual([seen[3].method, seen[3].body, seen[3].headers['content-type']], ['POST', 'q=дюна', 'application/x-www-form-urlencoded']);
+    await ask({ url: site + '/json', method: 'POST', body: { a: 1 } });
+    assert.equal(seen[4].body, '{"a":1}');
+    const kept = await ask({ url: site + '/old', followRedirects: false });
+    assert.deepEqual([kept.body.status, kept.body.headers.location], [302, '/new']);
+  });
+});
+
+test('relay /f: nothing that names the viewer to Sozo or steers the connection is sent on', async () => {
+  let headers = null;
+  await withFetch((req, res) => { headers = req.headers; res.end('ok'); }, async ({ ask, site }) => {
+    await ask({ url: site + '/', headers: { Authorization: 'Bearer t', 'X-Sozo-Token': 't', 'X-Sozo-Adult': '1', 'X-Forwarded-For': '1.1.1.1', 'Proxy-Authorization': 'x', Host: 'evil.test', Range: 'bytes=0-1', 'X-Bad': 'a\nb', Accept: 'text/html' } });
+  });
+  for (const name of ['authorization', 'x-sozo-token', 'x-sozo-adult', 'x-forwarded-for', 'proxy-authorization', 'range', 'x-bad']) assert.equal(headers[name], undefined, name);
+  assert.match(headers.host, /^127\.0\.0\.1:/);
+  assert.equal(headers.accept, 'text/html');
+});
+
+test('relay /f: after a redirect a form is not sent again, and a cookie stays with its host', async () => {
+  const seen = [];
+  const other = http.createServer((req, res) => { seen.push({ method: req.method, cookie: req.headers.cookie, type: req.headers['content-type'] }); res.end('there'); });
+  const otherPort = await listen(other);
+  try {
+    await withFetch((req, res) => { res.writeHead(302, { Location: 'http://127.0.0.1:' + otherPort + '/' }); res.end(); }, async ({ ask, site }) => {
+      const got = await ask({ url: site + '/', method: 'POST', headers: { Cookie: 'id=1', 'Content-Type': 'text/plain' }, body: 'secret' });
+      assert.equal(got.body.data, 'there');
+    });
+  } finally {
+    other.close();
+  }
+  assert.deepEqual(seen, [{ method: 'GET', cookie: undefined, type: undefined }]);
+});
+
+test('relay /f: loopback and home network addresses, odd schemes and bad requests are refused', async () => {
+  let hits = 0;
+  await withFetch((req, res) => { hits++; res.end('router'); }, async ({ ask, relay, site }) => {
+    for (const u of [site + '/', 'http://localhost:1/', 'http://[::1]:1/', 'http://192.168.1.1/', 'http://10.0.0.1/']) {
+      const got = await ask({ url: u });
+      assert.deepEqual(got.body, { status: 0, error: 'refused' }, u);
+    }
+    for (const bad of [{ url: 'file:///etc/passwd' }, { url: 'ftp://a.test/' }, { url: 'https://a.test/', method: 'DELETE' }, {}, 'not json', '[]']) assert.equal((await ask(bad)).http, 400, JSON.stringify(bad));
+    assert.equal((await ask({ url: 'https://a.test/', body: 'x'.repeat(300 * 1024), method: 'POST' })).http, 400, 'too large a request');
+    const at = 'http://127.0.0.1:' + relay.port + '/';
+    assert.equal((await fetch(at + relay.token + '/f')).status, 405);
+    assert.equal((await fetch(at + relay.token + '/p?u=x', { method: 'POST' })).status, 405);
+    assert.equal((await fetch(at + 'ab12/f', { method: 'POST', body: '{}' })).status, 404, 'without the token there is nothing here');
+  }, { allowPrivate: false });
+  assert.equal(hits, 0);
+});
+
+test('relay /f: a packed page is unpacked, an empty one is left alone, and size and time are capped', async () => {
+  await withFetch((req, res) => {
+    if (req.url === '/slow') return;
+    if (req.url === '/big') { res.writeHead(200, { 'Content-Encoding': 'gzip' }); res.end(zlib.gzipSync(Buffer.alloc(50000))); return; }
+    if (req.url === '/none') { res.writeHead(204, { 'Content-Encoding': 'gzip' }); res.end(); return; }
+    const packed = req.headers['accept-encoding'] === 'gzip, deflate';
+    res.writeHead(200, packed ? { 'Content-Encoding': 'gzip' } : {});
+    res.end(req.method === 'HEAD' ? undefined : packed ? zlib.gzipSync('страница') : 'plain');
+  }, async ({ ask, site }) => {
+    assert.equal((await ask({ url: site + '/' })).body.data, 'страница');
+    const head = await ask({ url: site + '/', method: 'HEAD' });
+    assert.deepEqual([head.body.status, head.body.data], [200, '']);
+    assert.equal((await ask({ url: site + '/none' })).body.status, 204);
+    assert.deepEqual((await ask({ url: site + '/big' })).body, { status: 0, error: 'too large' });
+    assert.deepEqual((await ask({ url: site + '/slow' })).body, { status: 0, error: 'timeout' });
+  }, { limits: { timeout: 700, body: 10000 } });
+});
+
+// The TV's Node.js is v0.12 on webOS 4 and v8 on 5 and 6. What those do differently is imitated here.
+function patched(lib, make, run) {
+  const real = lib.request;
+  lib.request = make(real);
+  return run().finally(() => { lib.request = real; });
+}
+
+test('relay: a name that leads to the home network is refused on Node 0.12 too, which ignores a custom lookup', async () => {
+  let hits = 0;
+  const site = http.createServer((req, res) => { hits++; res.end('router'); });
+  await new Promise((resolve) => site.listen(0, () => resolve()));
+  const relay = await startRelay();
+  const target = 'http://localhost:' + site.address().port + '/';
+  try {
+    await patched(http, (real) => (opts, cb) => { delete opts.lookup; return real.call(http, opts, cb); }, async () => {
+      const at = 'http://127.0.0.1:' + relay.port + '/' + relay.token;
+      const asked = await fetch(at + '/f', { method: 'POST', body: JSON.stringify({ url: target }) });
+      assert.deepEqual(await asked.json(), { status: 0, error: 'refused' });
+      assert.equal((await fetch(at + '/p?u=' + encodeURIComponent(target))).status, 403);
+    });
+  } finally {
+    relay.server.close();
+    site.close();
+  }
+  assert.equal(hits, 0);
+});
+
+test('relay: a certificate the TV cannot place is checked against newer public roots, once per host and never skipped', async () => {
+  const tries = [];
+  const site = http.createServer((req, res) => res.end(req.method));
+  const port = await listen(site);
+  const relay = await startRelay({ allowPrivate: true });
+  const oldTv = (real) => (opts, cb) => {
+    tries.push([opts.host, !!opts.ca, opts.ecdhCurve]);
+    assert.notEqual(opts.rejectUnauthorized, false);
+    const known = opts.host !== 'bad.test' && opts.ca;
+    const req = http.request({ host: '127.0.0.1', port, path: opts.path, method: opts.method }, known ? cb : () => {});
+    if (!known) process.nextTick(() => req.destroy(Object.assign(new Error('certificate not trusted'), { code: 'CERT_UNTRUSTED' })));
+    return req;
+  };
+  const ask = async (url) => (await fetch('http://127.0.0.1:' + relay.port + '/' + relay.token + '/f', { method: 'POST', body: JSON.stringify({ url, method: 'POST', body: 'x' }) })).json();
+  try {
+    await patched(https, oldTv, async () => {
+      assert.equal((await ask('https://new.test/')).data, 'POST');
+      assert.equal((await ask('https://new.test/2')).status, 200);
+      assert.deepEqual(await ask('https://bad.test/'), { status: 0, error: 'network' });
+    });
+  } finally {
+    relay.server.close();
+    site.close();
+  }
+  assert.deepEqual(tries, [['new.test', false, 'auto'], ['new.test', true, 'auto'], ['new.test', true, 'auto'], ['bad.test', false, 'auto'], ['bad.test', true, 'auto']]);
+});
+
+test('the extra roots are ones that Node.js itself trusts', () => {
+  const own = new Set(tls.rootCertificates.map((p) => new X509Certificate(p).fingerprint256));
+  const names = require('../service/roots.js').map((p) => {
+    const cert = new X509Certificate(p);
+    assert.ok(own.has(cert.fingerprint256), cert.subject);
+    return cert.subject;
+  }).join('\n');
+  // Let's Encrypt, arte.tv and the Kanal D video host.
+  for (const name of [/CN=ISRG Root X1$/m, /CN=DigiCert Global Root G2$/m, /OU=GlobalSign Root CA - R6$/m]) assert.match(names, name);
+});
+
+test('relay /f: a page cut off half way is a failure, not a short page', async () => {
+  // Up to Node 12 such an answer just ends, and only `complete` tells.
+  const ended = (opts, cb) => {
+    const res = Object.assign(new PassThrough(), { statusCode: 200, headers: {}, complete: opts.path === '/whole' });
+    setImmediate(() => { cb(res); res.end('half'); });
+    return Object.assign(new EventEmitter(), { end() {}, abort() {}, setTimeout() {} });
+  };
+  await withFetch(() => {}, async ({ ask }) => {
+    await patched(http, () => ended, async () => {
+      assert.equal((await ask({ url: 'http://a.test/whole' })).body.data, 'half');
+      assert.deepEqual((await ask({ url: 'http://a.test/' })).body, { status: 0, error: 'network' });
+    });
+  });
+});
+
+test('relay: a segment cut off half way ends the player\'s connection, and a cut playlist is a failure', async () => {
+  const up = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Length': '5000' });
+    res.write(req.url === '/seg' ? TS : '#EXTM3U\n#EXTINF:6,\nseg0.html\n');
+    setTimeout(() => res.socket.destroy(), 30);
+  });
+  const port = await listen(up);
+  const relay = await startRelay({ allowPrivate: true });
+  const get = (p) => fetch('http://127.0.0.1:' + relay.port + '/' + relay.token + '/p?u=' + encodeURIComponent('http://127.0.0.1:' + port + p), { signal: AbortSignal.timeout(3000) });
+  try {
+    const seg = await get('/seg');
+    assert.equal(seg.status, 200);
+    await assert.rejects(seg.arrayBuffer(), (e) => e.name !== 'TimeoutError');
+    assert.equal((await get('/list')).status, 502);
   } finally {
     relay.server.close();
     up.close();

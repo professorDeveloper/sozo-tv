@@ -17,6 +17,7 @@
     store: Sozo.Store.create(),
     router: Sozo.Router.create(),
     api: null,
+    device: null,
     topbar: null,
     providers: [],
     provider: null,
@@ -138,18 +139,36 @@
     return null;
   };
 
-  app.setProvider = function (id) {
-    var p = app.findProvider(id);
-    if (!p) return;
+  function openSource(p) {
     app.provider = p;
-    app.store.setSetting('provider', id);
     app.topbar.setSource(p.name);
     destroyCurrent();
     open(app.router.reset('home', {}));
+  }
+
+  app.setProvider = function (id) {
+    var p = app.findProvider(id);
+    if (!p) return;
+    app.store.setSetting('provider', id);
+    openSource(p);
   };
 
+  function visibleProviders(items, health) {
+    return Sozo.Providers.visible(items, health, app.device.able);
+  }
+
+  // The health check and a slow relay answer after the first screen. While the viewer has not touched the
+  // remote, Home still goes to the source they chose, or from a default that is down to one that works.
+  function refreshProviders() {
+    if (!app.liveProviders) return;
+    app.providers = visibleProviders(app.liveProviders, app.health);
+    if (Nav.moves() || !app.router.isRoot() || Sozo.Dialog.isOpen()) return;
+    var best = Sozo.Providers.pick(app.providers, app.store.getSetting('provider', null));
+    if (best && best.id !== app.provider.id) openSource(best);
+  }
+
   app.setProviders = function (items, health) {
-    app.providers = Sozo.Providers.visible(items, health);
+    app.providers = visibleProviders(items, health);
     var saved = app.store.getSetting('provider', null);
     var gone = !!app.provider && !app.findProvider(app.provider.id);
     app.provider = (app.provider && app.findProvider(app.provider.id)) || Sozo.Providers.pick(app.providers, saved);
@@ -227,27 +246,34 @@
       var waitEl = View.spinner();
       screenEl.appendChild(waitEl);
       app.api.providers(function (err, data) {
+        if (!err) {
+          app.device.offer(data.items);
+          app.device.whenKnown(function () { Dom.remove(waitEl); show(data.items); });
+          return;
+        }
         Dom.remove(waitEl);
-        if (err && err.kind === 'network' && tries > 0) {
+        if (err.kind === 'network' && tries > 0) {
           var again = View.spinner();
           screenEl.appendChild(again);
           root.setTimeout(function () { Dom.remove(again); attempt(tries - 1); }, BOOT_DELAY);
           return;
         }
-        if (err) { showError(err); return; }
-        var items = data && data.items;
-        app.setProviders(items, null);
-        if (!app.providers.length) {
-          showError({ kind: 'http', status: 503, code: null, retryAfter: null });
-          return;
-        }
-        app.liveProviders = items;
-        open(app.router.reset('home', {}));
-        app.api.health(function (herr, health) {
-          if (herr) return;
-          app.health = health;
-          app.providers = Sozo.Providers.visible(items, health);
-        });
+        showError(err);
+      });
+    }
+
+    function show(items) {
+      app.setProviders(items, null);
+      if (!app.providers.length) {
+        showError({ kind: 'http', status: 503, code: null, retryAfter: null });
+        return;
+      }
+      app.liveProviders = items;
+      open(app.router.reset('home', {}));
+      app.api.health(function (herr, health) {
+        if (herr) return;
+        app.health = health;
+        refreshProviders();
       });
     }
     attempt();
@@ -260,9 +286,17 @@
     fit();
     root.addEventListener('resize', fit, false);
     applyLanguage();
-    app.api = Sozo.Api.create({ onStatus: function (ok) { setOffline(!ok); } });
-    app.relabel = Sozo.Relabel.create({ isWebOS: Sozo.Platform.isWebOS(root.navigator && root.navigator.userAgent) });
+    app.relabel = Sozo.Relabel.create({
+      isWebOS: Sozo.Platform.isWebOS(root.navigator && root.navigator.userAgent),
+      onChange: function () { app.device.relayChanged(); }
+    });
+    app.device = Sozo.Device.create({
+      relay: app.relabel,
+      onChange: refreshProviders
+    });
+    app.api = app.device.wrap(Sozo.Api.create({ onStatus: function (ok) { setOffline(!ok); } }));
     app.relabel.start();
+    app.device.start();
     app.topbar = Sozo.Topbar.create(app);
     Nav.init(doc.getElementById('app'));
     Nav.onBack(function () { app.back(); });

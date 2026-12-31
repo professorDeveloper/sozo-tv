@@ -113,6 +113,42 @@ test('error table from the contract', () => {
   for (const [err, key] of cases) assert.equal(Api.errorKey(err), key);
 });
 
+test('a source\'s own reason is read as one plain sentence', () => {
+  const cases = [
+    ['vidsrcbuzz: source answered HTTP 403', 'Source answered HTTP 403'],
+    ['SOURCE_REFUSED: VixSrc refused this device or network. Try another source.', 'VixSrc refused this device or network. Try another source.'],
+    ['<b>Blocked</b> in your country,\n see https://a.test/why?x=1', 'Blocked in your country, see'],
+    ['VSMOV: the API answered 502', 'VSMOV: the API answered 502']
+  ];
+  for (const [raw, text] of cases) assert.equal(Api.reasonText(raw), text);
+  const long = Api.reasonText('word '.repeat(100));
+  assert.ok(long.length <= 181 && /word\u2026$/.test(long), long);
+});
+
+test('what explains nothing to a viewer is not shown as a reason', () => {
+  for (const raw of [undefined, null, 5, ['a sentence in a list'], '', 'x', 'Hech narsa topilmadi', 'Video topilmadi', 'Internal server error', 'Not Found.', 'SOURCE_NO_PLAYER', 'invalid mediaRef given', 'anilibria: not found /anime/releases/0', 'bad url: https://a.test/',
+    'vidapi: the source refuses this server; it plays when the app resolves it on the device', 'anidub: http 503 https://a.test/x',
+    'Cannot read properties of undefined (reading \'src\')', 'list.map is not a function', 'Unexpected token < in JSON at position 0', 'SOURCE_AGE_GATE: this title needs an 18+ confirmation']) {
+    assert.equal(Api.reasonText(raw), '', String(raw));
+  }
+});
+
+test('a server failure carries the reason, and the message changes with it', () => {
+  const at = (status, message, code) => Api.httpError(status, JSON.stringify({ message, code }));
+  const refused = at(503, 'vidsrcbuzz: source answered HTTP 403');
+  assert.equal(refused.reason, 'Source answered HTTP 403');
+  assert.equal(Api.errorKey(refused), 'err.source');
+  assert.equal(Api.errorKey(at(503, 'Service Unavailable')), 'err.unavailable');
+  assert.equal(at(400, 'search query must be at least 2 chars').reason, '', 'about the request, not the source');
+  assert.equal(at(429, 'slow down, please').reason, '');
+  const slow = at(503, "Upstream so'rov juda uzoq davom etdi, qaytadan urinib ko'ring", 'ROUTE_TIMEOUT');
+  assert.equal(slow.reason, '', 'the API\'s own time limit, in Uzbek for everyone');
+  assert.equal(Api.errorKey(slow), 'err.unavailable');
+  assert.equal(at(503, 'vidapi is busy, try again', 'PROVIDER_BUSY').reason, '');
+  assert.equal(at(451, 'This source is closed in your region', 'GEO_BLOCKED').reason, 'This source is closed in your region');
+  assert.equal(Api.httpError(502, '<html>').reason, '');
+});
+
 test('network failure retries once, then reports', async () => {
   const h = harness([{ error: true }, { error: true }, { body: {} }]);
   const p = get(h);
@@ -177,6 +213,12 @@ test('a hung request times out, aborts and retries once', async () => {
   assert.equal(err.kind, 'timeout');
 });
 
+test('a failed source list is not blamed on a source', async () => {
+  const h = harness([{ status: 410, body: { message: 'The list moved to another address' } }]);
+  const { err } = await new Promise((r) => h.api.providers((err) => r({ err })));
+  assert.deepEqual([err.status, err.reason], [410, '']);
+});
+
 test('media uses the long timeout', () => {
   const h = harness([{ hang: true }]);
   h.api.media('anilibria', 'ref', 'sub', () => {});
@@ -184,10 +226,11 @@ test('media uses the long timeout', () => {
   assert.match(h.calls[0].url, /\/contents\/media\?provider=anilibria&ref=ref&lang=sub$/);
 });
 
-test('media with an error string and no sources is a failure', async () => {
-  const h = harness([{ body: { error: 'nope', videoSources: [] } }]);
+test('media with an error string and no sources is a failure, with the string as its reason', async () => {
+  const h = harness([{ body: { error: 'idub: this film was taken down', videoSources: [] } }]);
   const { err } = await new Promise((r) => h.api.media('a', 'b', 'c', (err, data) => r({ err, data })));
   assert.equal(err.status, 503);
+  assert.equal(err.reason, 'This film was taken down');
 });
 
 test('offline fails fast without touching the network', async () => {

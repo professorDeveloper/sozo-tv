@@ -13,6 +13,8 @@ const Keyboard = require('../js/lib/keyboard.js');
 const Model = require('../js/lib/model.js');
 const Store = require('../js/lib/store.js');
 const Api = require('../js/lib/api.js');
+const Relabel = require('../js/lib/relabel.js');
+const Device = require('../js/lib/device.js');
 const I18n = require('../js/lib/i18n.js');
 const Playback = require('../js/lib/playback.js');
 const Subtitles = require('../js/lib/subtitles.js');
@@ -41,4 +43,4 @@ function ownJs() {
   return shippedJs().filter((f) => !f.startsWith('vendor/'));
 }
 
-module.exports = { ROOT, Filter, Providers, Platform, Keys, Spatial, Router, Keyboard, Model, Store, Api, I18n, Playback, Subtitles, fixture, shippedFiles, shippedJs, ownJs };
+module.exports = { ROOT, Filter, Providers, Platform, Keys, Spatial, Router, Keyboard, Model, Store, Api, Relabel, Device, I18n, Playback, Subtitles, fixture, shippedFiles, shippedJs, ownJs };

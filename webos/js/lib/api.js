@@ -40,13 +40,35 @@
     return null;
   }
 
+  // Sentences that explain nothing to a viewer: a bare status, the API's own "nothing found", what concerns
+  // only its server, a server path, or a fault in a program.
+  var NO_REASON = /^http \d+$|\bthis server\b|^(video topilmadi|hech narsa topilmadi|internal server error|bad gateway|service unavailable|gateway time-?out|not found|forbidden|error|network error)\.?$|cannot read|is not (a function|defined|iterable|an object)|\b(undefined|null|json|mediaRef|urls?)\b|unexpected token|\s\/[a-z]/i;
+  var MAX_REASON = 180;
+
+  // A source's own sentence for why it failed, as one plain line, or '' when it says nothing useful.
+  function reasonText(raw) {
+    if (typeof raw !== 'string') return '';
+    var s = Sozo.Model.cleanText(raw)
+      .replace(/^SOURCE_[A-Z_]+:\s*/, '')
+      .replace(/^[a-z][a-z0-9-]*:\s+/, '')
+      .replace(/https?:\/\/[^\s)]+/gi, '')
+      .replace(/\s+/g, ' ')
+      .replace(/^ | $/g, '');
+    if (s.length < 8 || /^[A-Z0-9_]+$/.test(s) || NO_REASON.test(s) || (Sozo.Filter && Sozo.Filter.isAdultText(raw))) return '';
+    if (s.length > MAX_REASON) s = s.slice(0, MAX_REASON).replace(/\s+\S*$/, '') + '\u2026';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
   function httpError(status, bodyText, retryAfter) {
     var code = null;
+    var reason = '';
     try {
       var body = JSON.parse(bodyText);
       if (body && typeof body.code === 'string') code = body.code;
+      // 400 and 429 are about the request, and these two codes about the API's own limits, not about the source.
+      if (body && status !== 400 && status !== 429 && code !== 'ROUTE_TIMEOUT' && code !== 'PROVIDER_BUSY') reason = reasonText(body.message);
     } catch (e) { code = null; }
-    return { kind: 'http', status: status, code: code, retryAfter: retryAfter === undefined ? null : retryAfter };
+    return { kind: 'http', status: status, code: code, retryAfter: retryAfter === undefined ? null : retryAfter, reason: reason };
   }
 
   // Delay before the single automatic retry, or null for none. retryAfter is null when the header
@@ -64,7 +86,7 @@
     return null;
   }
 
-  // i18n key prefix for the viewer's message. Backend text is never shown.
+  // i18n key prefix for the viewer's message. A source's own reason is shown under it (Sozo.View.errorMessage).
   function errorKey(err) {
     if (!err) return 'err.generic';
     if (err.kind === 'offline') return 'err.offline';
@@ -72,6 +94,7 @@
     if (err.kind === 'network') return 'err.network';
     if (err.kind === 'badData') return 'err.badData';
     if (err.kind === 'adult') return 'err.notAvailable';
+    if (err.kind === 'device') return 'err.source';
     var s = err.status;
     if (err.code === 'SOURCE_REGION_LOCKED' || err.code === 'GEO_BLOCKED' || s === 451) return 'err.region';
     if (err.code === 'SOURCE_RUNS_ON_DEVICE' || err.code === 'APP_UPDATE_REQUIRED' || s === 409 || s === 426 || s === 428) return 'err.device';
@@ -79,7 +102,7 @@
     if (s === 429) return 'err.rate';
     if (s === 404) return 'err.notFound';
     if (s === 400) return 'err.request';
-    if (s >= 500) return 'err.unavailable';
+    if (s >= 500) return err.reason ? 'err.source' : 'err.unavailable';
     return 'err.generic';
   }
 
@@ -202,7 +225,13 @@
 
     return {
       get: get,
-      providers: function (cb) { return get('providers', null, null, cb); },
+      providers: function (cb) {
+        return get('providers', null, null, function (err, data) {
+          // The list is the API's own, so what it says here is not a source speaking.
+          if (err) err.reason = '';
+          cb(err, data);
+        });
+      },
       health: function (cb) { return get('providers/health', null, null, cb); },
       home: function (provider, cb) { return get('home', { provider: provider }, null, cb); },
       // path comes from Model.listPath, for example "latest" or "category/popular".
@@ -219,7 +248,7 @@
       media: function (provider, ref, lang, cb) {
         return get('media', { provider: provider, ref: ref, lang: lang }, { timeout: MEDIA_TIMEOUT }, function (err, data) {
           if (!err && data && data.error && !(data.videoSources && data.videoSources.length)) {
-            cb({ kind: 'http', status: 503, code: null, retryAfter: null });
+            cb({ kind: 'http', status: 503, code: null, retryAfter: null, reason: reasonText(data.error) });
             return;
           }
           cb(err, data);
@@ -228,7 +257,7 @@
     };
   }
 
-  var api = { create: create, BASE: BASE, TIMEOUT: TIMEOUT, MEDIA_TIMEOUT: MEDIA_TIMEOUT, buildUrl: buildUrl, parseRetryAfter: parseRetryAfter, retryDelay: retryDelay, errorKey: errorKey, httpError: httpError };
+  var api = { create: create, BASE: BASE, TIMEOUT: TIMEOUT, MEDIA_TIMEOUT: MEDIA_TIMEOUT, buildUrl: buildUrl, parseRetryAfter: parseRetryAfter, retryDelay: retryDelay, errorKey: errorKey, httpError: httpError, reasonText: reasonText };
   Sozo.Api = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : global));

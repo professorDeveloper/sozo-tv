@@ -3,7 +3,7 @@
 // nothing here proves H.264, native HLS, or the LG media pipeline.
 const test = require('node:test');
 const assert = require('node:assert');
-const { openApp, closeBrowser, pressCode, press, back, waitFocus, shot, card, pagedSeries, savedEpisode, sleep, setHidden, keyEvent, cursorState } = require('./harness.js');
+const { TV_UA, RELAY, tvService, scripts, openApp, closeBrowser, pressCode, press, back, waitFocus, shot, card, pagedSeries, savedEpisode, sleep, setHidden, keyEvent, cursorState } = require('./harness.js');
 
 test.after(closeBrowser);
 
@@ -1029,4 +1029,76 @@ test('the player screens are translated', async () => {
   await waitFocus(page, /Manbani/);
   assert.equal(await appText(page, "ko'rib bo'lmaydi"), true);
   await context.close();
+});
+
+// Records every <source> the player creates, as native HLS on a TV starts there.
+const WATCH_SOURCES = `window.__sources = [];
+new MutationObserver(function (list) { list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.tagName === 'SOURCE') window.__sources.push(n.src); }); }); }).observe(document, { childList: true, subtree: true });`;
+const playVix = (page) => page.evaluate(() => window.Sozo.Player.play({
+  provider: 'vidapi', contentUrl: 'x', title: 'A', isSerial: true, episode: { mediaRef: 'vidapi:movie:tt1:1', episode: 1, season: 1 }, episodes: [], startPosition: 0
+}));
+const relayed = (u) => RELAY + 'p?u=' + encodeURIComponent(u);
+// The relay's answers: any playlist it is asked for is the test one, and its parts sit beside it.
+const relayMedia = (u) => {
+  if (u.startsWith(RELAY + 'p?u=')) return { hls: 'index.m3u8' };
+  const m = /\/ab12\/((?:init|seg\d)\.\w+)$/.exec(u);
+  return m ? { hls: m[1] } : null;
+};
+
+test('webOS: a VixSrc link comes from the TV itself, an expired one is resolved there again, and the server is never asked', async () => {
+  const script = `var n = 0; var Provider = { resolveMedia: function () { n++; return Promise.resolve({ videoSources: [{ quality: '1080p', videoUrl: 'https://vix.test/' + n + '/master', type: 'hls' }] }); } };`;
+  let links = 0;
+  const { page, log, context } = await openApp({
+    userAgent: TV_UA, init: tvService(0, WATCH_SOURCES + 'delete window.MediaSource;'), routes: scripts({ vidapi: script }),
+    media: (u) => { if (u.startsWith(RELAY + 'p?u=')) links++; return null; }
+  });
+  await waitFocus(page, /Title 5000/);
+  await playVix(page);
+  await page.waitForFunction(() => window.__sources.length > 1);
+  assert.deepEqual(await page.evaluate(() => window.__sources.slice(0, 2)), [relayed('https://vix.test/1/master'), relayed('https://vix.test/2/master')]);
+  assert.ok(links > 0);
+  assert.equal(log.api.some((r) => r.url.includes('/media')), false);
+  noErrors(log);
+  await context.close();
+});
+
+test('webOS: hls.js, the fallback, reads the stream through the relay too', async () => {
+  const script = "var Provider = { resolveMedia: function () { return Promise.resolve({ videoSources: [{ quality: '1080p', videoUrl: 'https://vix.test/master', type: 'hls' }] }); } };";
+  let first = true;
+  const { page, log, context } = await openApp({
+    userAgent: TV_UA, init: tvService(0), routes: scripts({ vidapi: script }),
+    media: (u) => { if (first && u.startsWith(RELAY + 'p?u=')) { first = false; return null; } return relayMedia(u); }
+  });
+  await waitFocus(page, /Title 5000/);
+  await playVix(page);
+  await page.waitForFunction(() => !!window.Hls, null, { timeout: 8000 });
+  await waitPlaying(page);
+  assert.equal(log.external.some((u) => u.startsWith('https://vix.test/')), false, 'its host sends no CORS header, so a direct request would fail');
+  noErrors(log);
+  await context.close();
+});
+
+test('the reason a source gave is shown, at the first try and in the chooser after a link died', async () => {
+  const refuse = "var Provider = { resolveMedia: function () { return Promise.reject(new Error('VixSrc refused this device or network. Try another source.')); } };";
+  const first = await openApp({
+    userAgent: TV_UA, init: tvService(0), routes: Object.assign(scripts({ vidapi: refuse }), { media: () => ({ status: 503, body: { message: 'vidapi: source answered HTTP 403' } }) })
+  });
+  await waitFocus(first.page, /Title 5000/);
+  await playVix(first.page);
+  await waitFocus(first.page, /Try again/);
+  assert.equal(await first.page.textContent('.pl-pane .status-reason'), 'The source said: VixSrc refused this device or network. Try another source.');
+  await shot(first.page, 'p-reason-pane');
+  await first.context.close();
+
+  let asked = 0;
+  const later = await openApp({
+    routes: { media: () => (++asked === 1 ? { body: { videoSources: [SRC('a')] } } : { status: 404, body: { message: 'idub: this film was taken down by its owner' } }) },
+    media: () => null
+  });
+  await waitFocus(later.page, /Title 5000/);
+  await later.page.evaluate(() => window.Sozo.Player.play({ provider: 'uzbeklar', contentUrl: 'x', title: 'A', isSerial: true, episode: { mediaRef: 'r', episode: 1, season: 1 }, episodes: [], startPosition: 0 }));
+  await later.page.waitForSelector('.pl-panel.is-wide', { timeout: 15000 });
+  assert.equal(await later.page.textContent('.pl-panel .status-reason'), 'The source said: This film was taken down by its owner');
+  await shot(later.page, 'p-reason-chooser');
+  await later.context.close();
 });

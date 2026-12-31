@@ -232,4 +232,20 @@ const cursorState = (page, visibility) => page.evaluate((v) => {
   document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: v } }));
 }, visibility);
 
-module.exports = { pagedSeries, savedEpisode, sleep, setHidden, keyEvent, cursorState, openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, card, range, fixture, CORS };
+// An LG TV: its user agent, and the app's own service answering over Luna with the relay's port and token.
+const TV_UA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 WebAppManager';
+const RELAY = 'http://127.0.0.1:4321/ab12/';
+const tvService = (delayMs, extra) => `window.PalmServiceBridge = function () {
+  var self = this;
+  self.call = function () { setTimeout(function () { self.onservicecallback(JSON.stringify({ returnValue: true, port: 4321, token: 'ab12' })); }, ${delayMs || 0}); };
+};
+${extra || ''}`;
+const savedSource = (id) => `localStorage.setItem('sozo.v1.settings', JSON.stringify({ provider: '${id}' }));`;
+// Routes for the scripts the API serves, by source id.
+const scripts = (byId) => {
+  const out = { '/api/extractors/runtime': () => ({ text: 'const Runtime = {};' }) };
+  for (const id of Object.keys(byId)) out['/api/extractors/' + id] = () => ({ text: byId[id] });
+  return out;
+};
+
+module.exports = { TV_UA, RELAY, tvService, savedSource, scripts, pagedSeries, savedEpisode, sleep, setHidden, keyEvent, cursorState, openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, card, range, fixture, CORS };
