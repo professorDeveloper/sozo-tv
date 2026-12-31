@@ -77,7 +77,7 @@ class ProfileEditorActivity : AppCompatActivity() {
             if (ok) finish() else {
                 saving = false
                 binding.save.isEnabled = true
-                Toast.makeText(this@ProfileEditorActivity, profiles.state.value.error, Toast.LENGTH_LONG).show()
+                Toast.makeText(this@ProfileEditorActivity, profiles.state.value.error ?: R.string.error_generic, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -90,7 +90,7 @@ class ProfileEditorActivity : AppCompatActivity() {
             .setPositiveButton(R.string.profile_delete) { _, _ ->
                 lifecycleScope.launch {
                     if (profiles.delete(id)) finish()
-                    else Toast.makeText(this@ProfileEditorActivity, profiles.state.value.error, Toast.LENGTH_LONG).show()
+                    else Toast.makeText(this@ProfileEditorActivity, profiles.state.value.error ?: R.string.error_generic, Toast.LENGTH_LONG).show()
                 }
             }.show()
     }

@@ -41,7 +41,7 @@ sealed class DeviceLoginState {
     data object Expired : DeviceLoginState()
 
     /** Either a local reason ([messageRes]) or the server's own message — never both. */
-    data class Failed(@StringRes val messageRes: Int?, val message: String?) : DeviceLoginState()
+    data class Failed(@StringRes val words: Int) : DeviceLoginState()
 }
 
 /**
@@ -134,15 +134,15 @@ class DeviceLoginViewModel(private val repo: DeviceAuthRepository) : ViewModel()
 
             is ApiResult.Http -> {
                 _state.value = if (r.code == 429) {
-                    DeviceLoginState.Failed(R.string.device_login_rate_limited, null)
+                    DeviceLoginState.Failed(R.string.device_login_rate_limited)
                 } else {
-                    DeviceLoginState.Failed(null, r.message)
+                    DeviceLoginState.Failed(R.string.device_login_failed)
                 }
                 return false
             }
 
             is ApiResult.Network -> {
-                _state.value = DeviceLoginState.Failed(R.string.device_login_no_internet, null)
+                _state.value = DeviceLoginState.Failed(R.string.device_login_no_internet)
                 return false
             }
         }
@@ -191,7 +191,7 @@ class DeviceLoginViewModel(private val repo: DeviceAuthRepository) : ViewModel()
 
                 is PollOutcome.Transient -> {
                     if (++failStreak >= MAX_FAILS) {
-                        _state.value = DeviceLoginState.Failed(null, outcome.message)
+                        _state.value = DeviceLoginState.Failed(R.string.error_network)
                         return false
                     }
                     delayMs = min(delayMs * 2, MAX_BACKOFF_MS)
@@ -199,7 +199,7 @@ class DeviceLoginViewModel(private val repo: DeviceAuthRepository) : ViewModel()
                 }
 
                 is PollOutcome.Fatal -> {
-                    _state.value = DeviceLoginState.Failed(null, outcome.message)
+                    _state.value = DeviceLoginState.Failed(R.string.device_login_failed)
                     return false
                 }
             }
