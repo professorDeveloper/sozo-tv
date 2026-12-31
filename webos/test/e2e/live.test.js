@@ -235,11 +235,11 @@ test('live viewer journey', { skip: process.env.SOZO_LIVE ? false : 'set SOZO_LI
     await key(page, K.ok);
     await page.waitForSelector('.source-card', { timeout: 30000 });
     await sleep(300);
-    await travelTo(page, hasText('.source-card', '/^Uzbeklar/i'));
+    await travelTo(page, hasText('.source-card', '/^IDUB/i'));
     await key(page, K.ok);
     await page.waitForSelector('.home .card, .home .hero', { timeout: 45000 });
     await sleep(600);
-    await clean(page, 'uzbeklar home');
+    await clean(page, 'idub home');
     await goToTab(page, 'categories');
     await page.waitForSelector('.chip', { timeout: 30000 });
     await sleep(400);
