@@ -1,0 +1,60 @@
+import Foundation
+
+func skip(_ json: String) -> SkipTimes? { try! JSONDecoder().decode(MediaEnvelope.self, from: Data(json.utf8)).skip }
+let given = skip(#"{"videoUrl":"https://a.test/1.m3u8","skip":{"intro":{"start":60,"end":150},"outro":{"start":1300,"end":1390}}}"#)!
+precondition(given.intro == .init(start: 60, end: 150) && given.credits == .init(start: 1300, end: 1390))
+precondition(skip(#"{"videoUrl":"https://a.test/1.m3u8"}"#) == nil)
+let half = skip(#"{"skip":{"intro":{"start":0,"end":0},"outro":{"start":1300,"end":1390}}}"#)!
+precondition(half.intro == nil && half.credits != nil, "Sources write 0–0 when they do not know")
+precondition(skip(#"{"videoUrl":"https://a.test/1.m3u8","skip":"soon"}"#) == nil, "Odd times must not cost the video")
+print("PASS: skip times are read from the server's answer; mistakes are left out")
+
+func walk(_ offers: inout PlayerOffers, _ positions: StrideThrough<Double>, duration: Double) -> [PlayerOffers.Offer?] {
+    positions.map { offers.offer(at: $0, duration: duration) }
+}
+var opening = PlayerOffers(times: given, hasNext: false)
+precondition(opening.offer(at: 59, duration: 1500) == nil)
+precondition(walk(&opening, stride(from: 60, through: 69, by: 1), duration: 1500).allSatisfy { $0 == .skipIntro(to: 150) })
+precondition(opening.offer(at: 70, duration: 1500) == nil, "Watching it for ten seconds is an answer")
+precondition(opening.offer(at: 100, duration: 1500) == nil)
+precondition(opening.offer(at: 62, duration: 1500) == .skipIntro(to: 150), "Jumping back into it asks again")
+precondition(opening.offer(at: 149.5, duration: 1500) == nil, "Nothing is left to skip")
+var resumed = PlayerOffers(times: given, hasNext: false)
+precondition(resumed.offer(at: 120, duration: 1500) == .skipIntro(to: 150), "Coming back in the middle of it still offers the rest")
+print("PASS: Skip intro is offered while the opening runs, then leaves the viewer alone")
+
+var scene = PlayerOffers(times: given, hasNext: true)
+precondition(scene.offer(at: 1301, duration: 1500) == .skipCredits(to: 1390), "A scene follows the credits")
+precondition(scene.offer(at: 1320, duration: 1500) == nil)
+precondition(scene.offer(at: 1490, duration: 1500) == .nextEpisode(in: 10))
+var closing = PlayerOffers(times: given, hasNext: true)
+precondition(closing.offer(at: 1300, duration: 1400) == .nextEpisode(in: 10), "Nothing follows, so the credits are the time to go on")
+precondition(closing.offer(at: 1306, duration: 1400) == .nextEpisode(in: 4))
+precondition(closing.offer(at: 1310, duration: 1400) == .goOn)
+var film = PlayerOffers(times: given, hasNext: false)
+precondition(film.offer(at: 1300, duration: 1400) == nil && film.atEnd(position: 1400) == .stay, "Skipping to the very end helps nobody")
+var odd = PlayerOffers(times: SkipTimes(credits: .init(start: 20, end: 90)), hasNext: true)
+precondition(odd.offer(at: 30, duration: 1400) == nil, "Credits at the start are a mistake")
+print("PASS: credits are skipped only when something follows them")
+
+var plain = PlayerOffers(times: nil, hasNext: true)
+precondition(plain.offer(at: 1389, duration: 1400) == nil && !plain.isCountingDown)
+precondition(plain.offer(at: 1390, duration: 1400) == .nextEpisode(in: 10) && plain.isCountingDown)
+precondition(plain.offer(at: 1390, duration: 1400) == .nextEpisode(in: 10), "A paused video holds the countdown")
+precondition(plain.offer(at: 1396.4, duration: 1400) == .nextEpisode(in: 4))
+precondition(plain.offer(at: 1400, duration: 1400) == .goOn && plain.atEnd(position: 1400) == .goOn)
+precondition(plain.offer(at: 700, duration: 1400) == nil && !plain.isCountingDown, "Jumping back takes it away")
+var cancelled = PlayerOffers(times: nil, hasNext: true)
+_ = cancelled.offer(at: 1391, duration: 1400)
+cancelled.declineNext()
+precondition(cancelled.offer(at: 1392, duration: 1400) == nil && cancelled.atEnd(position: 1400) == .leave)
+var jumped = PlayerOffers(times: nil, hasNext: true)
+precondition(jumped.offer(at: 1399.8, duration: 1400) == .nextEpisode(in: 1))
+precondition(jumped.offer(at: 1400, duration: 1400) != .goOn && jumped.atEnd(position: 1400) == .ask, "A jump to the end must not start another episode unasked")
+var off = PlayerOffers(times: nil, hasNext: true, countsDown: false)
+precondition(off.offer(at: 1395, duration: 1400) == nil && off.atEnd(position: 1400) == .ask)
+var live = PlayerOffers(times: nil, hasNext: true)
+precondition(live.offer(at: 5000, duration: .infinity) == nil && live.offer(at: .nan, duration: 1400) == nil)
+var clip = PlayerOffers(times: nil, hasNext: true)
+precondition(clip.offer(at: 6, duration: 15) == nil, "A short clip is not all countdown")
+print("PASS: the next episode counts down on the video's clock and can be cancelled")

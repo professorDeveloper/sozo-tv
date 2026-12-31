@@ -32,44 +32,30 @@ struct SourceRouting {
 
     /// Why a source is not offered on Apple TV, or nil when it is.
     func unavailableReason(_ source: Provider) -> String? {
-        if source.browseOnly == true { return "Lists titles only; its videos are gone." }
-        if let reason = Self.unplayable[source.id] { return reason }
+        if source.browseOnly == true { return localized("Lists titles only; its videos are gone.") }
+        if let reason = Self.unplayable(source.id) { return reason }
         let onServer = source.mode == nil || source.mode == "server"
         if onServer { return nil }
-        guard deviceResolvers else { return "Needs its script to run on the Apple TV, which this build leaves out." }
-        if source.requiresCfBypass == true { return "Needs a web page to pass its site's check, and Apple TV has none." }
-        if source.mode == "client" && source.extractor?.coversCatalogue != true { return "Works only in the phone app." }
+        guard deviceResolvers else { return localized("Needs its script to run on the Apple TV, which this build leaves out.") }
+        if source.requiresCfBypass == true { return localized("Needs a web page to pass its site's check, and Apple TV has none.") }
+        if source.mode == "client" && source.extractor?.coversCatalogue != true { return localized("Works only in the phone app.") }
         return nil
     }
 
     /// Sources that answer, but only with files AVPlayer does not open.
-    static let unplayable: [String: String] = {
-        let mkv = "Its files are MKV, a format Apple TV does not play."
-        return ["hdhub4u": mkv, "fourkhdhub": mkv, "cinestream": mkv,
-                "torastream": "Its videos are torrents.",
-                "latanime": "Its videos open only inside web pages, which Apple TV does not have.",
-                "vsmov": "Its video is packed inside pictures, which this app does not unpack."]
-    }()
+    static func unplayable(_ id: String) -> String? {
+        switch id {
+        case "hdhub4u", "fourkhdhub", "cinestream": localized("Its files are MKV, a format Apple TV does not play.")
+        case "torastream": localized("Its videos are torrents.")
+        case "latanime": localized("Its videos open only inside web pages, which Apple TV does not have.")
+        case "vsmov": localized("Its video is packed inside pictures, which this app does not unpack.")
+        default: nil
+        }
+    }
 }
 
 /// The reason a source gave for not playing, ready to show.
 struct SourceFailure: LocalizedError, Equatable {
     let reason: String
     var errorDescription: String? { reason }
-}
-
-enum SourceReason {
-    /// A sentence the script wrote for the viewer wins. A crash, or a note the script's author
-    /// left for himself ("animedia: home returned no rows"), says less than what the network
-    /// refused during the call.
-    static func text(name: String, message: String, refusal: String?) -> String {
-        let crashed = ["TypeError", "SyntaxError", "ReferenceError", "RangeError", "URIError"].contains(name)
-        let sentence = message.replacingOccurrences(of: #"^\s*[A-Z][A-Z0-9_]{2,}:\s*"#, with: "", options: .regularExpression)
-            .components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        let note = sentence.range(of: #"^[A-Za-z0-9_.-]+: "#, options: .regularExpression) != nil
-        if let refusal, crashed || note || sentence.isEmpty || name == "Timeout" { return refusal }
-        if crashed || sentence.isEmpty { return unreadable }
-        return sentence.count > 220 ? String(sentence.prefix(219)) + "…" : sentence
-    }
-    static let unreadable = "The source sent something this app could not read."
 }

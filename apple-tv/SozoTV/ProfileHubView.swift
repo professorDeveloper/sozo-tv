@@ -5,18 +5,18 @@ enum ProfileDestination: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .account: return "Account"
-        case .notifications: return "Notifications"
-        case .friends: return "Friends"
-        case .library: return "My library"
-        case .history: return "Watch history"
-        case .activity: return "Activity"
-        case .connections: return "Connections"
-        case .sources: return "Sources"
-        case .security: return "Profile security"
-        case .support: return "Help & support"
-        case .about: return "About Sozo"
-        case .profiles: return "Manage profiles"
+        case .account: return localized("Account")
+        case .notifications: return localized("Notifications")
+        case .friends: return localized("Friends")
+        case .library: return localized("My library")
+        case .history: return localized("Watch history")
+        case .activity: return localized("Activity")
+        case .connections: return localized("Connections")
+        case .sources: return localized("Sources")
+        case .security: return localized("Profile security")
+        case .support: return localized("Help & support")
+        case .about: return localized("About Sozo")
+        case .profiles: return localized("Manage profiles")
         }
     }
     var symbol: String {
@@ -50,19 +50,19 @@ struct ProfileHubView: View {
                     HStack(spacing: 28) {
                         if let profile = session.activeProfile { ProfileAvatar(profile: profile, size: 110) }
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(session.activeProfile?.name ?? "Your profile").font(.system(size: 46, weight: .bold)).lineLimit(2)
+                            Text(verbatim: session.activeProfile?.name ?? localized("Your profile")).font(.system(size: 46, weight: .bold)).lineLimit(2)
                             Text(session.activeProfile?.isKids == true ? "Kids profile" : "Your space on the big screen").font(.system(size: 24)).foregroundStyle(.secondary)
                         }
                         Spacer()
                         NavigationLink { destination(.profiles) } label: { Label("Profiles", systemImage: "person.2").padding(24) }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("profile.manage")
                     }.padding(28).sozoContentSurface(cornerRadius: 28).focusSection().padding(.bottom, 8)
-                    hubSection("Your viewing", routes: [.library, .history, .activity])
-                    hubSection("Your account", routes: session.activeProfile?.isKids == true ? [.account, .notifications] : [.account, .notifications, .friends])
-                    hubSection("Connected to you", routes: [.connections, .sources, .security])
+                    hubSection(localized("Your viewing"), routes: [.library, .history, .activity])
+                    hubSection(localized("Your account"), routes: session.activeProfile?.isKids == true ? [.account, .notifications] : [.account, .notifications, .friends])
+                    hubSection(localized("Connected to you"), routes: [.connections, .sources, .security])
                     Text("Make it yours").font(.system(size: 30, weight: .bold))
                     SozoGlassGroup {
                     LazyVGrid(columns: columns, spacing: 28) {
-                        NavigationLink { TVSettingsView() } label: { tile("Appearance & playback", symbol: "slider.horizontal.3") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("profile.settings")
+                        NavigationLink { TVSettingsView() } label: { tile(localized("Appearance & playback"), symbol: "slider.horizontal.3") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("profile.settings")
                         routeLink(.support)
                         routeLink(.about)
                     }
@@ -89,7 +89,7 @@ struct ProfileHubView: View {
     }
     private func tile(_ title: String, symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            Image(systemName: symbol).font(.system(size: 34, weight: .medium)).foregroundStyle(Color.white.opacity(0.9))
+            Image(systemName: symbol).font(.system(size: 34, weight: .medium)).foregroundStyle(Color.white.opacity(0.9)).accessibilityHidden(true)
             Text(title).font(.system(size: 30, weight: .semibold)).lineLimit(2).frame(height: 76, alignment: .topLeading)
         }.frame(maxWidth: .infinity, minHeight: 142, maxHeight: 142, alignment: .leading).padding(28)
     }

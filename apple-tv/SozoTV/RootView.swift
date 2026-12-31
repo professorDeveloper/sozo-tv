@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var session: SessionStore
+    @AppStorage(AppLanguage.key) private var language = ""
 
     var body: some View {
         // Keep a concrete root container while sign-in replaces the focused TV screen.
@@ -11,7 +12,7 @@ struct RootView: View {
             } else if session.activeProfile == nil || session.profiles.count > 1 && !chosenThisRun {
                 ProfilePickerView { chosenThisRun = true }
             } else {
-                HomeView().id(session.activeProfile?.id)
+                HomeView().id("\(session.activeProfile?.id ?? "")|\(language)")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -28,14 +29,14 @@ struct RootView: View {
 struct DeviceLinkView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var code: DeviceCode?
-    @State private var message = "Getting a sign-in code…"
+    @State private var message = localized("Getting a sign-in code…")
     @State private var expiresAt: Date?
     @State private var loading = true
     @State private var attempt = 0
     var body: some View {
         HStack(spacing: 100) {
             VStack(alignment: .leading, spacing: 28) {
-                Text("SOZO").font(.system(size: 50, weight: .black)).foregroundStyle(SozoTheme.accent)
+                Text(verbatim: "SOZO").font(.system(size: 50, weight: .black)).foregroundStyle(SozoTheme.accent)
                 Text("Sign in with your phone").font(.system(size: 52, weight: .bold)).lineLimit(3)
                 Text("Your space, on the big screen.").font(.system(size: 27)).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 22) {
@@ -50,7 +51,7 @@ struct DeviceLinkView: View {
                 if let code {
                     QRImage(text: "https://sozo.azamov.me/link/\(code.userCode)")
                         .frame(width: 280, height: 280).padding(14).background(.white, in: RoundedRectangle(cornerRadius: 22))
-                    Text(code.userCode).font(.system(size: 38, weight: .bold, design: .monospaced))
+                    Text(verbatim: code.userCode).font(.system(size: 38, weight: .bold, design: .monospaced))
                         .accessibilityLabel("Sign-in code \(code.userCode)")
                     Label("Waiting for approval", systemImage: "iphone.and.arrow.forward").font(.system(size: 22)).foregroundStyle(.secondary)
                     if let expiresAt {
@@ -73,15 +74,15 @@ struct DeviceLinkView: View {
             }.frame(width: 380).frame(minHeight: 510).padding(40).sozoContentSurface(cornerRadius: 36)
         }.padding(70).task(id: attempt) { await start() }
     }
-    private func signInStep(_ number: String, _ text: String) -> some View {
+    private func signInStep(_ number: String, _ text: LocalizedStringKey) -> some View {
         HStack(spacing: 18) {
-            Text(number).font(.system(size: 21, weight: .semibold)).frame(width: 38, height: 38)
+            Text(verbatim: number).font(.system(size: 21, weight: .semibold)).frame(width: 38, height: 38)
                 .background(.white.opacity(0.1), in: Circle())
             Text(text).font(.system(size: 24)).fixedSize(horizontal: false, vertical: true)
         }
     }
     private func start() async {
-        code = nil; expiresAt = nil; loading = true; message = "Getting a sign-in code…"
+        code = nil; expiresAt = nil; loading = true; message = localized("Getting a sign-in code…")
         defer { loading = false }
         do {
             let value = try await session.createDeviceCode()
@@ -103,12 +104,12 @@ struct DeviceLinkView: View {
                 if result.accessToken != nil { try await session.accept(result); return }
                 if result.status == "expired" { break }
             }
-            code = nil; message = "This code has expired. Get a new code to continue."
+            code = nil; message = localized("This code has expired. Get a new code to continue.")
         } catch is CancellationError {} catch {
             guard !Task.isCancelled else { return }
             code = nil
             let status = (error as? APIError)?.statusCode
-            message = status == 404 || status == 410 ? String(localized: "This code is no longer valid. Get a new code to continue.") : error.localizedDescription
+            message = status == 404 || status == 410 ? localized("This code is no longer valid. Get a new code to continue.") : error.localizedDescription
         }
     }
 }

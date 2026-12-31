@@ -14,12 +14,11 @@ enum SidecarSubtitles {
     private static let maximumDuration: Double = 3600
 
     enum ParseError: Error, LocalizedError {
-        case tooLarge, invalidEncoding, invalidTiming, tooManyCues, invalidFormat, undecryptable
+        case tooLarge, invalidEncoding, tooManyCues, invalidFormat, undecryptable
         var errorDescription: String? {
             switch self {
             case .tooLarge: "Subtitle file is too large."
             case .invalidEncoding: "Subtitle text encoding is unsupported."
-            case .invalidTiming: "Subtitle file contains invalid timing."
             case .tooManyCues: "Subtitle file contains too many captions."
             case .invalidFormat: "The source did not return a supported subtitle file."
             case .undecryptable: "Subtitle file could not be decrypted."
@@ -33,8 +32,9 @@ enum SidecarSubtitles {
     }
 
     /// Parses WebVTT or SubRip without evaluating markup or accepting HTML responses.
-    static func parse(_ data: Data) throws -> [SubtitleCue] {
-        let normalized = try decodeText(data)
+    /// `language` tells old single-byte files apart; it is not needed for Unicode ones.
+    static func parse(_ data: Data, language: String? = nil) throws -> [SubtitleCue] {
+        let normalized = try decodeText(data, language: language)
         // Providers occasionally return an HTML error document with subtitle-like text.
         // Only detect document markup before cue parsing; angle brackets in real captions are valid.
         let beginning = normalized.trimmingCharacters(in: .whitespacesAndNewlines).prefix(512)
@@ -87,7 +87,7 @@ enum SidecarSubtitles {
         return String(data: output.prefix(written), encoding: .utf8)
     }
 
-    private static func decodeText(_ data: Data) throws -> String {
+    private static func decodeText(_ data: Data, language: String? = nil) throws -> String {
         guard data.count <= maximumBytes else { throw ParseError.tooLarge }
         let decoded: String?
         if data.starts(with: [0xFF, 0xFE]) {
@@ -95,11 +95,36 @@ enum SidecarSubtitles {
         } else if data.starts(with: [0xFE, 0xFF]) {
             decoded = String(data: data.dropFirst(2), encoding: .utf16BigEndian)
         } else {
-            decoded = String(data: data, encoding: .utf8)
+            decoded = String(data: data, encoding: .utf8) ?? String(data: data, encoding: legacyEncoding(data, language: language))
         }
         guard let decoded, !decoded.contains("\0") else { throw ParseError.invalidEncoding }
         return decoded.replacingOccurrences(of: "\u{FEFF}", with: "")
             .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    }
+
+    /// The byte ranges of these overlap, so only the language can say which one a file uses.
+    private static func legacyEncoding(_ data: Data, language: String?) -> String.Encoding {
+        func system(_ value: CFStringEncodings) -> String.Encoding {
+            String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(value.rawValue)))
+        }
+        switch language {
+        case "ru", "uk", "bg", "sr", "mk", "be", "kk": return .windowsCP1251
+        case "pl", "cs", "hu", "ro", "hr", "sk", "sl", "sq", "bs": return .windowsCP1250
+        case "el": return .windowsCP1253
+        case "tr", "az", "uz": return .windowsCP1254
+        case "ar", "fa", "ur": return system(.windowsArabic)
+        case "he": return system(.windowsHebrew)
+        case "ja": return .shiftJIS
+        case "ko": return system(.EUC_KR)
+        case "zh": return system(.GB_18030_2000)
+        case "th": return system(.dosThai)
+        case "vi": return system(.windowsVietnamese)
+        default:
+            // Cyrillic words are runs of high bytes; accented letters in Latin text stand alone.
+            var run = 0
+            for byte in data { run = byte >= 0xC0 ? run + 1 : 0; if run >= 6 { return .windowsCP1251 } }
+            return .windowsCP1252
+        }
     }
 
     private static func cues(_ lines: [String]) throws -> [SubtitleCue] {
@@ -112,14 +137,16 @@ enum SidecarSubtitles {
                 while index < lines.count && !lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
                 continue
             }
-            // Header metadata, cue identifiers and numbered SRT identifiers precede timing.
+            // Header metadata, cue identifiers and numbered SRT identifiers precede timing. The
+            // text of a cue with impossible times is passed over the same way: many real files
+            // have one such cue, and the rest of the file is fine.
             guard line.contains("-->") else { index += 1; continue }
             let halves = line.components(separatedBy: "-->")
             guard halves.count == 2,
                   let start = timestamp(halves[0].trimmingCharacters(in: .whitespaces)),
                   let endToken = halves[1].split(whereSeparator: { $0.isWhitespace }).first,
                   let end = timestamp(String(endToken)), end > start,
-                  end - start <= maximumDuration else { throw ParseError.invalidTiming }
+                  end - start <= maximumDuration else { index += 1; continue }
             index += 1
             var captionLines: [String] = []
             while index < lines.count && !lines[index].trimmingCharacters(in: .whitespaces).isEmpty {

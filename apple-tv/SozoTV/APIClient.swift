@@ -152,29 +152,29 @@ enum APIError: LocalizedError {
     // Backend messages are Uzbek and mostly uncoded, so only the code and status choose the text.
     var errorDescription: String? {
         switch self {
-        case .http(let code) where code < 0: String(localized: "Sozo could not be reached. Please try again.")
-        case .http(let code): String(localized: "Sozo could not be reached (\(code)). Please try again.")
+        case .http(let code) where code < 0: localized("Sozo could not be reached. Please try again.")
+        case .http(let code): localized("Sozo could not be reached (\(code)). Please try again.")
         case .server(let status, let code, _, let wait):
             switch code {
-            case "PIN_INVALID": String(localized: "Incorrect PIN. Please try again.")
-            case "PIN_REQUIRED": String(localized: "Enter the PIN for this profile.")
-            case "PROFILE_LIMIT": String(localized: "The maximum number of profiles has been reached.")
-            case "KIDS_PROFILE": String(localized: "Switch to an adult profile to continue.")
-            case "DEFAULT_PROFILE": String(localized: "The default profile cannot be deleted or made a kids profile.")
-            case "PROFILE_NOT_FOUND": String(localized: "This profile was removed. Choose a profile to continue.")
-            case "PROFILE_NAME_TAKEN": String(localized: "This profile name is already in use.")
+            case "PIN_INVALID": localized("Incorrect PIN. Please try again.")
+            case "PIN_REQUIRED": localized("Enter the PIN for this profile.")
+            case "PROFILE_LIMIT": localized("The maximum number of profiles has been reached.")
+            case "KIDS_PROFILE": localized("Switch to an adult profile to continue.")
+            case "DEFAULT_PROFILE": localized("The default profile cannot be deleted or made a kids profile.")
+            case "PROFILE_NOT_FOUND": localized("This profile was removed. Choose a profile to continue.")
+            case "PROFILE_NAME_TAKEN": localized("This profile name is already in use.")
             case let code? where code == "SOURCE_DOWN" || code == "SOURCE_UNAVAILABLE" || code.hasPrefix("UPSTREAM_"):
-                String(localized: "This source is temporarily unavailable.")
+                localized("This source is temporarily unavailable.")
             default: Self.describe(status: status, retryAfter: wait)
             }
-        case .noPlayableSource: String(localized: "This video could not be opened on Apple TV.")
-        case .invalidRequest: String(localized: "The request address is invalid.")
-        case .invalidResponse: String(localized: "Sozo sent a response this app could not read. Please try again later.")
-        case .unauthenticated: String(localized: "Link this Apple TV again.")
-        case .staleSession: String(localized: "The profile or account changed. Please try again.")
-        case .pinRequired: String(localized: "Enter the PIN for this profile.")
-        case .incompleteDeviceSession: String(localized: "The sign-in response was incomplete. Link this Apple TV again.")
-        case .keychain: String(localized: "Your sign-in could not be saved securely.")
+        case .noPlayableSource: localized("This video could not be opened on Apple TV.")
+        case .invalidRequest: localized("The request address is invalid.")
+        case .invalidResponse: localized("Sozo sent a response this app could not read. Please try again later.")
+        case .unauthenticated: localized("Link this Apple TV again.")
+        case .staleSession: localized("The profile or account changed. Please try again.")
+        case .pinRequired: localized("Enter the PIN for this profile.")
+        case .incompleteDeviceSession: localized("The sign-in response was incomplete. Link this Apple TV again.")
+        case .keychain: localized("Your sign-in could not be saved securely.")
         }
     }
 
@@ -182,20 +182,20 @@ enum APIError: LocalizedError {
         let seconds = retryAfter.map { max(1, Int($0.rounded(.up))) }
         switch status {
         case 429:
-            if let seconds { return String(localized: "Too many requests. Try again in \(seconds) seconds.") }
-            return String(localized: "Too many requests. Please wait a moment and try again.")
+            if let seconds { return localized("Too many requests. Try again in \(seconds) seconds.") }
+            return localized("Too many requests. Please wait a moment and try again.")
         case 503:
-            if let seconds { return String(localized: "Sozo is busy right now. Try again in \(seconds) seconds.") }
-            return String(localized: "Sozo is busy right now. Please try again in a moment.")
-        case 400: return String(localized: "The request could not be completed. Please try again.")
-        case 401: return String(localized: "Link this Apple TV again.")
-        case 403: return String(localized: "This account is not allowed to do this.")
-        case 404: return String(localized: "This could not be found. It may have been removed.")
-        case 409: return String(localized: "This changed on another device. Refresh and try again.")
-        case 410: return String(localized: "This is no longer available.")
-        case 408, 504: return String(localized: "Sozo took too long to respond. Please try again.")
-        case 500...599: return String(localized: "Sozo is having trouble right now (\(status)). Please try again.")
-        default: return String(localized: "Something went wrong (\(status)). Please try again.")
+            if let seconds { return localized("Sozo is busy right now. Try again in \(seconds) seconds.") }
+            return localized("Sozo is busy right now. Please try again in a moment.")
+        case 400: return localized("The request could not be completed. Please try again.")
+        case 401: return localized("Link this Apple TV again.")
+        case 403: return localized("This account is not allowed to do this.")
+        case 404: return localized("This could not be found. It may have been removed.")
+        case 409: return localized("This changed on another device. Refresh and try again.")
+        case 410: return localized("This is no longer available.")
+        case 408, 504: return localized("Sozo took too long to respond. Please try again.")
+        case 500...599: return localized("Sozo is having trouble right now (\(status)). Please try again.")
+        default: return localized("Something went wrong (\(status)). Please try again.")
         }
     }
 }

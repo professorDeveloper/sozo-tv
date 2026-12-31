@@ -20,6 +20,7 @@ enum ProfileUITestFixture {
         let api = APIClient(base: URL(string: "https://fixture.invalid/api")!, session: URLSession(configuration: config))
         let defaults = UserDefaults(suiteName: "sozo.tv.ui-fixture")!
         defaults.removePersistentDomain(forName: "sozo.tv.ui-fixture")
+        AppLanguage.choose(nil)
         for id in ["adult", "locked", "kids"] { HouseholdProfileSettings(scope: "fixture-device:\(id)").remove() }
         return SessionStore(api: api, storage: FixtureCredentials(), defaults: defaults)
     }
@@ -44,15 +45,17 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
     static var accountAttempts = 0
     static var supportAttempts: [Int:Int] = [:]
     static var notificationAttempts: [Int:Int] = [:]
+    static var lists: [String: [[String: Any]]] = [:]
     static var rich: Bool { ProcessInfo.processInfo.arguments.contains("--browse-ui-fixture") }
     static var brokenAtSavedPlace: String? { ["refused", "silent"].first { ProcessInfo.processInfo.arguments.contains("--\($0)-at-saved-place") } }
     static func reset() {
         lock.lock(); defer { lock.unlock() }
         profiles = [
-            ["id": "adult", "name": "Azamov", "avatar": "fox", "color": "#e50914", "isKids": false, "isDefault": true, "hasPin": false],
+            ["id": "adult", "name": "Family", "avatar": "fox", "color": "#e50914", "isKids": false, "isDefault": true, "hasPin": false],
             ["id": "locked", "name": "Private", "avatar": "owl", "color": "#2563eb", "isKids": false, "isDefault": false, "hasPin": true],
             ["id": "kids", "name": "Kids", "avatar": "panda", "color": "#22c55e", "isKids": true, "isDefault": false, "hasPin": false]
         ]
+        lists = [:]
         pins = ["locked": "1234"]; nextID = 4; notificationRead = false; displayName = "Sozo Tester"; accountAttempts = 0; friendsSearchAttempts = 0; notificationAttempts = [:]; supportAttempts = [:]
     }
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -172,6 +175,9 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             if ProcessInfo.processInfo.arguments.contains("--season-scroll-fixture") {
                 return (200,["isSerial":true,"totalPages":1,"episodes":(1...4).flatMap { season in (1...12).map { episode in ["episode":(season - 1) * 12 + episode,"label":"S\(season)E\(episode) · Chapter \(episode)","mediaRef":"vidapi:tv:tt123:42:\(season):\(episode)"] as [String:Any] } }])
             }
+            if ProcessInfo.processInfo.arguments.contains("--subtitle-search") {
+                return (200,["isSerial":true,"totalPages":1,"episodes":(1...2).map { ["episode":$0,"label":"S2E\($0) · Chapter \($0)","mediaRef":"vidapi:tv:tt0123456:42:2:\($0)"] as [String:Any] }])
+            }
             let page = Int(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "page" })?.value ?? "1") ?? 1
             if ProcessInfo.processInfo.arguments.contains("--next-page-overlap") {
                 let episodes: [[String:Any]] = page == 1 ? [["episode":1,"label":"Episode 1 · First light","mediaRef":"fixture:episode:1"],["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : page == 2 ? [["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : [["episode":3,"label":"Episode 3 · Homeward","mediaRef":"fixture:episode:3"]]
@@ -188,11 +194,38 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
                 return (200,["videoSources":["1080p", "720p"].map { ["quality":$0,"videoUrl":"http://127.0.0.1:38657/missing-\($0).mp4","type":"mp4"] }])
             }
             if let kind = brokenAtSavedPlace {
-                return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/\(kind)/parts.m3u8","type":"hls"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])
+                return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/\(kind)/parts.m3u8","type":"hls"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]],"subtitles":[["label":"English","file":"http://127.0.0.1:38657/captions.vtt"]]])
+            }
+            if ProcessInfo.processInfo.arguments.contains("--skip-times") {
+                return (200,["videoSources":[["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]],"skip":["intro":["start":1,"end":30],"outro":["start":45,"end":60]]])
+            }
+            if ProcessInfo.processInfo.arguments.contains("--subtitle-search") {
+                return (200,["videoSources":[["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])
             }
             return (200,["videoSources":[["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]],"subtitles":[["label":"English","file":"http://127.0.0.1:38657/captions.vtt"]]])
         }
         if path == "contents/media", rich { return (200,["videoSources":[["quality":"Embed","videoUrl":"https://fixture.invalid/e/not-video","type":"iframe"],["quality":"720p","videoUrl":"https://fixture.invalid/720.mp4","type":"mp4"],["quality":"1080p","videoUrl":"https://fixture.invalid/1080.mp4","type":"mp4"]]]) }
+        if path == "contents/subtitles" {
+            let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+            guard value("id") == "tt0123456", value("season") == "2", let episode = value("episode") else { return (200,["items":[]]) }
+            return (200,["items":[["label":"English","file":"http://127.0.0.1:38657/captions.vtt?e=\(episode)","language":"eng"],["label":"Russian","file":"http://127.0.0.1:38657/captions-ru.vtt?e=\(episode)","language":"rus"]]])
+        }
+        if path == "contents/subtitles/quota" { return (200,["enabled":true,"limit":5,"used":2,"remaining":3]) }
+        if path == "contents/subtitles/translate" {
+            guard input["targetLang"] as? String == "uz", input["from"] as? String == "en" else { return fail(400,"FIXTURE","Wrong translation request") }
+            return (200,["url":"http://127.0.0.1:38657/captions-uz.vtt","cueCount":1])
+        }
+        if path == "auth/favorites" || path.hasPrefix("auth/lists/") {
+            let kind = path.split(separator: "/").last.map(String.init) ?? "", url = input["contentUrl"] as? String ?? ""
+            func remove(_ kind: String) { lists[kind]?.removeAll { $0["contentUrl"] as? String == url } }
+            if method == "POST" {
+                if kind != "favorites" { for other in ["watching", "watch-later", "watched", "dropped"] where !(kind == "watch-later" && other == "watched") { remove(other) } }
+                remove(kind); lists[kind, default: []].insert(input, at: 0)
+            }
+            if method == "DELETE" { remove(kind) }
+            return (200,["items":lists[kind] ?? []])
+        }
         if path == "auth/history", method == "GET", ProcessInfo.processInfo.arguments.contains("--resume-pages") {
             return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":3,"episodeIndex":2,"positionMs":brokenAtSavedPlace == nil ? 120000 : 25000,"durationMs":600000]]])
         }
@@ -228,7 +261,7 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             return (200,["ticket":["id":"closed-ticket","status":"closed","messages":[["id":"message-1","from":"admin","body":"Your request has been resolved.","at":"2026-10-06T12:00:00Z"]]]])
         }
         if path.hasPrefix("support") { return (200,["items":[],"success":true]) }
-        if path.hasPrefix("auth/history") || path.hasPrefix("auth/favorites") || path.hasPrefix("auth/lists/") || path == "contents/search" { return (200,["items":[]]) }
+        if path.hasPrefix("auth/history") || path == "contents/search" { return (200,["items":[]]) }
         return fail(404,"FIXTURE_ROUTE","No fixture for \(path)")
     }
 }

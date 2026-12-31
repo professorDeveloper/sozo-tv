@@ -14,26 +14,42 @@ struct PlaybackItem: Identifiable {
     /// nil follows the profile's setting.
     var autoPlay: Bool? = nil
     var notice: String? = nil
+    var skip: SkipTimes? = nil
+    /// Another episode comes after this one.
+    var hasNext = false
+    /// What a subtitle search goes by; nil leaves the search out.
+    var subject: SubtitleSubject? = nil
+    var subtitleStart = SubtitleStart.remembered
 }
 
-/// How a link that stopped working was dealt with.
+/// Which subtitle file a video starts with.
+enum SubtitleStart {
+    /// The profile's usual one, if the video has it.
+    case remembered
+    /// What was on when the link behind the same video changed.
+    case off, track(SubtitleTrack)
+    /// The episode before had one from a search, so look for this one's.
+    case search(language: String)
+}
+
+/// How a link that stopped working, or the way to the next episode, was dealt with.
 enum PlaybackRecovery { case play(PlaybackItem), failed(reason: String?) }
 
 /// Keeps one player on screen while the link behind it changes.
 struct PlaybackStage: View {
     @State private var item: PlaybackItem
     private let changeSource: (Double?) -> Void
-    private let nextEpisode: (() -> Void)?
+    private let nextEpisode: (PlaybackItem) async -> PlaybackRecovery
     private let retry: (PlaybackItem, Double?) -> Void
     private let recover: (PlaybackItem, PlaybackTrouble) async -> PlaybackRecovery
 
-    init(item: PlaybackItem, changeSource: @escaping (Double?) -> Void, nextEpisode: (() -> Void)?, retry: @escaping (PlaybackItem, Double?) -> Void, recover: @escaping (PlaybackItem, PlaybackTrouble) async -> PlaybackRecovery) {
+    init(item: PlaybackItem, changeSource: @escaping (Double?) -> Void, nextEpisode: @escaping (PlaybackItem) async -> PlaybackRecovery, retry: @escaping (PlaybackItem, Double?) -> Void, recover: @escaping (PlaybackItem, PlaybackTrouble) async -> PlaybackRecovery) {
         _item = State(initialValue: item)
         self.changeSource = changeSource; self.nextEpisode = nextEpisode; self.retry = retry; self.recover = recover
     }
     var body: some View {
         let item = item
-        TVPlayerView(item: item, changeSource: changeSource, nextEpisode: nextEpisode,
+        TVPlayerView(item: item, changeSource: changeSource, nextEpisode: item.hasNext ? { await nextEpisode(item) } : nil,
                      retry: { retry(item, $0) },
                      recover: { await recover(item, $0) },
                      replace: { self.item = $0 })
@@ -46,7 +62,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
     @Environment(\.dismiss) private var dismiss
     let item: PlaybackItem
     var changeSource: ((Double?) -> Void)? = nil
-    var nextEpisode: (() -> Void)? = nil
+    var nextEpisode: (() async -> PlaybackRecovery)? = nil
     var retry: ((Double?) -> Void)? = nil
     var recover: ((PlaybackTrouble) async -> PlaybackRecovery)? = nil
     var replace: ((PlaybackItem) -> Void)? = nil
@@ -99,14 +115,15 @@ struct TVPlayerView: UIViewControllerRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
+    final class Coordinator: NSObject, AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
         private let session: SessionStore
         private let scope: String
         private let revision: UInt64
         private let history: PlaybackHistoryContext?
         private let close: () -> Void
         private let changeSource: ((Double?) -> Void)?
-        private let nextEpisode: (() -> Void)?
+        private let nextEpisode: (() async -> PlaybackRecovery)?
+        private let settings: HouseholdProfileSettings
         private let retry: ((Double?) -> Void)?
         private let recover: ((PlaybackTrouble) async -> PlaybackRecovery)?
         private let replace: ((PlaybackItem) -> Void)?
@@ -120,10 +137,25 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private var subtitleTask: Task<Void, Never>?
         private var subtitleObserver: Any?
         private var cues: [SubtitleCue] = []
-        private var selectedSubtitle: String?
+        private var selectedSubtitle: SubtitleTrack?
+        private var subtitleTracks: [SubtitleTrack] = []
+        private var subtitleSearch: Task<Void, Never>?
+        private var offers: PlayerOffers
+        private var offered: PlayerOffers.Offer?
+        private var offerLabel: UILabel?
+        private var offerBottom: NSLayoutConstraint?
+        private var controlsShown = false
+        /// Menu takes the countdown away first; the next press leaves the player. Left to itself
+        /// AVKit would hide only the buttons and let the countdown go on.
+        private lazy var menuPress: UITapGestureRecognizer = {
+            let press = UITapGestureRecognizer(target: self, action: #selector(menuPressed))
+            press.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
+            press.isEnabled = false; press.delegate = self
+            return press
+        }()
+        private var leaving = false
         private var legibleGroup: AVMediaSelectionGroup?
         private var previousLegibleOption: AVMediaSelectionOption?
-        private var nextPromptPresented = false
         private var hintTask: Task<Void, Never>?
         private var hint: UILabel?
         private var recovery: Task<Void, Never>?
@@ -151,56 +183,28 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private var pending: [String: Any]?
         private var saving = false
 
-        init(session: SessionStore, history: PlaybackHistoryContext?, close: @escaping () -> Void, changeSource: ((Double?) -> Void)?, nextEpisode: (() -> Void)?, retry: ((Double?) -> Void)?, recover: ((PlaybackTrouble) async -> PlaybackRecovery)?, replace: ((PlaybackItem) -> Void)?, item: PlaybackItem) {
+        init(session: SessionStore, history: PlaybackHistoryContext?, close: @escaping () -> Void, changeSource: ((Double?) -> Void)?, nextEpisode: (() async -> PlaybackRecovery)?, retry: ((Double?) -> Void)?, recover: ((PlaybackTrouble) async -> PlaybackRecovery)?, replace: ((PlaybackItem) -> Void)?, item: PlaybackItem) {
             self.close = close; self.changeSource = changeSource
             self.nextEpisode = nextEpisode; self.retry = retry; self.item = item
             self.recover = recover; self.replace = replace
             self.session = session; self.history = history
             scope = session.profileScopeIdentity; revision = session.revision
+            settings = HouseholdProfileSettings(scope: scope)
+            offers = PlayerOffers(times: item.skip, hasNext: nextEpisode != nil, countsDown: settings.playsNextEpisode)
             super.init()
         }
         private var sameScope: Bool { session.profileScopeIdentity == scope && session.revision == revision }
         func attach(_ player: AVPlayer, controller: AVPlayerViewController, autoPlay: Bool) {
             self.player = player; self.controller = controller
+            controller.view.addGestureRecognizer(menuPress)
             startupState = PlaybackStartupState(autoPlay: autoPlay)
             if UIApplication.shared.applicationState == .background { startupState.enteredBackground() }
-            var actions: [UIMenuElement] = [
-                UIAction(title: "Back 10 seconds", image: UIImage(systemName: "gobackward.10")) { [weak self] _ in self?.seek(by: -10) },
-                UIAction(title: "Forward 10 seconds", image: UIImage(systemName: "goforward.10")) { [weak self] _ in self?.seek(by: 10) }
-            ]
-            if changeSource != nil {
-                actions.append(UIAction(title: "Source & quality", image: UIImage(systemName: "rectangle.stack")) { [weak self] _ in
-                    guard let self, self.sameScope else { return }
-                    let position = self.sourceSwitchPosition
-                    self.enqueueSnapshot(); self.player?.pause(); self.changeSource?(position)
-                })
-            }
-            if nextEpisode != nil {
-                actions.append(UIAction(title: "Next episode", image: UIImage(systemName: "forward.end")) { [weak self] _ in
-                    guard let self, self.sameScope else { return }
-                    self.enqueueSnapshot(); self.player?.pause(); self.nextEpisode?()
-                })
-            }
-            var menus: [UIMenuElement] = [UIMenu(title: "Playback options", image: UIImage(systemName: "slider.horizontal.3"), children: actions)]
-            let subtitleTracks = item.subtitles.filter { track in
-                guard !track.file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      let url = URL(string: track.file, relativeTo: item.url)?.absoluteURL else { return false }
-                #if DEBUG
-                if url.isFileURL && ProcessInfo.processInfo.arguments.contains("--player-smoke") { return true }
-                #endif
-                return SidecarSubtitles.isRemoteURL(url)
-            }
-            if !subtitleTracks.isEmpty {
-                var tracks: [UIMenuElement] = [UIAction(title: "External subtitles off") { [weak self] _ in self?.selectSubtitle(nil) }]
-                var files = Set<String>()
-                for track in subtitleTracks where files.insert(track.file).inserted {
-                    tracks.append(UIAction(title: track.label ?? "Subtitle", image: UIImage(systemName: "captions.bubble")) { [weak self] _ in self?.selectSubtitle(track) })
-                }
-                menus.append(UIMenu(title: "External subtitles", image: UIImage(systemName: "captions.bubble"), children: tracks))
-            }
-            controller.transportBarCustomMenuItems = menus
+            var files = Set<String>()
+            subtitleTracks = item.subtitles.filter { opens($0) && files.insert($0.file).inserted }
+            if case .track(let track) = item.subtitleStart, track.isFound, files.insert(track.file).inserted { subtitleTracks.append(track) }
+            showMenus()
             if let overlay = controller.contentOverlayView {
-                let captions = UILabel()
+                let captions = PaddedLabel()
                 captions.numberOfLines = 4; captions.textAlignment = .center
                 captions.font = .systemFont(ofSize: 32, weight: .semibold)
                 captions.textColor = .white; captions.backgroundColor = UIColor.black.withAlphaComponent(0.72)
@@ -225,8 +229,9 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 subtitleBottom = bottom
                 NSLayoutConstraint.activate([captions.centerXAnchor.constraint(equalTo: overlay.centerXAnchor), bottom, captions.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8)])
                 subtitleLabel = captions
-                showHint(item.notice ?? "Select: playback controls  ·  Play/Pause: pause or resume", for: 7)
+                showHint(item.notice ?? localized("Select: playback controls  ·  Play/Pause: pause or resume"), for: 7)
             }
+            startSubtitle()
             watchStartup()
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -252,6 +257,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
                           self.player?.currentItem?.currentMediaSelection.selectedMediaOption(in: group) != nil else { return }
                     // A native subtitle choice takes precedence over the external caption overlay.
                     self.subtitleTask?.cancel(); self.cues = []; self.selectedSubtitle = nil
+                    self.settings.subtitle = nil; self.showMenus()
                     self.legibleGroup = nil; self.previousLegibleOption = nil
                     self.subtitleLabel?.text = nil; self.subtitleLabel?.isHidden = true
                 }
@@ -260,7 +266,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.enqueueSnapshot()
-                    self.offerNextEpisode()
+                    self.finished()
                 }
             })
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: player.currentItem, queue: .main) { [weak self] note in
@@ -298,26 +304,39 @@ struct TVPlayerView: UIViewControllerRepresentable {
             }
         }
         func playerViewController(_ playerViewController: AVPlayerViewController, willTransitionToVisibilityOfTransportBar visible: Bool, with coordinator: AVPlayerViewControllerAnimationCoordinator) {
-            subtitleBottom?.constant = visible ? -310 : -160
+            controlsShown = visible
+            placeOverlays()
             coordinator.addCoordinatedAnimations({ [weak self] in
                 self?.subtitleLabel?.superview?.layoutIfNeeded()
             }, completion: nil)
+        }
+        /// Clear of the timeline and of each other.
+        private func placeOverlays() {
+            menuPress.isEnabled = offerLabel != nil && !controlsShown
+            let clear: CGFloat = controlsShown ? -310 : -160
+            offerBottom?.constant = clear
+            subtitleBottom?.constant = offerLabel == nil ? clear : clear - 80
+        }
+        private func overlayLabel(_ identifier: String, size: CGFloat) -> UILabel {
+            let label = PaddedLabel()
+            label.font = .systemFont(ofSize: size, weight: .medium)
+            label.textColor = .white
+            label.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+            label.layer.cornerRadius = 12; label.clipsToBounds = true
+            label.accessibilityIdentifier = identifier
+            label.translatesAutoresizingMaskIntoConstraints = false
+            return label
         }
         private func showHint(_ text: String, for seconds: Double?) {
             hintTask?.cancel(); hintTask = nil
             hint?.removeFromSuperview()
             guard let overlay = controller?.contentOverlayView else { return }
-            let label = UILabel()
+            let label = overlayLabel("player.hint", size: 22)
             label.text = text
-            label.font = .systemFont(ofSize: 22, weight: .medium)
-            label.textColor = .white
-            label.backgroundColor = UIColor.black.withAlphaComponent(0.65)
-            label.layer.cornerRadius = 12; label.clipsToBounds = true
-            label.accessibilityIdentifier = "player.hint"
-            label.translatesAutoresizingMaskIntoConstraints = false
             overlay.addSubview(label)
-            NSLayoutConstraint.activate([label.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 84), label.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 50), label.heightAnchor.constraint(equalToConstant: 48)])
+            NSLayoutConstraint.activate([label.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 84), label.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 50), label.trailingAnchor.constraint(lessThanOrEqualTo: overlay.trailingAnchor, constant: -84)])
             hint = label
+            UIAccessibility.post(notification: .announcement, argument: text)
             guard let seconds else { return }
             hintTask = Task { [weak label] in
                 try? await Task.sleep(for: .seconds(seconds))
@@ -325,8 +344,108 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 label?.removeFromSuperview()
             }
         }
-        private func selectSubtitle(_ track: SubtitleTrack?) {
-            subtitleTask?.cancel(); cues = []; selectedSubtitle = track?.file
+        private func opens(_ track: SubtitleTrack) -> Bool {
+            guard !track.file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let url = URL(string: track.file, relativeTo: item.url)?.absoluteURL else { return false }
+            #if DEBUG
+            if url.isFileURL && ProcessInfo.processInfo.arguments.contains("--player-smoke") { return true }
+            #endif
+            return SidecarSubtitles.isRemoteURL(url)
+        }
+        private func showMenus() {
+            var actions: [UIMenuElement] = [
+                UIAction(title: localized("Back 10 seconds"), image: UIImage(systemName: "gobackward.10")) { [weak self] _ in self?.seek(by: -10) },
+                UIAction(title: localized("Forward 10 seconds"), image: UIImage(systemName: "goforward.10")) { [weak self] _ in self?.seek(by: 10) }
+            ]
+            if changeSource != nil {
+                actions.append(UIAction(title: localized("Source & quality"), image: UIImage(systemName: "rectangle.stack")) { [weak self] _ in
+                    guard let self, self.sameScope else { return }
+                    let position = self.sourceSwitchPosition
+                    self.enqueueSnapshot(); self.player?.pause(); self.changeSource?(position)
+                })
+            }
+            if nextEpisode != nil {
+                actions.append(UIAction(title: localized("Next episode"), image: UIImage(systemName: "forward.end")) { [weak self] _ in self?.goOn() })
+            }
+            var menus = [UIMenu(title: localized("Playback options"), image: UIImage(systemName: "slider.horizontal.3"), children: actions)]
+            var tracks: [UIMenuElement] = []
+            if !subtitleTracks.isEmpty {
+                tracks.append(UIAction(title: localized("External subtitles off"), state: selectedSubtitle == nil ? .on : .off) { [weak self] _ in self?.choose(nil) })
+                for track in subtitleTracks {
+                    tracks.append(UIAction(title: track.label ?? localized("Subtitle"), image: UIImage(systemName: "captions.bubble"), state: track == selectedSubtitle ? .on : .off) { [weak self] _ in self?.choose(track) })
+                }
+            }
+            if item.subject != nil {
+                tracks.append(UIAction(title: localized("Search for subtitles…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.searchSubtitles() })
+            }
+            if !tracks.isEmpty {
+                menus.append(UIMenu(title: localized("External subtitles"), image: UIImage(systemName: "captions.bubble"), children: tracks))
+            }
+            controller?.transportBarCustomMenuItems = menus
+        }
+        /// The viewer's own choice, which the profile keeps for the next video.
+        private func choose(_ track: SubtitleTrack?) {
+            subtitleSearch?.cancel(); subtitleSearch = nil
+            settings.subtitle = track.map { ($0.label, $0.language ?? SubtitleChoice.language(of: $0)) }
+            selectSubtitle(track, chosen: true)
+        }
+        private func startSubtitle() {
+            let usual = settings.subtitle.map { SubtitleTrack(label: $0.label, file: "", language: $0.language) }
+            let known = SubtitleChoice.index(in: subtitleTracks, remembered: usual).map { subtitleTracks[$0] }
+            switch item.subtitleStart {
+            case .off: break
+            case .track(let track):
+                // A fresh link brings fresh addresses for its own subtitles.
+                let same = track.isFound ? nil : SubtitleChoice.index(in: subtitleTracks, remembered: track).map { subtitleTracks[$0] }
+                selectSubtitle(same ?? track, chosen: false)
+            case .remembered: if let known { selectSubtitle(known, chosen: false) }
+            case .search(let language):
+                if let known { selectSubtitle(known, chosen: false); return }
+                guard let subject = item.subject else { return }
+                let finder = SubtitleFinder(session: session, subject: subject)
+                subtitleSearch = Task { [weak self] in
+                    await finder.find(title: subject.title, language: language)
+                    guard !Task.isCancelled, let self, self.sameScope else { return }
+                    self.subtitleSearch = nil
+                    guard let found = finder.results.first, found.language == language else {
+                        self.showHint(localized("No subtitles in your language were found for this episode."), for: 5)
+                        return
+                    }
+                    self.subtitleTracks.append(found.track)
+                    self.selectSubtitle(found.track, chosen: false)
+                }
+            }
+        }
+        private func searchSubtitles() {
+            guard sameScope, let subject = item.subject, let controller else { return }
+            let playing = (player?.rate ?? 0) > 0
+            let close = { [weak self, weak controller] in
+                controller?.dismiss(animated: true)
+                guard let self, self.sameScope, playing else { return }
+                self.player?.play()
+            }
+            let finder = SubtitleFinder(session: session, subject: subject)
+            let search = SubtitleSearchView(finder: finder, session: session, subject: subject, pick: { [weak self] track in
+                if let self, self.sameScope {
+                    if !self.subtitleTracks.contains(where: { $0.file == track.file }) { self.subtitleTracks.append(track) }
+                    self.choose(track)
+                }
+                close()
+            }, close: close)
+            let screen = UIHostingController(rootView: search.environment(\.locale, AppLanguage.locale))
+            screen.modalPresentationStyle = .overFullScreen
+            screen.view.backgroundColor = .clear
+            Task { [weak self, weak controller] in
+                // The menu this was chosen from is still closing.
+                for _ in 0..<40 where controller?.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+                guard let self, self.sameScope, !self.leaving, let controller, controller.presentedViewController == nil else { return }
+                self.player?.pause()
+                controller.present(screen, animated: true) { finder.isOnScreen = true }
+            }
+        }
+        private func selectSubtitle(_ track: SubtitleTrack?, chosen: Bool) {
+            subtitleTask?.cancel(); cues = []; selectedSubtitle = track
+            showMenus()
             if let subtitleObserver { player?.removeTimeObserver(subtitleObserver) }
             subtitleObserver = nil
             subtitleLabel?.text = nil; subtitleLabel?.isHidden = true
@@ -335,7 +454,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 legibleGroup = nil; previousLegibleOption = nil
                 return
             }
-            subtitleLabel?.text = "Loading subtitles…"; subtitleLabel?.isHidden = false
+            subtitleLabel?.text = localized("Loading subtitles…"); subtitleLabel?.isHidden = false
             subtitleTask = Task { [weak self] in
                 guard let self else { return }
                 do {
@@ -345,21 +464,21 @@ struct TVPlayerView: UIViewControllerRepresentable {
                     if url.isFileURL && ProcessInfo.processInfo.arguments.contains("--player-smoke") {
                         data = try Data(contentsOf: url)
                     } else {
-                        data = try await subtitleData(url)
+                        data = try await subtitleData(url, isFound: track.isFound)
                     }
                     #else
-                    data = try await subtitleData(url)
+                    data = try await subtitleData(url, isFound: track.isFound)
                     #endif
-                    let cipher = track.cipher
+                    let cipher = track.cipher, language = track.language ?? SubtitleChoice.language(of: track)
                     let parsed = try await Task.detached(priority: .userInitiated) {
                         let plain = try cipher.map {
                             try SidecarSubtitles.decryptCueText(data, alg: $0.alg, key: $0.key, iv: $0.iv, scope: $0.scope, encoding: $0.encoding)
                         } ?? data
-                        return try SidecarSubtitles.parse(plain)
+                        return try SidecarSubtitles.parse(plain, language: language)
                     }.value
-                    guard !Task.isCancelled, sameScope, selectedSubtitle == track.file else { return }
+                    guard !Task.isCancelled, sameScope, selectedSubtitle == track else { return }
                     let group = try? await player?.currentItem?.asset.loadMediaSelectionGroup(for: .legible)
-                    guard !Task.isCancelled, sameScope, selectedSubtitle == track.file else { return }
+                    guard !Task.isCancelled, sameScope, selectedSubtitle == track else { return }
                     cues = parsed
                     if let group {
                         if legibleGroup == nil { previousLegibleOption = player?.currentItem?.currentMediaSelection.selectedMediaOption(in: group) }
@@ -373,19 +492,23 @@ struct TVPlayerView: UIViewControllerRepresentable {
                         }
                     }
                 } catch {
-                    guard !Task.isCancelled, sameScope, selectedSubtitle == track.file else { return }
+                    guard !Task.isCancelled, sameScope, selectedSubtitle == track else { return }
                     // A failed replacement must not leave the previously selected native track off.
-                    selectSubtitle(nil)
-                    let alert = UIAlertController(title: "Subtitles unavailable", message: "This subtitle file could not be loaded. Try another subtitle track.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "OK", style: .default))
-                    controller?.present(alert, animated: true)
+                    selectSubtitle(nil, chosen: chosen)
+                    let message = localized("This subtitle file could not be loaded. Try another subtitle track.")
+                    // Nobody asked for it just now, so it does not interrupt the video.
+                    guard chosen, let controller, controller.presentedViewController == nil else { showHint(message, for: 6); return }
+                    let alert = UIAlertController(title: localized("Subtitles unavailable"), message: message, preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: localized("OK"), style: .default))
+                    controller.present(alert, animated: true)
                 }
             }
         }
-        private func subtitleData(_ url: URL) async throws -> Data {
+        private func subtitleData(_ url: URL, isFound: Bool) async throws -> Data {
             guard SidecarSubtitles.isRemoteURL(url) else { throw URLError(.badURL) }
             var request = URLRequest(url: url, timeoutInterval: 15)
-            for (name, value) in item.headers {
+            // What the video's source asks for is no business of the subtitle service.
+            for (name, value) in isFound ? [:] : item.headers {
                 if ["referer", "origin", "user-agent", "accept-language"].contains(name.lowercased()) {
                     request.setValue(value, forHTTPHeaderField: name)
                 }
@@ -410,15 +533,84 @@ struct TVPlayerView: UIViewControllerRepresentable {
             if subtitleLabel?.text != text { subtitleLabel?.text = text }
             subtitleLabel?.isHidden = text == nil
         }
-        private func offerNextEpisode() {
-            guard sameScope, !nextPromptPresented, let nextEpisode, let controller else { return }
-            nextPromptPresented = true
-            let alert = UIAlertController(title: "Episode finished", message: "Continue with the next episode?", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Next episode", style: .default) { [weak self] _ in
-                guard let self, self.sameScope else { return }
-                nextEpisode()
-            })
-            alert.addAction(UIAlertAction(title: "Back to episodes", style: .cancel) { [weak self] _ in self?.close() })
+        private func updateOffer() {
+            guard !leaving, !failurePresented, let player, let current = player.currentItem else { return }
+            let offer = offers.offer(at: player.currentTime().seconds, duration: current.duration.seconds)
+            guard offer != offered else { return }
+            let before = offered
+            offered = offer
+            switch offer {
+            case .skipIntro(let end): showActions([skip(localized("Skip intro"), to: end)])
+            case .skipCredits(let end): showActions([skip(localized("Skip credits"), to: end)])
+            case .nextEpisode(let seconds):
+                let text = localized("Next episode in \(seconds) s")
+                if case .nextEpisode = before { offerLabel?.text = text; return }
+                showActions([UIAction(title: localized("Next episode")) { [weak self] _ in self?.goOn() },
+                             UIAction(title: localized("Cancel")) { [weak self] _ in self?.declineNext() }])
+                guard let overlay = controller?.contentOverlayView else { return }
+                let label = overlayLabel("player.next", size: 28)
+                label.text = text
+                overlay.addSubview(label)
+                let bottom = label.bottomAnchor.constraint(equalTo: overlay.bottomAnchor)
+                offerLabel = label; offerBottom = bottom
+                placeOverlays()
+                NSLayoutConstraint.activate([label.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -84), bottom])
+                UIAccessibility.post(notification: .announcement, argument: text)
+            case .goOn: goOn()
+            case nil: showActions([])
+            }
+        }
+        private func showActions(_ actions: [UIAction]) {
+            offerLabel?.removeFromSuperview(); offerLabel = nil; offerBottom = nil
+            placeOverlays()
+            controller?.contextualActions = actions
+        }
+        private func skip(_ title: String, to end: Double) -> UIAction {
+            UIAction(title: title) { [weak self] _ in
+                guard let self, let player = self.player else { return }
+                self.showActions([])
+                player.seek(to: CMTime(seconds: end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+            }
+        }
+        private func declineNext() {
+            offers.declineNext(); offered = nil; showActions([])
+        }
+        @objc private func menuPressed() { declineNext() }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        private func finished() {
+            guard sameScope, !leaving else { return }
+            switch offers.atEnd(position: player?.currentTime().seconds ?? 0) {
+            case .stay: break
+            case .goOn: goOn()
+            case .leave: leaving = true; close()
+            case .ask: askForNextEpisode(title: localized("Episode finished"), message: localized("Continue with the next episode?"), action: localized("Next episode"))
+            }
+        }
+        /// The player stays on screen while the next episode is looked up.
+        private func goOn() {
+            guard sameScope, !leaving, let nextEpisode else { return }
+            leaving = true
+            enqueueSnapshot(); player?.pause(); startupTimeout?.cancel(); stallTimeout?.cancel(); showActions([])
+            showHint(localized("Loading the next episode…"), for: nil)
+            let found = selectedSubtitle.flatMap { $0.isFound ? $0.language : nil }
+            recovery = Task { [weak self] in
+                let outcome = await nextEpisode()
+                guard !Task.isCancelled, let self, self.sameScope else { return }
+                switch outcome {
+                case .play(var next):
+                    if let found { next.subtitleStart = .search(language: found) }
+                    self.replace?(next)
+                case .failed(let reason):
+                    self.hint?.removeFromSuperview(); self.leaving = false
+                    self.askForNextEpisode(title: localized("The next episode did not open"), message: reason ?? localized("Please try again."), action: localized("Try again"))
+                }
+            }
+        }
+        private func askForNextEpisode(title: String, message: String, action: String) {
+            guard let controller, controller.presentedViewController == nil else { return }
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: action, style: .default) { [weak self] _ in self?.goOn() })
+            alert.addAction(UIAlertAction(title: localized("Back to episodes"), style: .cancel) { [weak self] _ in self?.close() })
             controller.present(alert, animated: true)
         }
         private var sourceSwitchPosition: Double? {
@@ -492,6 +684,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
             #endif
             guard sameScope else { player?.pause(); close(); return }
             guard let player, player.currentItem?.status == .readyToPlay else { return }
+            updateOffer()
             let now = ProcessInfo.processInfo.systemUptime
             let position = player.currentTime().seconds
             defer { lastPosition = position; lastTick = now }
@@ -562,17 +755,20 @@ struct TVPlayerView: UIViewControllerRepresentable {
             return PlaybackFailure(error: error, logStatus: recent ? lastLogStatus : nil, logComment: recent ? lastLogComment : nil)
         }
         private func showFailure(_ failure: PlaybackFailure) {
-            guard !failurePresented, sameScope, controller != nil else { return }
+            guard !failurePresented, !leaving, sameScope, controller != nil else { return }
             let trouble = PlaybackTrouble(failure: failure, position: sourceSwitchPosition, playedSeconds: playedSeconds, wantsPlay: wantsPlay)
             failurePresented = true; player?.pause(); startupTimeout?.cancel(); stallTimeout?.cancel()
-            enqueueSnapshot()
+            enqueueSnapshot(); showActions([])
             guard let recover, let replace else { presentFailure(trouble, reason: nil); return }
-            showHint("This link did not play. Trying another one…", for: nil)
+            showHint(localized("This link did not play. Trying another one…"), for: nil)
             recovery = Task { [weak self] in
                 let outcome = await recover(trouble)
                 guard !Task.isCancelled, let self, self.sameScope else { return }
                 switch outcome {
-                case .play(let next): replace(next)
+                case .play(var next):
+                    // The same video goes on with the same subtitles.
+                    next.subtitleStart = self.subtitleSearch != nil ? self.item.subtitleStart : self.selectedSubtitle.map(SubtitleStart.track) ?? .off
+                    replace(next)
                 case .failed(let reason):
                     self.hint?.removeFromSuperview()
                     self.presentFailure(trouble, reason: reason)
@@ -582,20 +778,20 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private func presentFailure(_ trouble: PlaybackTrouble, reason: String?) {
             guard let controller else { return }
             let position = trouble.position
-            let alert = UIAlertController(title: "Playback unavailable", message: reason ?? trouble.failure.message, preferredStyle: .alert)
+            let alert = UIAlertController(title: localized("Playback unavailable"), message: reason ?? trouble.failure.message, preferredStyle: .alert)
             if trouble.failure.isRetryable, let retry {
-                alert.addAction(UIAlertAction(title: "Retry", style: .default) { [weak self] _ in
+                alert.addAction(UIAlertAction(title: localized("Retry"), style: .default) { [weak self] _ in
                     guard let self else { return }
                     if self.sameScope { retry(position) } else { self.close() }
                 })
             }
             if let changeSource {
-                alert.addAction(UIAlertAction(title: "Choose another source", style: .default) { [weak self] _ in
+                alert.addAction(UIAlertAction(title: localized("Choose another source"), style: .default) { [weak self] _ in
                     guard let self else { return }
                     if self.sameScope { changeSource(position) } else { self.close() }
                 })
             }
-            alert.addAction(UIAlertAction(title: "Close", style: .cancel) { [weak self] _ in self?.close() })
+            alert.addAction(UIAlertAction(title: localized("Close"), style: .cancel) { [weak self] _ in self?.close() })
             (controller.presentedViewController ?? controller).present(alert, animated: true)
         }
         func finish() {
@@ -607,6 +803,8 @@ struct TVPlayerView: UIViewControllerRepresentable {
             positionProbe?.removeFromSuperview(); positionProbe = nil
             #endif
             subtitleObserver = nil; subtitleTask?.cancel(); subtitleTask = nil
+            subtitleSearch?.cancel(); subtitleSearch = nil
+            offerLabel?.removeFromSuperview(); offerLabel = nil; offerBottom = nil
             subtitleLabel?.removeFromSuperview(); subtitleLabel = nil; subtitleBottom = nil; cues = []
             observer = nil; statusObservation = nil; timeControlObservation = nil; player = nil
             startupTimeout?.cancel(); startupTimeout = nil
@@ -617,5 +815,15 @@ struct TVPlayerView: UIViewControllerRepresentable {
             lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
             lifecycleObservers = []; controller = nil
         }
+    }
+}
+
+private final class PaddedLabel: UILabel {
+    private let padding = UIEdgeInsets(top: 11, left: 18, bottom: 11, right: 18)
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: padding)) }
+    // Measured without the padding, or a full line would wrap once more and be cut.
+    override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines lines: Int) -> CGRect {
+        let text = super.textRect(forBounds: bounds.inset(by: padding), limitedToNumberOfLines: lines)
+        return CGRect(x: text.minX - padding.left, y: text.minY - padding.top, width: text.width + padding.left + padding.right, height: text.height + padding.top + padding.bottom)
     }
 }

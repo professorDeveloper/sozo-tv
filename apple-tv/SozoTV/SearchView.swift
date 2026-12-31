@@ -64,9 +64,9 @@ struct SearchView: View {
                 }
                 if model.loading && model.items.isEmpty { SozoLoadingState(title: "Searching…") }
                 if term.count < 2 {
-                    SozoEmptyState(title: "Find your next watch", message: "Use the remote keyboard or your iPhone to enter a movie or series title.", symbol: "magnifyingglass")
+                    SozoEmptyState(title: "Find your next watch", message: localized("Use the remote keyboard or your iPhone to enter a movie or series title."), symbol: "magnifyingglass")
                 } else if model.completed && model.items.isEmpty && model.error == nil {
-                    SozoEmptyState(title: "No matching titles", message: "Try a different title or switch your source from Home.", symbol: "magnifyingglass")
+                    SozoEmptyState(title: "No matching titles", message: localized("Try a different title or switch your source from Home."), symbol: "magnifyingglass")
                         .accessibilityIdentifier("search.empty")
                 }
                 if !model.items.isEmpty {
