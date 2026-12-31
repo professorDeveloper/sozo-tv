@@ -18,8 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,11 +50,13 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
     private val prefs by lazy { appContext.getSharedPreferences("ext_engine", Context.MODE_PRIVATE) }
     private val KEY_DEFAULTS_DONE = "defaults_installed"
 
-    private val homeMutex = Mutex()
-    @Volatile private var homeCache: Pair<String, ExtHome>? = null
-
     // First-launch repo installation must survive the splash finishing — see installDefaultsAsync.
     private val installScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Only real content is kept, so a transient or empty answer can still be retried.
+    private val homes = SharedFetch<ExtHome>(installScope) { it.banner.isNotEmpty() || it.sections.isNotEmpty() }
+    private val genreLists = SharedFetch<List<ExtGenre>>(installScope) { it.isNotEmpty() }
+
     @Volatile private var defaultsInstall: Deferred<Unit>? = null
 
     fun getActiveGroup(): String = prefs.getString(KEY_GROUP, ExtGroup.ANIYOMI) ?: ExtGroup.ANIYOMI
@@ -73,7 +73,9 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
         // used to write it — so a source activated automatically on first launch left a fresh
         // install at "no source, go install one". Every activation goes through here.
         PreferenceManager().putString(LocalData.SOURCE, AnimeSources.EXTENSION)
-        homeCache = null // switching source invalidates the cached home page
+        // Switching source invalidates what Home was built from.
+        homes.forget()
+        genreLists.forget()
     }
 
     /** Human-readable name of the active provider (e.g. "AnimeOnsen"), not the sentinel. */
@@ -255,26 +257,19 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
 
     // The home screen fires banner + categories (+ genres) loads at once, each of which
     // calls home(). Without deduping, that's 2-3 independent getMainPage fetches that can
-    // disagree (one empty, one not → blank banner / flaky first load). Cache the last
-    // non-empty result per provider+page and serialise concurrent fetches so every caller
-    // sees the same payload from a single network call.
+    // disagree (one empty, one not → blank banner / flaky first load). So they share one, and
+    // the last non-empty result is kept.
     suspend fun home(provider: String? = null, page: Int = 1): ExtHome? = withContext(Dispatchers.IO) {
         val p = providerFor(provider) ?: return@withContext null
-        val key = "$p:$page"
-        homeCache?.let { if (it.first == key) return@withContext it.second }
-        homeMutex.withLock {
-            homeCache?.let { if (it.first == key) return@withLock it.second }
-            val b = backendForProvider(p) ?: return@withLock null
+        val b = backendForProvider(p) ?: return@withContext null
+        homes.get("$p:$page") {
             b.ensureLoaded()
             // Cap the fetch: a provider whose getMainPage hangs (e.g. an auth/region-gated
             // mirror like NetMirror's Hotstar) would otherwise freeze the home forever. On
             // timeout, fall back to empty so the UI shows an error/Retry instead of hanging.
-            val home = withTimeoutOrNull(HOME_TIMEOUT_MS) {
+            withTimeoutOrNull(HOME_TIMEOUT_MS) {
                 ExtParser.home(b.getMainPageJson(p, page))
             } ?: ExtHome(p, emptyList(), emptyList())
-            // Only cache real content so a transient/empty result can still be retried.
-            if (home.banner.isNotEmpty() || home.sections.isNotEmpty()) homeCache = key to home
-            home
         }
     }
 
@@ -289,8 +284,21 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
     suspend fun genres(provider: String? = null): List<ExtGenre> = withContext(Dispatchers.IO) {
         val p = providerFor(provider) ?: return@withContext emptyList()
         val b = backendForProvider(p) ?: return@withContext emptyList()
-        b.ensureLoaded()
-        ExtParser.genres(b.getGenresJson(p))
+        genreLists.get(p) {
+            b.ensureLoaded()
+            ExtParser.genres(b.getGenresJson(p))
+        }
+    }
+
+    /**
+     * Asks for what Home shows while the intro plays, instead of after it. Only from our own
+     * catalogue: a plugin keeps the activity it is loaded with, and the intro's is about to close.
+     */
+    fun warmHomeAsync() {
+        installScope.launch { ExtensionContentRegistry.warm() }
+        if (getActiveProvider()?.let(::groupForProvider) != ExtGroup.SERVER) return
+        installScope.launch { runCatching { home() } }
+        installScope.launch { runCatching { genres() } }
     }
 
     suspend fun search(provider: String?, query: String): ExtPage? = withContext(Dispatchers.IO) {
