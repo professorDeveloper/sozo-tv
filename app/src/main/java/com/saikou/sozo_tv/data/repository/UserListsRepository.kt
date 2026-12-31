@@ -12,7 +12,6 @@ import com.saikou.sozo_tv.data.remote.lists.UserListsClient
 import com.saikou.sozo_tv.data.remote.profiles.ProfileRequestScope
 import com.saikou.sozo_tv.domain.lists.ListChange
 import com.saikou.sozo_tv.domain.lists.ListRules
-import com.saikou.sozo_tv.domain.lists.ListRules.Answer
 import com.saikou.sozo_tv.domain.lists.ListRules.holds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -167,18 +166,18 @@ class UserListsRepository internal constructor(
                 }
                 // The server matches urls exactly, so a title keeps the spelling it was saved with.
                 val change = ListChange(kind, added, item.copy(contentUrl = known?.contentUrl ?: url), account())
-                write(namespace, change)
+                write(namespace, listOf(change))
             }
             changed()
             exchange(emptySet())
         }
     }
 
-    private fun write(namespace: String?, change: ListChange) {
-        storeChanges(ListRules.record(changes(namespace), change), namespace)
+    private fun write(namespace: String?, edits: List<ListChange>) {
+        storeChanges(edits.fold(changes(namespace), ListRules::record), namespace)
         for (list in UserListKind.entries) {
             val before = cached(list, namespace)
-            val after = ListRules.apply(list, before, change)
+            val after = ListRules.overlay(list, before, edits)
             if (after != before) store(list, after, namespace)
         }
     }
@@ -194,7 +193,7 @@ class UserListsRepository internal constructor(
         val rows = runCatching { bookmarks(namespace) }.getOrNull() ?: return
         synchronized(guard) {
             if (generation != accountGeneration.get() || prefs.getBoolean(done, false)) return
-            rows.asReversed().forEach { write(namespace, ListChange(UserListKind.FAVORITES, true, it)) }
+            write(namespace, rows.asReversed().map { ListChange(UserListKind.FAVORITES, true, it) })
             prefs.edit().putBoolean(done, true).apply()
         }
         if (rows.isNotEmpty()) changed()
@@ -234,7 +233,7 @@ class UserListsRepository internal constructor(
         }
         synchronized(guard) {
             if (!current()) return false
-            val open = changes(namespace).filterNot { ListRules.answer(it, held) == Answer.SETTLED }
+            val open = ListRules.settle(changes(namespace), held, user)
             storeChanges(open, namespace)
             held.forEach { (kind, items) -> store(kind, ListRules.overlay(kind, items, open), namespace) }
         }
@@ -243,7 +242,7 @@ class UserListsRepository internal constructor(
         val tried = mutableSetOf<ListChange>()
         while (current()) {
             val change = changes(namespace)
-                .firstOrNull { it !in tried && ListRules.answer(it, held) == Answer.SEND } ?: break
+                .firstOrNull { it !in tried && it.account == user } ?: break
             tried += change
             val result = if (change.added) client.add(change.kind, change.item, request)
             else client.remove(change.kind, change.item.contentUrl.orEmpty(), request)
@@ -251,7 +250,6 @@ class UserListsRepository internal constructor(
                 is ApiResult.Ok -> synchronized(guard) {
                     if (!current()) return false
                     storeChanges(changes(namespace) - change, namespace)
-                    held.keys.forEach { held[it] = ListRules.apply(it, held.getValue(it), change) }
                 }
                 is ApiResult.Http -> if (result.code !in REFUSED) return stopped(result, namespace)
                 is ApiResult.Network -> return stopped(result, namespace)

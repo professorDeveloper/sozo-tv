@@ -19,8 +19,6 @@ data class ListChange(
 /** How a list kept in two places is put back together. No storage, no network. */
 object ListRules {
 
-    enum class Answer { SEND, SETTLED, WAIT }
-
     /** The server treats one url with and without its last slash as the same title. */
     fun same(a: String?, b: String?): Boolean =
         !a.isNullOrBlank() && a.trimEnd('/') == b?.trimEnd('/')
@@ -47,36 +45,57 @@ object ListRules {
         changes: List<ListChange>,
     ): List<UserListItem> = changes.fold(items) { list, change -> apply(kind, list, change) }
 
-    /** Only the last word on a title is kept, oldest first. */
+    /** [pending] with [change] made after it, oldest first, without what no longer matters. */
     fun record(pending: List<ListChange>, change: ListChange): List<ListChange> {
-        val rest = pending.filterNot {
-            same(it.item.contentUrl, change.item.contentUrl) &&
-                (it.kind == change.kind || (change.added && it.added && it.kind in change.kind.replaces))
+        val rest = pending.filterNot { past ->
+            same(past.item.contentUrl, change.item.contentUrl) &&
+                if (change.account == null) outdates(change, past) else covers(change, past)
         }
         // A guest who changes their mind takes back their own edit. Sent later as a removal it
         // would delete the title from an account they had not even signed in to.
         return if (!change.added && change.account == null) rest else rest + change
     }
 
+    /** Every list [past] touched ends up the same without it. "Watching" also ended "Watched". */
+    private fun covers(change: ListChange, past: ListChange): Boolean =
+        change.touches().containsAll(past.touches())
+
+    /** A guest's edits are not replayed in order, so of those that disagree only the last is kept. */
+    private fun outdates(change: ListChange, past: ListChange): Boolean =
+        past.kind == change.kind || (change.added && past.kind in change.kind.replaces)
+
+    private fun ListChange.touches() = if (added) kind.replaces + kind else setOf(kind)
+
     /**
-     * What to do about [change] now that the account's lists are known.
+     * [pending] once the account's lists are known.
      *
-     * An edit made while signed in is the viewer's last word and is always sent. A guest's edit
-     * only fills gaps: it must not move a title the account already placed, nor push the oldest
-     * title off a full list.
+     * An edit made while signed in is the viewer's last word and stays. A guest's edit only fills
+     * gaps: it is dropped when the account has already placed the title, waits when its list is
+     * full rather than push the oldest title off, and otherwise becomes [user]'s own.
      */
-    fun answer(change: ListChange, account: Map<UserListKind, List<UserListItem>>): Answer {
-        if (change.account != null) return Answer.SEND
-        val own = account[change.kind] ?: return Answer.WAIT
-        val url = change.item.contentUrl
-        val placed = account.any { (kind, items) ->
-            (kind == change.kind || kind in change.kind.replaces || change.kind in kind.replaces) &&
-                items.holds(url)
-        }
-        return when {
-            placed -> Answer.SETTLED
-            own.size >= change.kind.limit -> Answer.WAIT
-            else -> Answer.SEND
+    fun settle(
+        pending: List<ListChange>,
+        account: Map<UserListKind, List<UserListItem>>,
+        user: String,
+    ): List<ListChange> {
+        val room = account.mapValuesTo(mutableMapOf()) { (kind, items) -> kind.limit - items.size }
+        return pending.mapNotNull { change ->
+            val left = room[change.kind] ?: 0
+            when {
+                change.account != null -> change
+                isPlaced(change, account) -> null
+                left <= 0 -> change
+                else -> {
+                    room[change.kind] = left - 1
+                    change.copy(account = user)
+                }
+            }
         }
     }
+
+    private fun isPlaced(change: ListChange, account: Map<UserListKind, List<UserListItem>>): Boolean =
+        account.any { (kind, items) ->
+            (kind == change.kind || kind in change.kind.replaces || change.kind in kind.replaces) &&
+                items.holds(change.item.contentUrl)
+        }
 }

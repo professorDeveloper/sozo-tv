@@ -29,7 +29,7 @@ class UserListsSyncTest {
         val lists = mutableMapOf<Pair<String?, UserListKind>, List<UserListItem>>()
         val writes = mutableListOf<String>()
         var down = false
-        var status = 200
+        var refusesWrites = false
         var refuse: String? = null
 
         fun list(kind: UserListKind, profile: String? = null) = lists[profile to kind].orEmpty()
@@ -41,7 +41,7 @@ class UserListsSyncTest {
             val profile = request.tag(ProfileRequestScope::class.java)?.id
             val kind = UserListKind.entries.first { request.url.encodedPath.endsWith(it.path) }
             val body = request.body?.let { Buffer().apply(it::writeTo).readUtf8() }
-            var code = status
+            var code = if (refusesWrites && request.method != "GET") 503 else 200
             var answer = "{}"
             if (request.method == "GET") {
                 answer = gson.toJson(mapOf("items" to list(kind, profile)))
@@ -131,10 +131,36 @@ class UserListsSyncTest {
         server.lists[null to FAVORITES] = listOf(item("old"))
         val lists = open()
         lists.sync()
-        server.status = 503
+        server.refusesWrites = true
         lists.remove(FAVORITES, "old")
-        assertTrue(lists.urls(FAVORITES).isEmpty())
+        lists.add(FAVORITES, item("new"))
+        lists.refresh(FAVORITES)
+        assertEquals(listOf("new"), lists.urls(FAVORITES))
         assertEquals(listOf("old"), server.urls(FAVORITES))
+        server.refusesWrites = false
+        lists.sync()
+        assertEquals(listOf("new"), server.urls(FAVORITES))
+    }
+
+    @Test fun `statuses changed several times offline end up on the account as they are here`() = runBlocking {
+        user = "me"
+        server.lists[null to WATCHED] = listOf(item("a"), item("b"))
+        val lists = open()
+        lists.sync()
+        server.down = true
+        lists.add(WATCHING, item("a"))
+        lists.add(WATCH_LATER, item("a"))
+        lists.add(WATCHING, item("b"))
+        lists.remove(WATCHING, "b")
+        assertEquals(setOf(WATCH_LATER), lists.holding(listOf("a")))
+        assertTrue(lists.holding(listOf("b")).isEmpty())
+
+        server.down = false
+        lists.sync()
+        assertEquals(setOf(WATCH_LATER), lists.holding(listOf("a")))
+        assertTrue(lists.holding(listOf("b")).isEmpty())
+        assertTrue(server.urls(WATCHED).isEmpty())
+        assertEquals(listOf("a"), server.urls(WATCH_LATER))
     }
 
     @Test fun `signed out, everything stays here`() = runBlocking {

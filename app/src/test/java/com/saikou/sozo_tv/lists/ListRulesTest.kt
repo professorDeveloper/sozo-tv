@@ -6,7 +6,6 @@ import com.saikou.sozo_tv.data.remote.lists.UserListKind.*
 import com.saikou.sozo_tv.domain.lists.AccountSource
 import com.saikou.sozo_tv.domain.lists.ListChange
 import com.saikou.sozo_tv.domain.lists.ListRules
-import com.saikou.sozo_tv.domain.lists.ListRules.Answer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -47,15 +46,29 @@ class ListRulesTest {
         assertFalse(ListRules.same(null, null))
     }
 
-    @Test fun `only the last word on a title is kept`() {
+    @Test fun `an edit is forgotten once a later one covers all it did`() {
         val pending = listOf(mine(WATCHING, "a"), mine(WATCHED, "b"))
         assertEquals(
             listOf(mine(WATCHED, "b"), mine(DROPPED, "a")),
             ListRules.record(pending, mine(DROPPED, "a")),
         )
         assertEquals(
-            listOf(mine(WATCHED, "b"), mine(WATCHING, "a", added = false)),
-            ListRules.record(pending, mine(WATCHING, "a", added = false)),
+            listOf(mine(FAVORITES, "a", added = false)),
+            ListRules.record(listOf(mine(FAVORITES, "a")), mine(FAVORITES, "a", added = false)),
+        )
+    }
+
+    @Test fun `an edit that also ended another status is still sent`() {
+        val watching = mine(WATCHING, "a")
+        for (next in listOf(mine(WATCH_LATER, "a"), mine(WATCHING, "a", added = false))) {
+            assertEquals(listOf(watching, next), ListRules.record(listOf(watching), next))
+        }
+    }
+
+    @Test fun `of a guest's statuses only the last is kept`() {
+        assertEquals(
+            listOf(guest(WATCH_LATER, "a")),
+            ListRules.record(listOf(guest(WATCHING, "a")), guest(WATCH_LATER, "a")),
         )
     }
 
@@ -64,28 +77,32 @@ class ListRulesTest {
         assertTrue(ListRules.record(pending, guest(FAVORITES, "a", added = false)).isEmpty())
     }
 
+    private fun account(vararg lists: Pair<UserListKind, List<UserListItem>>) =
+        UserListKind.entries.associateWith { emptyList<UserListItem>() } + lists
+
+    private fun settled(change: ListChange, vararg lists: Pair<UserListKind, List<UserListItem>>) =
+        ListRules.settle(listOf(change), account(*lists), "me")
+
     @Test fun `a guest edit only fills gaps`() {
-        val account = UserListKind.entries.associateWith { emptyList<UserListItem>() }
-        assertEquals(Answer.SEND, ListRules.answer(guest(WATCHING, "a"), account))
-        assertEquals(
-            Answer.SETTLED,
-            ListRules.answer(guest(FAVORITES, "a"), account + (FAVORITES to listOf(item("a/")))),
-        )
-        assertEquals(
-            Answer.SETTLED,
-            ListRules.answer(guest(WATCH_LATER, "a"), account + (WATCHED to listOf(item("a")))),
-        )
-        assertEquals(
-            Answer.SEND,
-            ListRules.answer(guest(FAVORITES, "a"), account + (WATCHED to listOf(item("a")))),
-        )
+        assertEquals(listOf(mine(WATCHING, "a")), settled(guest(WATCHING, "a")))
+        assertTrue(settled(guest(FAVORITES, "a"), FAVORITES to listOf(item("a/"))).isEmpty())
+        assertTrue(settled(guest(WATCH_LATER, "a"), WATCHED to listOf(item("a"))).isEmpty())
+        assertEquals(listOf(mine(FAVORITES, "a")), settled(guest(FAVORITES, "a"), WATCHED to listOf(item("a"))))
     }
 
-    @Test fun `a guest edit waits rather than push a title off a full list`() {
-        val full = List(FAVORITES.limit) { item("t$it") }
-        assertEquals(Answer.WAIT, ListRules.answer(guest(FAVORITES, "a"), mapOf(FAVORITES to full)))
-        assertEquals(Answer.WAIT, ListRules.answer(guest(FAVORITES, "a"), emptyMap()))
-        assertEquals(Answer.SEND, ListRules.answer(mine(FAVORITES, "a"), mapOf(FAVORITES to full)))
+    @Test fun `guest edits stop at the size of the list instead of pushing titles off it`() {
+        val almost = account(FAVORITES to List(FAVORITES.limit - 1) { item("t$it") })
+        assertEquals(
+            listOf(mine(FAVORITES, "a"), guest(FAVORITES, "b")),
+            ListRules.settle(listOf(guest(FAVORITES, "a"), guest(FAVORITES, "b")), almost, "me"),
+        )
+        assertEquals(listOf(guest(FAVORITES, "a")), ListRules.settle(listOf(guest(FAVORITES, "a")), emptyMap(), "me"))
+    }
+
+    @Test fun `what the viewer did while signed in is never dropped`() {
+        val full = FAVORITES to List(FAVORITES.limit) { item("t$it") }
+        assertEquals(listOf(mine(FAVORITES, "a")), settled(mine(FAVORITES, "a"), full))
+        assertEquals(listOf(mine(DROPPED, "a")), settled(mine(DROPPED, "a"), WATCHED to listOf(item("a"))))
     }
 
     @Test fun `source ids read the same on the phone`() {
