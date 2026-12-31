@@ -49,7 +49,7 @@ tagline: More that plays, and your place kept.
 | 🧩 **Most extensions load** | 114 of the 118 default extensions load now, 77 before. That gives 146 sources instead of 92. The first installation goes on where it stopped instead of starting over. Loading is not the same as playing: some sources are down or refuse some countries. |
 | ⏯️ **Continue Watching** | Films and series never appeared on Home, even with a full history. They do now, with one card per title, at the right episode. The place is the same on your phone and on your TV. |
 | ▶️ **Watch Now** | It starts the film at once, without a page that held one card. The title page opens with Watch Now selected instead of Back. |
-| 💬 **Subtitles** | Online search, translation, timing and style are one press away in the player. |
+| 💬 **Subtitles** | Online search, translation, timing and style are one press away in the player. Remakes get their own: The Lion King of 2019 used to get the subtitles of 1994, which end 24 minutes early. |
 | 🔁 **Dead links** | The player recovers by itself and tries the other links. |
 | 🗣️ **Errors say why** | The title isn't on this source, the site is down, or the link died. Before, everything was "check your connection". |
 | ⚡ **Faster** | On a TV that has seen many titles, Home was ready in 12 seconds instead of 28 in our test on a slowed-down emulator. Long series open sooner, and the app takes less memory after start. |
