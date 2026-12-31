@@ -141,6 +141,9 @@
     var panel = null;
     var pane = null;
     var countdown = null;
+    var skips = [];
+    var skipOn = null;
+    var skipSince = 0;
     var toastTimer = null;
     var tickTimer = null;
     var leaveDialog = null;
@@ -169,7 +172,10 @@
     var playBtn = null;
     View.staticGroup(buttonsEl);
 
-    Dom.add(el, [video, subsEl, busyEl, toastEl, topEl, bottomEl]);
+    var skipBtn = View.button('', skipPart, { icon: 'next', cls: 'pl-skip', fid: 'skip' });
+    skipBtn.style.display = 'none';
+
+    Dom.add(el, [video, subsEl, busyEl, toastEl, topEl, bottomEl, skipBtn]);
     topEl.style.display = 'none';
     bottomEl.style.display = 'none';
     toastEl.style.display = 'none';
@@ -265,6 +271,7 @@
       } else if (focusEl) {
         Nav.focus(focusEl, { pointer: true });
       }
+      refreshSkip();
     }
 
     function hideControls() {
@@ -273,6 +280,37 @@
       topEl.style.display = 'none';
       bottomEl.style.display = 'none';
       el.classList.remove('controls-on');
+      refreshSkip();
+    }
+
+    /* Skipping an opening, a recap or closing titles */
+
+    function skipShown() { return skipBtn.style.display === ''; }
+
+    // On its own for a while, where OK skips. Later it comes and goes with the controls.
+    function refreshSkip() {
+      var part = loadStarted && pendingTarget === null ? Playback.skipAt(skips, position) : null;
+      if (part !== skipOn) {
+        skipOn = part;
+        skipSince = Date.now();
+        if (part) View.setButtonLabel(skipBtn, View.t('player.skip.' + part.kind));
+      }
+      var show = !!part && !countdown && (controlsOn || Date.now() - skipSince < TIMES.skipOffer);
+      if (show !== skipShown()) skipBtn.style.display = show ? '' : 'none';
+      if (panel || pane || countdown || Sozo.Dialog.isOpen()) return;
+      if (show && !controlsOn) {
+        if (Nav.current() !== skipBtn) Nav.focus(skipBtn, { pointer: true });
+      } else if (!show && Nav.current() === skipBtn) {
+        Nav.focus(defaultControl(), { pointer: true });
+      }
+    }
+
+    function skipPart() {
+      if (!skipOn) return;
+      // A second short of the end, so that the file ends by itself and the next episode follows.
+      pendingTarget = duration ? Math.min(skipOn.end, duration - 1) : skipOn.end;
+      commitSeek();
+      refreshSkip();
     }
 
     function refreshPlayBtn() {
@@ -636,6 +674,7 @@
       if (sources === null) { showResolveError({ kind: 'adult' }, null); return; }
       if (!sources.length) { showNoSources(); return; }
       envelope = body;
+      skips = Playback.skips(body);
       refusal = null;
       if (finite(Number(body.duration))) duration = Number(body.duration);
       ladder = Playback.createLadder(sources, Playback.pickStart(sources, store.getSetting('quality.' + provider.id, null)), {
@@ -969,6 +1008,7 @@
       if (finite(video.duration)) duration = video.duration;
       renderCue(cur);
       renderBar();
+      refreshSkip();
     }
 
     function onPlaying() {
@@ -1066,6 +1106,8 @@
       hidePane();
       hideControls();
       unload();
+      skips = [];
+      refreshSkip();
       dropSubtitleRequest();
       cues = null;
       renderCue(0);
@@ -1127,6 +1169,7 @@
       lastCur = -1;
       renderCue(t);
       renderBar();
+      refreshSkip();
       save();
     }
 
@@ -1201,7 +1244,12 @@
       }
       if (!controlsOn) {
         if (a === 'ok') {
-          if (guard.allow('key')) togglePlay();
+          var act = guard.allow('key');
+          if (skipShown()) {
+            if (act) skipPart();
+            return true;
+          }
+          if (act) togglePlay();
           showControls();
           return true;
         }
@@ -1312,6 +1360,7 @@
           }
         }
       }
+      refreshSkip();
       if (controlsOn && wantPlay && !panel && !pane && !Sozo.Dialog.isOpen() && pendingTarget === null && now - lastActivity >= TIMES.hideControls) {
         hideControls();
         el.classList.add('pointer-idle');

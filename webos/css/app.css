@@ -247,6 +247,8 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .pl-bar.is-focus .pl-bar-knob { display: block; }
 .pl-buttons .btn { background: rgba(60,60,60,0.9); }
 .pl-buttons .btn.is-focus { background: #fff; }
+.pl-skip { position: absolute; right: 80px; bottom: 260px; margin: 0; z-index: 5; }
+.player.controls-on .pl-skip { bottom: 480px; }
 .pl-next { position: absolute; right: 80px; bottom: 80px; width: 760px; background: rgba(28,28,28,0.96); border-radius: 20px; padding: 40px; box-sizing: border-box; z-index: 7; }
 .pl-next-title { font-size: 38px; font-weight: 700; margin-bottom: 8px; }
 .pl-next-name { font-size: 30px; color: #c8c8c8; margin-bottom: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

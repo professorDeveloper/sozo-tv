@@ -6,7 +6,7 @@
 
   var TIMES = {
     metadataHls: 20000, metadataFile: 30000, stall: 20000, resolve: 100000, saveEvery: 15000,
-    hideControls: 5000, seekCommit: 450, seekBurst: 700, healthy: 120000, autoNext: 10, subtitle: 15000
+    hideControls: 5000, seekCommit: 450, seekBurst: 700, healthy: 120000, autoNext: 10, subtitle: 15000, skipOffer: 10000
   };
   var MAX_SOURCES = 3;
   var MIN_RESUME = 5;
@@ -299,6 +299,32 @@
     return t < 0 ? 0 : t;
   }
 
+  var SKIPS = ['intro', 'recap', 'outro'];
+  var SKIP_MIN = 5;
+  var SKIP_MAX = 600;
+
+  function mark(v) {
+    return (typeof v === 'number' || (typeof v === 'string' && v)) && isFinite(Number(v)) ? Number(v) : null;
+  }
+
+  // The parts the source marked as an opening, a recap or closing titles.
+  function skips(envelope) {
+    var raw = envelope && envelope.skip;
+    if (!raw || typeof raw !== 'object') return [];
+    return SKIPS.map(function (kind) {
+      var part = raw[kind] || {};
+      return { kind: kind, start: mark(part.start), end: mark(part.end) };
+    }).filter(function (s) {
+      return s.start !== null && s.start >= 0 && s.end !== null && s.end - s.start >= SKIP_MIN && s.end - s.start <= SKIP_MAX;
+    });
+  }
+
+  // The part playing at t, or null. Its last seconds are over before a press could save any.
+  function skipAt(list, t) {
+    for (var i = 0; i < list.length; i++) if (t >= list[i].start && t < list[i].end - 3) return list[i];
+    return null;
+  }
+
   function nextEpisode(episodes, current) {
     if (!current) return null;
     var flat = Sozo.Model.inOrder(episodes);
@@ -314,7 +340,7 @@
     TIMES: TIMES, MAX_SOURCES: MAX_SOURCES, MIN_RESUME: MIN_RESUME,
     eligible: eligible, pickStart: pickStart, engine: engine, hlsConfig: hlsConfig,
     createLadder: createLadder, resumeAt: resumeAt, shouldWrite: shouldWrite,
-    seekStep: seekStep, seekTarget: seekTarget, nextEpisode: nextEpisode
+    seekStep: seekStep, seekTarget: seekTarget, skips: skips, skipAt: skipAt, nextEpisode: nextEpisode
   };
   Sozo.Playback = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
