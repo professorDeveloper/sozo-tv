@@ -100,6 +100,8 @@ class ExtensionParser : BaseParser() {
             prev_page_url = null,
             to = fromIndex + list.size,
             total = all.size,
+            playable = detail.playable,
+            playableReason = detail.playableReason,
         )
     }
 
