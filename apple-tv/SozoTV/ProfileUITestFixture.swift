@@ -139,6 +139,10 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             if let name = input["displayName"] as? String { displayName = name }
             return (200,["user":["id":"fixture-user","username":"sozotester","displayName":displayName,"email":"fixture@example.test"]])
         }
+        if path == "contents/providers", ProcessInfo.processInfo.arguments.contains("--many-phone-sources") {
+            let phone = (1...41).map { ["id":"phone-\($0)","name":"Phone \(String(format: "%02d", $0))","mode":"client"] }
+            return (200,["items":[["id":"fixture","name":"Demo source","mode":"server","category":"movies","lang":"en"]] + phone])
+        }
         if path == "contents/providers" { return (200,["items":[["id":"fixture","name":"Demo source","browseOnly":false,"mode":"server","category":"movies","lang":"en"], ["id":"alternate","name":"Alternate source","mode":"server","category":"anime","lang":"ja"], ["id":"phone-only","name":"Phone only","mode":"client"], ["id":"unavailable","name":"Unavailable source","mode":"server"]]]) }
         if path == "contents/home" {
             if URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "provider" })?.value == "unavailable" { return fail(503,"SOURCE_DOWN","This source is temporarily unavailable.") }

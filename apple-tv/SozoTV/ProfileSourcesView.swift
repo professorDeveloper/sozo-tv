@@ -92,14 +92,13 @@ struct ProfileSourcesView: View {
                     }
                 }.padding(26).sozoContentSurface()
                 if !leftOut.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Label("Not available on Apple TV (\(leftOut.count))", systemImage: "tv.slash").font(.system(size: 24, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Not available on Apple TV (\(leftOut.count))", systemImage: "tv.slash").font(.system(size: 24, weight: .semibold)).padding(.bottom, 10)
                         ForEach(leftOut, id: \.source.id) { entry in
-                            Text("\(Text(SourceCatalog.title(entry.source)).foregroundStyle(.primary)) · \(entry.reason)")
-                                .font(.system(size: 21)).foregroundStyle(.secondary)
+                            LeftOutSource(title: SourceCatalog.title(entry.source), reason: entry.reason)
+                                .accessibilityIdentifier("sources.leftOut.\(entry.source.id)")
                         }
-                    }.padding(26).frame(maxWidth: .infinity, alignment: .leading).sozoContentSurface()
-                        .focusable().accessibilityElement(children: .combine).accessibilityIdentifier("sources.leftOut")
+                    }.padding(26).frame(maxWidth: .infinity, alignment: .leading).sozoContentSurface().focusSection()
                 }
             }.frame(maxWidth: 1540).padding(.horizontal, 70).padding(.vertical, 30).frame(maxWidth: .infinity)
         }.scrollClipDisabled().scrollIndicators(.hidden).background { SozoBackdrop() }.navigationTitle("Sources")
@@ -154,5 +153,19 @@ struct ProfileSourcesView: View {
             }
             checking = nil
         }
+    }
+}
+
+/// Focusable although it does nothing: the remote scrolls only as far as focus can go, and a
+/// build without source scripts lists more sources here than fit on the screen.
+private struct LeftOutSource: View {
+    let title: String
+    let reason: String
+    @FocusState private var focused: Bool
+    var body: some View {
+        Text("\(Text(title).foregroundStyle(.primary)) · \(reason)").font(.system(size: 21)).foregroundStyle(.secondary)
+            .padding(.horizontal, 14).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white.opacity(focused ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 12))
+            .focusable().focused($focused)
     }
 }
