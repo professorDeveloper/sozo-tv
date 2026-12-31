@@ -75,7 +75,7 @@ class WatchPartyActivity : AppCompatActivity() {
         status = label(initialContent.exceptionOrNull()?.let { humanError(it) } ?: getString(R.string.party_intro), 17f); root.addView(status)
         lobby = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val code = EditText(this).apply { hint = getString(R.string.party_code_hint); setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); filters = arrayOf(android.text.InputFilter.LengthFilter(12)); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
-        lobby.addView(code, LinearLayout.LayoutParams(270, 64))
+        lobby.addView(code, LinearLayout.LayoutParams(420, -2))
         lobby.addView(button(getString(R.string.party_join)) { guarded { client.join(code.text.toString()) } })
         lobby.addView(button(getString(R.string.party_create)) { guarded { incomingContent?.let { ensureAllowed(it); client.create(it) } } }.apply { isEnabled = incomingContent != null })
         root.addView(lobby)

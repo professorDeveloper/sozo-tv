@@ -281,6 +281,7 @@ class UpdateActivity : AppCompatActivity() {
         binding.progressView1.progress = clamped.toFloat()
         binding.progressView1.labelText = percentText(clamped)
 
+        if (vm.uiState.value !is UpdateViewModel.UiState.Downloading) return
         binding.bottomSheerCustomTitle.setText(
             if (clamped in 900..999) R.string.update_finishing else R.string.update_downloading
         )
