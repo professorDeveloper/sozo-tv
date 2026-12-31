@@ -6,7 +6,6 @@ import android.os.Bundle
 import com.saikou.sozo_tv.presentation.screens.search.SearchScreen
 import android.util.Log
 import android.view.View
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.widget.ImageViewCompat
 import androidx.activity.addCallback
 import androidx.core.view.isVisible
@@ -53,7 +52,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         model.loadProfile()
         setupNavigation()
         setupBackBehaviour()

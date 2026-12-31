@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.os.Handler
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -11,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.view.ViewGroup
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.google.android.material.card.MaterialCardView
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.SkipIntroOverlayView
@@ -43,11 +45,12 @@ class SkipIntroView(
     private var fadeOutAnimator: ObjectAnimator? = null
     private var manualButtonAnimator: ObjectAnimator? = null
     private var overlayAnimator: ObjectAnimator? = null
+    private var fixedButtonAnimator: ObjectAnimator? = null
     private var isButtonVisible = false
     private var isManualButtonVisible = false
     private var isFixedButtonVisible = false
     private var fixedSkipDone = false
-    private var hideFixedRunnable: Runnable? = null
+    private val fixedSkipOffer = FixedSkipOffer()
     private var isOverlayVisible = false
     private val animationDuration = 400L
     private val showDelay = 500L
@@ -132,11 +135,12 @@ class SkipIntroView(
     }
 
     private fun shouldShowFixedButton(): Boolean {
-        if (fixedSkipDone || isFixedButtonVisible) return false
-        if (currentTimeStamp != null) return false
-        if (isButtonVisible || isManualButtonVisible) return false
-        val position = player.currentPosition
-        return position in FIXED_SKIP_WINDOW_START..FIXED_SKIP_WINDOW_END
+        val free = !fixedSkipDone && currentTimeStamp == null && !isButtonVisible && !isManualButtonVisible
+        return fixedSkipOffer.isOpen(
+            nowMs = SystemClock.elapsedRealtime(),
+            possible = free && player.currentPosition in FIXED_SKIP_WINDOW_START..FIXED_SKIP_WINDOW_END,
+            controlsShown = (controller as? PlayerView)?.isControllerFullyVisible == true,
+        )
     }
 
     private fun showFixedButton() {
@@ -144,10 +148,8 @@ class SkipIntroView(
         isFixedButtonVisible = true
         fixedSkipButton.visibility = View.VISIBLE
         fixedSkipButton.alpha = 0f
-        hideFixedRunnable?.let { handler.removeCallbacks(it) }
-        hideFixedRunnable = Runnable { if (!fixedSkipDone) hideFixedButton() }
-        handler.postDelayed(hideFixedRunnable!!, FIXED_SKIP_VISIBLE_MS)
-        ObjectAnimator.ofFloat(fixedSkipButton, "alpha", 0f, 1f).apply {
+        fixedButtonAnimator?.cancel()
+        fixedButtonAnimator = ObjectAnimator.ofFloat(fixedSkipButton, "alpha", 0f, 1f).apply {
             duration = animationDuration
             interpolator = AccelerateDecelerateInterpolator()
             start()
@@ -158,12 +160,13 @@ class SkipIntroView(
         releaseFocus(fixedSkipButton)
         if (!isFixedButtonVisible && fixedSkipButton.visibility == View.GONE) return
         isFixedButtonVisible = false
-        ObjectAnimator.ofFloat(fixedSkipButton, "alpha", fixedSkipButton.alpha, 0f).apply {
+        fixedButtonAnimator?.cancel()
+        fixedButtonAnimator = ObjectAnimator.ofFloat(fixedSkipButton, "alpha", fixedSkipButton.alpha, 0f).apply {
             duration = animationDuration
             interpolator = AccelerateDecelerateInterpolator()
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    fixedSkipButton.visibility = View.GONE
+                    if (!isFixedButtonVisible) fixedSkipButton.visibility = View.GONE
                 }
             })
             start()
@@ -408,11 +411,11 @@ class SkipIntroView(
         delayedShowRunnable?.let { handler.removeCallbacks(it) }
         autoSkipRunnable?.let { handler.removeCallbacks(it) }
         updateRunnable?.let { handler.removeCallbacks(it) }
-        hideFixedRunnable?.let { handler.removeCallbacks(it) }
         fadeInAnimator?.cancel()
         fadeOutAnimator?.cancel()
         manualButtonAnimator?.cancel()
         overlayAnimator?.cancel()
+        fixedButtonAnimator?.cancel()
         handler.removeCallbacksAndMessages(null)
 
         skipTimeButton.visibility = View.GONE
@@ -430,5 +433,22 @@ class SkipIntroView(
         cleanup()
         skipView?.let { controller.removeView(it) }
         skipView = null
+    }
+}
+
+/**
+ * When the fixed skip is on offer: for a while from the moment it is possible, and again whenever
+ * the player's controls are up, so that an opening that starts late can still be skipped.
+ */
+internal class FixedSkipOffer(private val visibleMs: Long = SkipIntroView.FIXED_SKIP_VISIBLE_MS) {
+    private var since: Long? = null
+
+    fun isOpen(nowMs: Long, possible: Boolean, controlsShown: Boolean): Boolean {
+        if (!possible) {
+            since = null
+            return false
+        }
+        val from = since?.takeUnless { controlsShown } ?: nowMs.also { since = it }
+        return nowMs - from < visibleMs
     }
 }

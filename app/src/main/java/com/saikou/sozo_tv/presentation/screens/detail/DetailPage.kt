@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
@@ -92,6 +93,7 @@ class DetailPage : Fragment(), MovieDetailsAdapter.DetailsInterface {
             val fourItem = details.copy(viewType = MovieDetailsAdapter.DETAILS_ITEM_FOUR)
             currentList.addAll(listOf(headerItem, sectionItem, thirdItem, fourItem))
             detailsAdapter.submitList(currentList)
+            binding.vgvMovieDetails.doOnPreDraw { activity?.reportFullyDrawn() }
             claimFocusToPlay()
         }
 

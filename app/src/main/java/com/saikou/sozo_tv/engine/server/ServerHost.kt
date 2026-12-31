@@ -5,7 +5,9 @@ import com.saikou.sozo_tv.domain.player.HistoryIdentity
 import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.engine.webjs.WebJsRuntime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -204,9 +206,9 @@ class ServerHost(
      * The call asked for page 1 with a size of 100 and used whatever came back,
      * so a long-running series simply stopped at episode 100 with no indication
      * that there was more. The first page reports how many there are; the rest
-     * are fetched in order and appended.
+     * are fetched a few at a time and appended in order.
      */
-    private fun fetchAllEpisodes(bareProvider: String, url: String): String {
+    private suspend fun fetchAllEpisodes(bareProvider: String, url: String): String {
         fun page(n: Int, target: String) = runCatching {
             client.fetch(
                 "/contents/episodes",
@@ -233,11 +235,17 @@ class ServerHost(
         // A cap, because a broken pager reporting thousands of pages must not
         // turn one screen into a thousand requests.
         val last = minOf(totalPages, MAX_EPISODE_PAGES)
-        for (n in 2..last) {
-            val body = page(n, target).getOrNull() ?: break
-            val arr = parseObject(body).optJSONArray("episodes") ?: break
-            if (arr.length() == 0) break
-            for (i in 0 until arr.length()) merged.put(arr.opt(i))
+        for (some in (2..last).chunked(EPISODE_PAGES_AT_ONCE)) {
+            val pages = coroutineScope {
+                some.map { n ->
+                    async(Dispatchers.IO) {
+                        page(n, target).getOrNull()?.let { parseObject(it).optJSONArray("episodes") }
+                    }
+                }.awaitAll()
+            }
+            val whole = pages.takeWhile { it != null && it.length() > 0 }
+            whole.forEach { arr -> for (i in 0 until arr!!.length()) merged.put(arr.opt(i)) }
+            if (whole.size < pages.size) break
         }
         if (last < totalPages) {
             android.util.Log.w(
@@ -580,6 +588,7 @@ class ServerHost(
     private companion object {
         const val EPISODE_PAGE_SIZE = 100
         const val MAX_EPISODE_PAGES = 30
+        const val EPISODE_PAGES_AT_ONCE = 4
         const val MAX_REMEMBERED_EPISODES = 2000
         /** Some providers list a dozen voices; more than this would hold the episode up. */
         const val MAX_LANGS = 6

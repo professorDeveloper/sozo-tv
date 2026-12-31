@@ -7,6 +7,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.saikou.sozo_tv.engine.server.ApisozoClient
+import com.saikou.sozo_tv.utils.refreshSozoUserAgent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -79,6 +80,7 @@ class WebJsRuntime(
         if (ready) return@withContext
         val loaded = CompletableDeferred<Unit>()
         val wv = WebView(context)
+        refreshSozoUserAgent(context)
         // This WebView only ever executes JS - it is never attached to a view hierarchy, so it
         // needs no GPU surface. Asking for one is what killed the app: on a device whose driver
         // reports no ES 3.1 (the TV emulator, and weak TV GPUs), eglCreateContext fails and
