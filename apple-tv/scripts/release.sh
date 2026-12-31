@@ -89,7 +89,7 @@ if [ "$SOZO_TV_BUILD_NUMBER" = auto ]; then
     sozo_resolved="$SOZO_TV_BUILD_NUMBER_FALLBACK"
   fi
   SOZO_TV_BUILD_NUMBER="$sozo_resolved"
-  if ! printf '%s' "$SOZO_TV_BUILD_NUMBER" | grep -Eq '^[1-9][0-9]{0,3}$'; then
+  if ! grep -Eq '^[1-9][0-9]{0,3}$' <<< "$SOZO_TV_BUILD_NUMBER"; then
     echo "Resolved build number $SOZO_TV_BUILD_NUMBER is outside 1–9999" >&2; exit 1
   fi
 fi

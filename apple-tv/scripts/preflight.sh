@@ -34,13 +34,13 @@ done
 want TELEGRAM_BOT_TOKEN 'Telegram notification (repository secret)'
 want TELEGRAM_CHAT_IDS 'Comma-separated Telegram chat ids (repository secret)'
 
-if [ -n "${APPLE_TV_TEAM_ID:-}" ] && ! printf '%s' "$APPLE_TV_TEAM_ID" | grep -Eq '^[A-Z0-9]{10}$'; then
+if [ -n "${APPLE_TV_TEAM_ID:-}" ] && ! grep -Eq '^[A-Z0-9]{10}$' <<< "$APPLE_TV_TEAM_ID"; then
   row INVALID APPLE_TV_TEAM_ID 'Secret: must be 10 uppercase letters or digits'; sozo_failed=1
 fi
-if ! printf '%s' "${SOZO_TV_VERSION:-}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "${SOZO_TV_VERSION:-}"; then
   row INVALID version 'Input: three-part marketing version, e.g. 1.0.0'; sozo_failed=1
 fi
-if [ -n "$sozo_build" ] && [ "$sozo_build" != auto ] && ! printf '%s' "$sozo_build" | grep -Eq '^[1-9][0-9]{0,3}$'; then
+if [ -n "$sozo_build" ] && [ "$sozo_build" != auto ] && ! grep -Eq '^[1-9][0-9]{0,3}$' <<< "$sozo_build"; then
   row INVALID build_number 'Input: empty/auto, or 1–9999'; sozo_failed=1
 fi
 if [ -n "$sozo_group" ] && [ "$sozo_upload" != true ]; then
