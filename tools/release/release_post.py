@@ -104,7 +104,10 @@ def changes(log):
             continue
         if re.match(r"(?i)^sozo(?: tv)?\s+v?\d", area):
             area = "Highlights"
-        out.append((area or "Improvements", text[:1].upper() + text[1:], pr))
+        area, text = area or "Improvements", text[:1].upper() + text[1:]
+        # Work pushed in several commits under one subject is one change.
+        if not any(item[:2] == (area, text) for item in out):
+            out.append((area, text, pr))
     return out
 
 

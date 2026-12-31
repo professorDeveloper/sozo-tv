@@ -65,6 +65,10 @@ class LogTest(Folder):
         items = post.changes(post.parse_log(record("CI: faster (#1)", files=[".github/a.yml"])))
         self.assertEqual(post.words("1.2.3", "", items, fallback="T"), ("T", [post.GENERIC]))
 
+    def test_a_subject_used_for_several_commits_is_one_change(self):
+        log = post.parse_log(record("Player: Bigger text") + record("Add icons") + record("Add icons"))
+        self.assertEqual(post.changes(log), [("Improvements", "Add icons", None), ("Player", "Bigger text", None)])
+
     @unittest.skipUnless(shutil.which("git"), "no git")
     def test_from_a_real_repository(self):
         def git(*args):
