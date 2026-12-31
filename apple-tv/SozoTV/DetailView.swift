@@ -23,6 +23,7 @@ struct DetailView: View {
     @State private var favorite: Bool?
     @State private var pendingRetry: (episode: Episode, source: VideoSource?, positionMs: Int64?)?
     @State private var playingSource: VideoSource?
+    @State private var ladder: PlaybackLadder?
     @State private var primaryFocused = false
     @FocusState private var focus: DetailFocus?
     private enum DetailFocus: Hashable { case primary, episode(Int) }
@@ -129,14 +130,12 @@ struct DetailView: View {
                 run { await playNextEpisode() }
             }
         }) { item in
-            TVPlayerView(item: item, changeSource: { position in
-                if let position, position.isFinite, position >= 0, position < Double(Int64.max) / 1000 {
-                    sourceSwitchPositionMs = Int64(position * 1000)
-                }
+            PlaybackStage(item: item, changeSource: { position in
+                if let ms = PlaybackPosition.milliseconds(position) { sourceSwitchPositionMs = ms }
                 reopenSourcePicker = true; playback = nil
             },
-                         nextEpisode: canPlayNextEpisode ? { pendingNextEpisode = true; playback = nil } : nil,
-                         retry: retryAction(for: item)).ignoresSafeArea()
+                          nextEpisode: canPlayNextEpisode ? { pendingNextEpisode = true; playback = nil } : nil,
+                          retry: retry, recover: recover).ignoresSafeArea()
         }
         .sheet(isPresented: $showingSources) {
             VStack(alignment: .leading, spacing: 24) {
@@ -166,15 +165,35 @@ struct DetailView: View {
         }
     }
     /// Resolves again rather than replaying the URL, because signed links expire.
-    private func retryAction(for item: PlaybackItem) -> ((Double?) -> Void)? {
-        guard let episode = selectedEpisode else { return nil }
-        let source = playingSource
-        return { position in
-            var positionMs = item.history?.positionMs
-            if let position, position.isFinite, position >= 0, position < Double(Int64.max) / 1000 { positionMs = Int64(position * 1000) }
-            pendingRetry = (episode, source, positionMs)
-            playback = nil
+    private func retry(_ item: PlaybackItem, at position: Double?) {
+        if let episode = selectedEpisode {
+            pendingRetry = (episode, playingSource, PlaybackPosition.milliseconds(position) ?? item.history?.positionMs)
         }
+        playback = nil
+    }
+    /// Finds the next link while the player stays on screen. The error is shown only when
+    /// this one has nothing left to try.
+    private func recover(_ item: PlaybackItem, from trouble: PlaybackTrouble) async -> PlaybackRecovery {
+        let scope = session.profileScopeIdentity
+        guard playback?.id == item.id, let failed = playingSource, let episode = selectedEpisode, var ladder else { return .failed(reason: nil) }
+        var step = ladder.next(after: failed, failure: trouble.failure, playedSeconds: trouble.playedSeconds)
+        var reason: String?
+        if step == .resolveAgain {
+            do {
+                let found = try await links(for: episode, fresh: true)
+                guard !Task.isCancelled, session.profileScopeIdentity == scope, playback?.id == item.id else { return .failed(reason: nil) }
+                adopt(found, for: episode)
+                step = ladder.adopt(found.playable, after: failed)
+            } catch { reason = error.localizedDescription; step = .giveUp }
+        }
+        self.ladder = ladder
+        guard case .play(let source) = step else { return .failed(reason: reason) }
+        sourceSwitchPositionMs = PlaybackPosition.milliseconds(trouble.position) ?? item.history?.positionMs
+        guard var next = playbackItem(source) else { return .failed(reason: reason) }
+        next.id = item.id; next.attempt = item.attempt + 1; next.autoPlay = trouble.wantsPlay ?? item.autoPlay
+        next.notice = "The last link did not play. Now trying: \(source.quality ?? "another link")"
+        playingSource = source
+        return .play(next)
     }
     private var primaryEpisodeID: Episode.ID? {
         let resumed = EpisodeCatalog.resumedEpisode(in: episodeList, number: resume?.episodeNumber, index: resume?.episodeIndex)
@@ -277,25 +296,10 @@ struct DetailView: View {
         if failed != nil { sourceSwitchPositionMs = positionMs } else if !choosingSource { sourceSwitchPositionMs = nil }
         defer { resolving = false }
         do {
-            let envelope: MediaEnvelope
-            if !isSerial && !movieSources.isEmpty {
-                if failed != nil || choosingSource {
-                    await refreshMovieSources()
-                    guard current(scope) else { return }
-                }
-                envelope = MediaEnvelope(videoUrl: nil, type: nil, headers: movieHeaders, videoSources: movieSources, subtitles: movieSubtitles)
-            } else {
-                guard let ref = episode.mediaRef, !ref.isEmpty else { throw APIError.noPlayableSource }
-                envelope = try await content().media(ref)
-            }
+            let found = try await links(for: episode, fresh: failed != nil || choosingSource)
             guard current(scope) else { return }
-            let options = envelope.playbackSources
-            hasExternalSubtitles = !(envelope.subtitles ?? []).isEmpty
-            let preferences = HouseholdProfileSettings(scope: scope)
-            let eligible = PlaybackSourcePolicy.constrained(options, maximumHeight: preferences.maximumHeight, dataSaver: preferences.preferredPeakBitRate > 0)
-            let playable = PlaybackSourcePolicy.preferred(eligible, quality: UserDefaults.standard.string(forKey: choiceKey))
-            guard !playable.isEmpty else { error = "This source did not provide an Apple TV compatible stream. Embedded web pages, DASH and torrents cannot play here. Try another source or adjust your maximum quality setting."; return }
-            candidates = playable; candidateHeaders = envelope.headers ?? [:]; candidateSubtitles = envelope.subtitles ?? []; selectedEpisode = episode
+            adopt(found, for: episode)
+            let playable = found.playable
             let same = failed.flatMap { failed in
                 playable.first { $0.videoUrl == failed.videoUrl } ?? playable.first { $0.quality == failed.quality && $0.type == failed.type }
             }
@@ -309,14 +313,38 @@ struct DetailView: View {
             self.error = error.localizedDescription
         }
     }
+    private struct Links { let playable: [VideoSource]; let headers: [String: String]; let subtitles: [SubtitleTrack] }
     private func content() async throws -> SourceContent {
         SourceContent(source: try await SourceDirectory.shared.source(provider, for: session.profileScopeIdentity, from: session), server: session)
+    }
+    /// The links this Apple TV can open, best first, or the reason there is none.
+    private func links(for episode: Episode, fresh: Bool) async throws -> Links {
+        let envelope: MediaEnvelope
+        let ownRef = episodeList.first?.mediaRef?.isEmpty == false
+        if !isSerial && !movieSources.isEmpty && (!ownRef || !PlaybackSourcePolicy.unique(movieSources).isEmpty) {
+            if fresh { await refreshMovieSources(); try Task.checkCancellation() }
+            envelope = MediaEnvelope(videoUrl: nil, type: nil, headers: movieHeaders, videoSources: movieSources, subtitles: movieSubtitles)
+        } else {
+            guard let ref = episode.mediaRef, !ref.isEmpty else { throw APIError.noPlayableSource }
+            envelope = try await content().media(ref)
+        }
+        let options = envelope.playbackSources
+        let preferences = HouseholdProfileSettings(scope: session.profileScopeIdentity)
+        let eligible = PlaybackSourcePolicy.constrained(options, maximumHeight: preferences.maximumHeight, dataSaver: preferences.preferredPeakBitRate > 0)
+        guard !eligible.isEmpty else {
+            throw SourceFailure(reason: PlaybackSourcePolicy.unique(options).isEmpty ? PlaybackSourcePolicy.unplayableReason(options) : "Every link for this title is above your maximum quality setting.")
+        }
+        return Links(playable: PlaybackSourcePolicy.preferred(eligible, quality: UserDefaults.standard.string(forKey: choiceKey)), headers: envelope.headers ?? [:], subtitles: envelope.subtitles ?? [])
+    }
+    private func adopt(_ links: Links, for episode: Episode) {
+        candidates = links.playable; candidateHeaders = links.headers; candidateSubtitles = links.subtitles
+        hasExternalSubtitles = !links.subtitles.isEmpty; selectedEpisode = episode
     }
     /// A film's links come with the first episode page; fetch it again so a retry gets fresh ones.
     private func refreshMovieSources() async {
         let scope = session.profileScopeIdentity
-        guard let value = try? await content().episodes(url, page: 1),
-              current(scope), let sources = value.movieEnvelope.videoSources, !sources.isEmpty else { return }
+        guard let value = try? await content().episodes(url, page: 1), !Task.isCancelled, session.profileScopeIdentity == scope,
+              let sources = value.movieEnvelope.videoSources, !sources.isEmpty else { return }
         let movie = value.movieEnvelope
         movieSources = sources; movieSubtitles = movie.subtitles ?? []; movieHeaders = movie.headers ?? [:]
     }
@@ -340,9 +368,13 @@ struct DetailView: View {
         await resolve(next)
     }
     private func start(_ source: VideoSource) {
-        guard let stream = PlaybackSourcePolicy.playableURL(source.videoUrl, type: source.type) else { return }
-        playingSource = source
+        guard let item = playbackItem(source) else { return }
+        playingSource = source; ladder = PlaybackLadder(links: candidates)
+        playback = item
+    }
+    private func playbackItem(_ source: VideoSource) -> PlaybackItem? {
+        guard let stream = PlaybackSourcePolicy.playableURL(source.videoUrl, type: source.type) else { return nil }
         let playbackTitle = isSerial ? title + " · " + (selectedEpisode?.label ?? "Episode") : title
-        playback = PlaybackItem(url: stream, title: playbackTitle, headers: PlaybackSourcePolicy.headers(base: candidateHeaders, source: source.headers ?? [:]), history: PlaybackHistoryContext(provider: provider, contentUrl: url, title: title, thumbnail: detail?.thumbnail ?? card.thumbnail, isSerial: isSerial, episodeIndex: selectedEpisode.flatMap { selected in episodeList.firstIndex(where: { $0.id == selected.id }) }, episodeNumber: selectedEpisode?.episode, positionMs: sourceSwitchPositionMs ?? resumePosition(for: selectedEpisode)), subtitles: candidateSubtitles)
+        return PlaybackItem(url: stream, title: playbackTitle, headers: PlaybackSourcePolicy.headers(base: candidateHeaders, source: source.headers ?? [:]), history: PlaybackHistoryContext(provider: provider, contentUrl: url, title: title, thumbnail: detail?.thumbnail ?? card.thumbnail, isSerial: isSerial, episodeIndex: selectedEpisode.flatMap { selected in episodeList.firstIndex(where: { $0.id == selected.id }) }, episodeNumber: selectedEpisode?.episode, positionMs: sourceSwitchPositionMs ?? resumePosition(for: selectedEpisode)), subtitles: candidateSubtitles)
     }
 }

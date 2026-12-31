@@ -176,6 +176,9 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             return (200,["episodes":episodes,"totalPages":2])
         }
         if path == "contents/media", ProcessInfo.processInfo.arguments.contains("--native-detail-playback") {
+            if ProcessInfo.processInfo.arguments.contains("--broken-first-link") {
+                return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/missing.mp4","type":"mp4"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])
+            }
             return (200,["videoSources":[["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]],"subtitles":[["label":"English","file":"http://127.0.0.1:38657/captions.vtt"]]])
         }
         if path == "contents/media", rich { return (200,["videoSources":[["quality":"Embed","videoUrl":"https://fixture.invalid/e/not-video","type":"iframe"],["quality":"720p","videoUrl":"https://fixture.invalid/720.mp4","type":"mp4"],["quality":"1080p","videoUrl":"https://fixture.invalid/1080.mp4","type":"mp4"]]]) }

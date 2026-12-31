@@ -2,12 +2,42 @@ import AVKit
 import SwiftUI
 
 struct PlaybackItem: Identifiable {
-    let id = UUID()
+    var id = UUID()
+    /// Which link of the same title this is: 0, then one more for each automatic switch.
+    var attempt = 0
     let url: URL
     let title: String
     let headers: [String: String]
     var history: PlaybackHistoryContext? = nil
     var subtitles: [SubtitleTrack] = []
+    /// nil follows the profile's setting.
+    var autoPlay: Bool? = nil
+    var notice: String? = nil
+}
+
+/// How a link that stopped working was dealt with.
+enum PlaybackRecovery { case play(PlaybackItem), failed(reason: String?) }
+
+/// Keeps one player on screen while the link behind it changes.
+struct PlaybackStage: View {
+    @State private var item: PlaybackItem
+    private let changeSource: (Double?) -> Void
+    private let nextEpisode: (() -> Void)?
+    private let retry: (PlaybackItem, Double?) -> Void
+    private let recover: (PlaybackItem, PlaybackTrouble) async -> PlaybackRecovery
+
+    init(item: PlaybackItem, changeSource: @escaping (Double?) -> Void, nextEpisode: (() -> Void)?, retry: @escaping (PlaybackItem, Double?) -> Void, recover: @escaping (PlaybackItem, PlaybackTrouble) async -> PlaybackRecovery) {
+        _item = State(initialValue: item)
+        self.changeSource = changeSource; self.nextEpisode = nextEpisode; self.retry = retry; self.recover = recover
+    }
+    var body: some View {
+        let item = item
+        TVPlayerView(item: item, changeSource: changeSource, nextEpisode: nextEpisode,
+                     retry: { retry(item, $0) },
+                     recover: { await recover(item, $0) },
+                     replace: { self.item = $0 })
+            .id(item.attempt)
+    }
 }
 
 struct TVPlayerView: UIViewControllerRepresentable {
@@ -17,8 +47,10 @@ struct TVPlayerView: UIViewControllerRepresentable {
     var changeSource: ((Double?) -> Void)? = nil
     var nextEpisode: (() -> Void)? = nil
     var retry: ((Double?) -> Void)? = nil
+    var recover: ((PlaybackTrouble) async -> PlaybackRecovery)? = nil
+    var replace: ((PlaybackItem) -> Void)? = nil
 
-    func makeCoordinator() -> Coordinator { Coordinator(session: session, history: item.history, close: { dismiss() }, changeSource: changeSource, nextEpisode: nextEpisode, retry: retry, item: item) }
+    func makeCoordinator() -> Coordinator { Coordinator(session: session, history: item.history, close: { dismiss() }, changeSource: changeSource, nextEpisode: nextEpisode, retry: retry, recover: recover, replace: replace, item: item) }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let asset: AVURLAsset
@@ -53,7 +85,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
         controller.view.accessibilityIdentifier = "player.surface"
         controller.delegate = context.coordinator
         controller.player = AVPlayer(playerItem: playerItem)
-        context.coordinator.attach(controller.player!, controller: controller, autoPlay: settings.autoPlay)
+        context.coordinator.attach(controller.player!, controller: controller, autoPlay: item.autoPlay ?? settings.autoPlay)
         return controller
     }
 
@@ -75,6 +107,8 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private let changeSource: ((Double?) -> Void)?
         private let nextEpisode: (() -> Void)?
         private let retry: ((Double?) -> Void)?
+        private let recover: ((PlaybackTrouble) async -> PlaybackRecovery)?
+        private let replace: ((PlaybackItem) -> Void)?
         private let item: PlaybackItem
         var playlistLoader: RelayedPlaylistLoader?
         #if DEBUG
@@ -90,6 +124,10 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private var previousLegibleOption: AVMediaSelectionOption?
         private var nextPromptPresented = false
         private var hintTask: Task<Void, Never>?
+        private var hint: UILabel?
+        private var recovery: Task<Void, Never>?
+        private var resumeTarget: Double?
+        private var wantsPlay: Bool?
         private weak var controller: AVPlayerViewController?
         private var lifecycleObservers: [NSObjectProtocol] = []
         private var startupTimeout: Task<Void, Never>?
@@ -112,9 +150,10 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private var pending: [String: Any]?
         private var saving = false
 
-        init(session: SessionStore, history: PlaybackHistoryContext?, close: @escaping () -> Void, changeSource: ((Double?) -> Void)?, nextEpisode: (() -> Void)?, retry: ((Double?) -> Void)?, item: PlaybackItem) {
+        init(session: SessionStore, history: PlaybackHistoryContext?, close: @escaping () -> Void, changeSource: ((Double?) -> Void)?, nextEpisode: (() -> Void)?, retry: ((Double?) -> Void)?, recover: ((PlaybackTrouble) async -> PlaybackRecovery)?, replace: ((PlaybackItem) -> Void)?, item: PlaybackItem) {
             self.close = close; self.changeSource = changeSource
             self.nextEpisode = nextEpisode; self.retry = retry; self.item = item
+            self.recover = recover; self.replace = replace
             self.session = session; self.history = history
             scope = session.profileScopeIdentity; revision = session.revision
             super.init()
@@ -185,20 +224,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 subtitleBottom = bottom
                 NSLayoutConstraint.activate([captions.centerXAnchor.constraint(equalTo: overlay.centerXAnchor), bottom, captions.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8)])
                 subtitleLabel = captions
-                let hint = UILabel()
-                hint.text = "Select: playback controls  ·  Play/Pause: pause or resume"
-                hint.font = .systemFont(ofSize: 22, weight: .medium)
-                hint.textColor = .white
-                hint.backgroundColor = UIColor.black.withAlphaComponent(0.65)
-                hint.layer.cornerRadius = 12; hint.clipsToBounds = true
-                hint.translatesAutoresizingMaskIntoConstraints = false
-                overlay.addSubview(hint)
-                NSLayoutConstraint.activate([hint.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 84), hint.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 50), hint.heightAnchor.constraint(equalToConstant: 48)])
-                hintTask = Task { [weak hint] in
-                    try? await Task.sleep(for: .seconds(7))
-                    guard !Task.isCancelled else { return }
-                    hint?.removeFromSuperview()
-                }
+                showHint(item.notice ?? "Select: playback controls  ·  Play/Pause: pause or resume", for: 7)
             }
             startupTimeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(35))
@@ -258,6 +284,15 @@ struct TVPlayerView: UIViewControllerRepresentable {
                     self?.lastLogTime = ProcessInfo.processInfo.systemUptime
                 }
             })
+            lifecycleObservers.append(NotificationCenter.default.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { [weak self] note in
+                // A stream that breaks also drops the rate to 0; only a request says what the viewer wants.
+                guard note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason == .setRateCalled,
+                      let rate = (note.object as? AVPlayer)?.rate else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, !self.failurePresented else { return }
+                    self.wantsPlay = rate > 0
+                }
+            })
             timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, change in
                 guard change.newValue == .playing else { return }
                 Task { @MainActor [weak self] in self?.stallTimeout?.cancel(); self?.stallTimeout = nil }
@@ -274,6 +309,28 @@ struct TVPlayerView: UIViewControllerRepresentable {
             coordinator.addCoordinatedAnimations({ [weak self] in
                 self?.subtitleLabel?.superview?.layoutIfNeeded()
             }, completion: nil)
+        }
+        private func showHint(_ text: String, for seconds: Double?) {
+            hintTask?.cancel(); hintTask = nil
+            hint?.removeFromSuperview()
+            guard let overlay = controller?.contentOverlayView else { return }
+            let label = UILabel()
+            label.text = text
+            label.font = .systemFont(ofSize: 22, weight: .medium)
+            label.textColor = .white
+            label.backgroundColor = UIColor.black.withAlphaComponent(0.65)
+            label.layer.cornerRadius = 12; label.clipsToBounds = true
+            label.accessibilityIdentifier = "player.hint"
+            label.translatesAutoresizingMaskIntoConstraints = false
+            overlay.addSubview(label)
+            NSLayoutConstraint.activate([label.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 84), label.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 50), label.heightAnchor.constraint(equalToConstant: 48)])
+            hint = label
+            guard let seconds else { return }
+            hintTask = Task { [weak label] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled else { return }
+                label?.removeFromSuperview()
+            }
         }
         private func selectSubtitle(_ track: SubtitleTrack?) {
             subtitleTask?.cancel(); cues = []; selectedSubtitle = track?.file
@@ -373,8 +430,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
         }
         private var sourceSwitchPosition: Double? {
             guard let player, didResume || player.currentItem?.status == .readyToPlay else { return nil }
-            let position = player.currentTime().seconds
-            return position.isFinite && position >= 0 ? position : nil
+            return PlaybackPosition.kept(current: player.currentTime().seconds, lastSeen: lastPosition, resumingTo: resumeTarget)
         }
         private func seek(by seconds: Double) {
             guard let player, let item = player.currentItem, item.status == .readyToPlay,
@@ -399,9 +455,11 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 let position = Double(history.positionMs) / 1000
                 if duration.isFinite && position < duration - 1 {
                     guard startupState.becameReady(needsResume: true) == .seek else { return }
+                    resumeTarget = position
                     player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] succeeded in
                         Task { @MainActor [weak self] in
                             guard let self, self.sameScope, let player = self.player else { return }
+                            if succeeded || player.currentItem?.status == .readyToPlay { self.resumeTarget = nil }
                             self.lastPosition = player.currentTime().seconds
                             self.applyStartupAction(self.startupState.resumeCompleted(success: succeeded))
                         }
@@ -491,12 +549,28 @@ struct TVPlayerView: UIViewControllerRepresentable {
             return PlaybackFailure(error: error, logStatus: recent ? lastLogStatus : nil, logComment: recent ? lastLogComment : nil)
         }
         private func showFailure(_ failure: PlaybackFailure) {
-            guard !failurePresented, sameScope, let controller else { return }
-            let position = sourceSwitchPosition
+            guard !failurePresented, sameScope, controller != nil else { return }
+            let trouble = PlaybackTrouble(failure: failure, position: sourceSwitchPosition, playedSeconds: playedSeconds, wantsPlay: wantsPlay)
             failurePresented = true; player?.pause(); startupTimeout?.cancel(); stallTimeout?.cancel()
             enqueueSnapshot()
-            let alert = UIAlertController(title: "Playback unavailable", message: failure.message, preferredStyle: .alert)
-            if failure.isRetryable, let retry {
+            guard let recover, let replace else { presentFailure(trouble, reason: nil); return }
+            showHint("This link did not play. Trying another one…", for: nil)
+            recovery = Task { [weak self] in
+                let outcome = await recover(trouble)
+                guard !Task.isCancelled, let self, self.sameScope else { return }
+                switch outcome {
+                case .play(let next): replace(next)
+                case .failed(let reason):
+                    self.hint?.removeFromSuperview()
+                    self.presentFailure(trouble, reason: reason)
+                }
+            }
+        }
+        private func presentFailure(_ trouble: PlaybackTrouble, reason: String?) {
+            guard let controller else { return }
+            let position = trouble.position
+            let alert = UIAlertController(title: "Playback unavailable", message: reason ?? trouble.failure.message, preferredStyle: .alert)
+            if trouble.failure.isRetryable, let retry {
                 alert.addAction(UIAlertAction(title: "Retry", style: .default) { [weak self] _ in
                     guard let self else { return }
                     if self.sameScope { retry(position) } else { self.close() }
@@ -525,6 +599,8 @@ struct TVPlayerView: UIViewControllerRepresentable {
             startupTimeout?.cancel(); startupTimeout = nil
             stallTimeout?.cancel(); stallTimeout = nil
             hintTask?.cancel(); hintTask = nil
+            hint?.removeFromSuperview(); hint = nil
+            recovery?.cancel(); recovery = nil
             lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
             lifecycleObservers = []; controller = nil
         }

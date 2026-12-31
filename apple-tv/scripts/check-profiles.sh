@@ -50,3 +50,6 @@ swiftc -D SOZO_DEVICE_RESOLVERS SozoTV/Models.swift SozoTV/APIClient.swift SozoT
 
 swiftc -D SOZO_DEVICE_RESOLVERS SozoTV/Models.swift SozoTV/APIClient.swift SozoTV/AuthTransport.swift SozoTV/SessionStore.swift SozoTV/HouseholdProfileSettings.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/ResolverFetch.swift SozoTV/SourceRuntime.swift SozoTV/DeviceResolvers.swift SozoTV/SourceRouting.swift SozoTV/SourceCatalog.swift SozoTV/SourceContent.swift Tests/SourceContent/main.swift -o "$check_dir/content"
 "$check_dir/content"
+
+swiftc SozoTV/Models.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/PlaybackLadder.swift Tests/PlaybackLadder/main.swift -o "$check_dir/ladder"
+"$check_dir/ladder"

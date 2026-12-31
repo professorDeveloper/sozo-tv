@@ -140,6 +140,18 @@ final class PlaybackUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Episode 2 · The crossing'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testBrokenLinkIsReplacedByTheNextOneWithoutTheViewer() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--broken-first-link"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("home.featured"); focusAndSelectButton("detail.episode.0")
+        focusAndSelectButton("detail.source.0")
+        let position = app.staticTexts["player.position"]
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 2 }, object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 25), .completed, "The second link must start by itself: \(app.debugDescription)")
+        XCTAssertFalse(app.alerts["Playback unavailable"].exists)
+    }
+
     func testNextEpisodeSkipsOverlappingEpisodePage() throws {
         continueAfterFailure = false
         app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--next-page-overlap"]
