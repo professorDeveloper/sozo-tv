@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.domain.lists
 
+import com.saikou.sozo_tv.data.remote.lists.ListFolder
 import com.saikou.sozo_tv.data.remote.lists.UserListItem
 import com.saikou.sozo_tv.data.remote.lists.UserListKind
 
@@ -24,6 +25,12 @@ object ListRules {
         !a.isNullOrBlank() && a.trimEnd('/') == b?.trimEnd('/')
 
     fun List<UserListItem>.holds(url: String?): Boolean = any { same(it.contentUrl, url) }
+
+    /** The [items] a folder keeps, in the list's own order. */
+    fun inFolder(items: List<UserListItem>, folder: ListFolder): List<UserListItem> {
+        val kept = folder.items.orEmpty()
+        return items.filter { kept.holds(it.contentUrl) }
+    }
 
     /** [items] of [kind] once [change] has been made. */
     fun apply(kind: UserListKind, items: List<UserListItem>, change: ListChange): List<UserListItem> {
