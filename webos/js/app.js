@@ -139,18 +139,32 @@
     return null;
   };
 
-  app.setProvider = function (id) {
-    var p = app.findProvider(id);
-    if (!p) return;
+  function openSource(p) {
     app.provider = p;
-    app.store.setSetting('provider', id);
     app.topbar.setSource(p.name);
     destroyCurrent();
     open(app.router.reset('home', {}));
+  }
+
+  app.setProvider = function (id) {
+    var p = app.findProvider(id);
+    if (!p) return;
+    app.store.setSetting('provider', id);
+    openSource(p);
   };
 
   function visibleProviders(items, health) {
     return Sozo.Providers.visible(items, health, app.device.able);
+  }
+
+  // The health check and a slow relay answer after the first screen. While the viewer has not touched the
+  // remote, Home still goes to the source they chose, or from a default that is down to one that works.
+  function refreshProviders() {
+    if (!app.liveProviders) return;
+    app.providers = visibleProviders(app.liveProviders, app.health);
+    if (Nav.moves() || !app.router.isRoot() || Sozo.Dialog.isOpen()) return;
+    var best = Sozo.Providers.pick(app.providers, app.store.getSetting('provider', null));
+    if (best && best.id !== app.provider.id) openSource(best);
   }
 
   app.setProviders = function (items, health) {
@@ -259,7 +273,7 @@
       app.api.health(function (herr, health) {
         if (herr) return;
         app.health = health;
-        app.providers = visibleProviders(items, health);
+        refreshProviders();
       });
     }
     attempt();
@@ -278,7 +292,7 @@
     });
     app.device = Sozo.Device.create({
       relay: app.relabel,
-      onChange: function () { if (app.liveProviders) app.providers = visibleProviders(app.liveProviders, app.health); }
+      onChange: refreshProviders
     });
     app.api = app.device.wrap(Sozo.Api.create({ onStatus: function (ok) { setOffline(!ok); } }));
     app.relabel.start();

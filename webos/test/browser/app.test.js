@@ -1106,6 +1106,43 @@ test('a relay that comes up after the first screen adds its sources without movi
   await context.close();
 });
 
+test('a source chosen earlier opens after all when the relay is slow, unless the viewer is already busy', async () => {
+  const at = (page) => page.evaluate(() => window.Sozo.App.provider.id);
+  const idle = await openApp({ userAgent: TV_UA, init: tvService(7000, savedSource('vidapi')) });
+  await waitFocus(idle.page, /Title 5000/);
+  assert.equal(await at(idle.page), 'uzbeklar');
+  await idle.page.waitForFunction(() => window.Sozo.App.provider.id === 'vidapi', null, { timeout: 8000 });
+  await idle.page.waitForSelector('.home .row .card');
+  noErrors(idle.log);
+  await idle.context.close();
+  const busy = await openApp({ userAgent: TV_UA, init: tvService(7000, savedSource('vidapi')) });
+  await waitFocus(busy.page, /Title 5000/);
+  await press(busy.page, 'Enter');
+  await busy.page.waitForSelector('.detail-actions .btn-primary');
+  await busy.page.waitForFunction(() => window.Sozo.App.isVisible('vidapi'), null, { timeout: 8000 });
+  assert.equal(await at(busy.page), 'uzbeklar');
+  assert.equal(await count(busy.page, '.detail'), 1);
+  await busy.context.close();
+});
+
+test('a default source that is down gives way to a working one, but a chosen one stays', async () => {
+  const down = {
+    'providers/health': () => ({ body: { sources: { uzbeklar: { ok: false }, idub: { ok: true } } } }),
+    home: (q) => ({ body: { banner: [], sections: [{ key: 'a', label: 'Row', items: [card(1, { provider: q.get('provider'), title: 'From ' + q.get('provider') })] }] } })
+  };
+  const fresh = await openApp({ routes: down });
+  await waitFocus(fresh.page, /From idub/);
+  assert.equal(await fresh.page.evaluate(() => window.Sozo.App.store.getSetting('provider', null)), null, 'nothing is chosen for the viewer');
+  assert.equal(await fresh.page.evaluate(() => window.Sozo.App.router.depth()), 1);
+  noErrors(fresh.log);
+  await fresh.context.close();
+  const chosen = await openApp({ routes: down, init: savedSource('uzbeklar') });
+  await chosen.page.waitForFunction(() => !!window.Sozo.App.health);
+  await waitFocus(chosen.page, /From uzbeklar/);
+  assert.equal(await chosen.page.evaluate(() => window.Sozo.App.provider.id), 'uzbeklar');
+  await chosen.context.close();
+});
+
 test('a device source fills Home, View all and Detail from its script, through the relay', async () => {
   const script = `var Provider = {
     getHome: function () { return dartFetch({ url: 'https://site.test/home', headers: { Referer: 'https://site.test/' } }).then(function (r) {

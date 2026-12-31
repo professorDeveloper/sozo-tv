@@ -91,10 +91,11 @@
     return healthy.concat(down);
   }
 
+  // The viewer's choice stands even when it is down. The default does not: the list has working sources first.
   function pick(visibleList, savedId) {
     var i;
     for (i = 0; i < visibleList.length; i++) if (visibleList[i].id === savedId) return visibleList[i];
-    for (i = 0; i < visibleList.length; i++) if (visibleList[i].id === DEFAULT_ID) return visibleList[i];
+    for (i = 0; i < visibleList.length; i++) if (visibleList[i].id === DEFAULT_ID && visibleList[i].health !== 'down') return visibleList[i];
     return visibleList[0] || null;
   }
 

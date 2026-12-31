@@ -56,6 +56,10 @@ test('pick prefers the saved provider, then the default, then the first', () => 
   assert.equal(Providers.pick(v, 'gone').id, 'uzbeklar');
   assert.equal(Providers.pick([{ id: 'idub' }], null).id, 'idub');
   assert.equal(Providers.pick([], null), null);
+  const down = [{ id: 'idub', health: 'unknown' }, { id: 'uzbeklar', health: 'down' }];
+  assert.equal(Providers.pick(down, null).id, 'idub', 'a default that is down gives way');
+  assert.equal(Providers.pick(down, 'uzbeklar').id, 'uzbeklar', 'a choice does not');
+  assert.equal(Providers.pick(down.slice(1), null).id, 'uzbeklar');
 });
 
 test('vidapi keeps search, view-all and related off', () => {
