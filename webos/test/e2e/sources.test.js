@@ -60,9 +60,9 @@ test('every offered source ends in playback or a clear choice', { skip: process.
         await travelTo(page, () => document.querySelector('.home .row .card'));
         const title = (await L.focusInfo(page)).text.slice(0, 40);
         await key(page, K.ok);
-        await page.waitForFunction(() => document.querySelector('.detail-actions .btn-primary') || document.querySelector('.detail .status-error') || /Could not load/.test((document.querySelector('.detail-episodes') || {}).textContent || ''), null, { timeout: 100000 });
+        await page.waitForFunction(() => document.querySelector('.detail-actions .btn-primary') || document.querySelector('.detail .status-error') || document.querySelector('.detail-inline:not(.detail-loading)'), null, { timeout: 100000 });
         if (!(await page.evaluate(() => !!document.querySelector('.detail-actions .btn-primary')))) {
-          st.diagnostic(id + ': detail offers no Play for "' + title + '"');
+          st.diagnostic(id + ': detail offers no Play for "' + title + '": ' + await page.evaluate(() => (document.querySelector('.detail-inline, .detail .status-error') || {}).textContent));
           await shot(page, 'src-' + id + '-detail');
           return;
         }
