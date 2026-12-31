@@ -93,11 +93,11 @@ class AnilistScreen : Fragment() {
         val message = when {
             state.loading && state.entries.isEmpty() -> null
             connection is AnilistConnection.NotConnected -> getString(R.string.anilist_connect_on_phone)
-            state.error != null && state.entries.isEmpty() -> state.error
+            state.error != null && state.entries.isEmpty() -> getString(state.error)
             state.visible.isEmpty() && state.entries.isEmpty() ->
                 getString(R.string.anilist_library_empty)
             state.visible.isEmpty() ->
-                getString(R.string.anilist_status_empty, state.status.label)
+                getString(R.string.anilist_status_empty, getString(state.status.label))
             else -> null
         }
 

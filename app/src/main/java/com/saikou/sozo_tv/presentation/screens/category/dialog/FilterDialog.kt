@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.fragment.app.DialogFragment
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.FilterDialogBinding
+import com.saikou.sozo_tv.domain.model.MySpinnerItem
 import com.saikou.sozo_tv.presentation.screens.category.CustomSpinnerAdapter
 import com.saikou.sozo_tv.utils.LocalData
 import com.skydoves.powerspinner.IconSpinnerItem
@@ -40,33 +41,27 @@ class FilterDialog : DialogFragment() {
         selectedSort = arguments?.getString("selectedSort")
         selectedYear = arguments?.getString("selectedYear")
         selectedRating = arguments?.getString("avgScore")
-        if (selectedYear != null) binding.yearFilter.hint = "Selected Year: ${selectedYear}"
-        if (selectedSort != null) binding.sortFilter.hint =
-            "Selected Sort: $selectedSort"
+        selectedYear?.let { binding.yearFilter.hint = it }
+        selectedSort?.let { binding.sortFilter.hint = LocalData.sortLabel(requireContext(), it) }
+        val sorts = LocalData.mediaSortList.map { MySpinnerItem(LocalData.sortLabel(requireContext(), it)) }
         // Land initial D-pad focus on the Sort spinner, not the close (X) which is the first
         // focusable descendant and would dismiss the dialog on an immediate DPAD_CENTER.
         binding.sortFilter.post { binding.sortFilter.requestFocus() }
         binding.sortFilter.apply {
             setSpinnerAdapter(CustomSpinnerAdapter(-1, this).apply {
                 this.setOnSpinnerItemSelectedListen {
-                    binding.sortFilter.hint = "Sort: ${it.title}"
+                    binding.sortFilter.hint = it.title
                     // The picker shows a label; the API takes the raw enum.
-                    selectedSort = LocalData.sortValue(it.title.toString())
+                    selectedSort = LocalData.mediaSortList.getOrNull(sorts.indexOf(it))
                 }
-                var findIndex = -1
-                val selectedLabel = selectedSort?.toString()?.let(LocalData::sortLabel)
-                LocalData.sortSpinner.onEachIndexed { index, mySpinnerItem ->
-                    if (selectedLabel == mySpinnerItem.title) {
-                        findIndex = index
-                    }
-                }
+                val findIndex = LocalData.mediaSortList.indexOf(selectedSort)
                 if (findIndex != -1) {
                     notifyItemSelected(findIndex)
                 }
             })
 
             setItems(
-                LocalData.sortSpinner
+                sorts
             )
             setOnSpinnerItemSelectedListener<IconSpinnerItem> { _, _, _, item ->
             }
@@ -76,7 +71,7 @@ class FilterDialog : DialogFragment() {
             setSpinnerAdapter(CustomSpinnerAdapter(-1, this).apply {
                 this.setOnSpinnerItemSelectedListen {
                     selectedYear = it.title
-                    binding.yearFilter.hint = "Selected Year: ${it.title}"
+                    binding.yearFilter.hint = it.title
                 }
                 var ggIndex = -1
                 LocalData.years.onEachIndexed { index, mySpinnerItem ->
@@ -114,8 +109,8 @@ class FilterDialog : DialogFragment() {
             selectedSort = null
             selectedYear = null
             selectedRating = ""
-            binding.sortFilter.hint = "Select Sort"
-            binding.yearFilter.hint = "Select Year"
+            binding.sortFilter.setHint(R.string.choose_sort)
+            binding.yearFilter.setHint(R.string.choose_year)
             binding.sortFilter.clearSelectedItem()
             binding.yearFilter.clearSelectedItem()
             binding.sliderRating.value = 1f

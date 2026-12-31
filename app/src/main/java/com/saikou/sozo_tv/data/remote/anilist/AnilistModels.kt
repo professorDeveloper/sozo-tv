@@ -1,5 +1,8 @@
 package com.saikou.sozo_tv.data.remote.anilist
 
+import androidx.annotation.StringRes
+import com.saikou.sozo_tv.R
+
 data class AnilistViewer(
     val id: Int,
     val name: String,
@@ -104,13 +107,13 @@ data class AnilistSaveResult(
     val status: String,
 )
 
-enum class AnilistStatus(val value: String, val label: String) {
-    CURRENT("CURRENT", "Watching"),
-    REPEATING("REPEATING", "Rewatching"),
-    PLANNING("PLANNING", "Planning"),
-    COMPLETED("COMPLETED", "Completed"),
-    PAUSED("PAUSED", "Paused"),
-    DROPPED("DROPPED", "Dropped");
+enum class AnilistStatus(val value: String, @StringRes val label: Int) {
+    CURRENT("CURRENT", R.string.list_watching),
+    REPEATING("REPEATING", R.string.anilist_rewatching),
+    PLANNING("PLANNING", R.string.anilist_planning),
+    COMPLETED("COMPLETED", R.string.list_watched),
+    PAUSED("PAUSED", R.string.anilist_paused),
+    DROPPED("DROPPED", R.string.list_dropped);
 
     companion object {
         fun fromValue(value: String?): AnilistStatus? = entries.firstOrNull { it.value == value }

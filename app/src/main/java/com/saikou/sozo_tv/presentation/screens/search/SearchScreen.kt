@@ -258,7 +258,7 @@ class SearchScreen : Fragment() {
                     if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                         if (isTV) {
                             binding.voiceListeningOverlay.listeningTxt.text =
-                                "Microphone not available"
+                                getString(R.string.voice_error_permission)
                             showVoiceOverlay(true)
                             hideVoiceOverlayAfter(2000)
                         } else {
@@ -293,7 +293,7 @@ class SearchScreen : Fragment() {
                         performSearchImmediate(spokenText)
 
                         binding.voiceListeningOverlay.listeningTxt.text =
-                            "Searching for: $spokenText"
+                            getString(R.string.voice_searching_for, spokenText)
                         showVoiceOverlay(true)
                         hideVoiceOverlayAfter(1500)
                     } else {
@@ -358,7 +358,7 @@ class SearchScreen : Fragment() {
                     RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
                     Locale.getDefault().toLanguageTag(),
                 )
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say something to search...")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.voice_prompt))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
 
@@ -392,7 +392,7 @@ class SearchScreen : Fragment() {
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say something to search...")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.voice_prompt))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
 
@@ -533,12 +533,14 @@ class SearchScreen : Fragment() {
         val progress = model.searchProgress.value
         // One line, because the header is a single ellipsized row: the old
         // phrasing wrapped and then truncated mid-word.
-        val scope = if (model.loading.value) {
-            "searching ${progress.answered}…"
+        return if (model.loading.value) {
+            getString(R.string.search_heading_running, query, count, progress.answered)
         } else {
-            "${progress.sourcesWithResults}/${progress.answered} sources"
+            getString(
+                R.string.search_heading_done,
+                query, count, progress.sourcesWithResults, progress.answered,
+            )
         }
-        return "\"$query\" · $count results · $scope"
     }
 
     private fun setupRecyclerView() {
@@ -584,7 +586,7 @@ class SearchScreen : Fragment() {
             } else {
                 Toast.makeText(
                     requireContext(),
-                    "“$title” not found on the selected source. Open Sources to pick a provider.",
+                    getString(R.string.search_not_on_source, title),
                     Toast.LENGTH_LONG,
                 ).show()
             }
@@ -604,8 +606,9 @@ class SearchScreen : Fragment() {
     private fun setupSearchScopeToggle() {
         binding.searchScopeToggle.setOnClickListener {
             searchAllSources = !searchAllSources
-            binding.searchScopeToggle.text =
-                if (searchAllSources) "All sources" else "This source"
+            binding.searchScopeToggle.setText(
+                if (searchAllSources) R.string.search_scope_all_sources else R.string.this_source
+            )
             // Re-run the text already on screen so flipping the scope shows its
             // effect immediately instead of waiting for the next keystroke.
             val current = lastSearchQuery.ifEmpty { binding.searchEdt.text?.toString().orEmpty() }
@@ -623,9 +626,9 @@ class SearchScreen : Fragment() {
             searchAdapter.setQueryText(q)
             binding.recommendationsTitle.visibility = View.VISIBLE
             binding.recommendationsTitle.text = if (searchAllSources) {
-                "\"$query\" · searching all sources…"
+                getString(R.string.search_heading_started, query)
             } else {
-                "Results for \"$query\""
+                getString(R.string.search_results_for, query)
             }
         }
     }

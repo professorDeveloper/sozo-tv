@@ -8,6 +8,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListUpdateCallback
@@ -219,11 +220,7 @@ class SourceAdapter(
             // For our own server catalog, surface the delivery mode (Cloud / Hybrid / Local)
             // instead of the raw "server" group so the three flavours are distinguishable.
             val groupLabel = if (p.group == ExtGroup.SERVER) {
-                when (p.mode) {
-                    "server" -> "Cloud"
-                    "hybrid" -> "Hybrid"
-                    else -> "Local"
-                }
+                itemView.context.getString(sourceModeLabel(p.mode) ?: R.string.source_mode_local)
             } else p.group
             val anilistLabel = "AniList ID".takeIf { p.id in anilistSources() }
             meta.text = listOfNotNull(groupLabel, p.lang, p.repo, anilistLabel)
@@ -242,6 +239,15 @@ class SourceAdapter(
     }
 
     companion object {
+        /** How our own catalogue delivers a source; null for a mode this app does not know. */
+        @StringRes
+        fun sourceModeLabel(mode: String?): Int? = when (mode) {
+            "server" -> R.string.source_mode_cloud
+            "hybrid" -> R.string.source_mode_hybrid
+            "client" -> R.string.source_mode_local
+            else -> null
+        }
+
         private const val TYPE_HEADER = 0
         private const val TYPE_PROVIDER = 1
     }

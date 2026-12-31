@@ -27,6 +27,7 @@ import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.extensions.ShortcodeRegistry
 import com.saikou.sozo_tv.databinding.SourceScreenBinding
 import com.saikou.sozo_tv.presentation.screens.link.ExtensionLinkDialog
+import com.saikou.sozo_tv.utils.humanError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,7 +180,7 @@ class SourceScreen : Fragment() {
         repoChips.clear()
         keys.forEach { key ->
             val label = when {
-                key == null -> "All"
+                key == null -> getString(R.string.source_filter_all)
                 server -> modeLabel(key)
                 else -> key
             }
@@ -213,12 +214,8 @@ class SourceScreen : Fragment() {
     }
 
     /** Friendly label for a server provider's delivery mode. */
-    private fun modeLabel(mode: String): String = when (mode) {
-        "server" -> "Cloud"
-        "hybrid" -> "Hybrid"
-        "client" -> "Local"
-        else -> mode.replaceFirstChar { it.uppercase() }
-    }
+    private fun modeLabel(mode: String): String =
+        SourceAdapter.sourceModeLabel(mode)?.let(::getString) ?: mode.replaceFirstChar { it.uppercase() }
 
     private fun addChip(
         container: LinearLayout,
@@ -363,7 +360,7 @@ class SourceScreen : Fragment() {
                 }
             }
             progressVisible = false
-            loadError = result.exceptionOrNull()?.message
+            loadError = result.exceptionOrNull()?.let { requireContext().humanError(it) }
             failedPluginsText = describeFailedPlugins(group)
             adapter.submit(result.getOrDefault(emptyList()), engine.getActiveProvider())
             renderRepoChips()
@@ -522,7 +519,7 @@ class SourceScreen : Fragment() {
             // here is stale until the reload below has had its say.
             emptyInstalls.clear()
             updated.onFailure {
-                toast(getString(R.string.sources_update_failed, it.message ?: "unknown error"))
+                toast(getString(R.string.sources_update_failed, requireContext().humanError(it)))
             }.onSuccess {
                 toast(
                     if (it > 0) resources.getQuantityString(R.plurals.sources_updated, it, it)
