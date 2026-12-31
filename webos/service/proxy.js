@@ -246,6 +246,9 @@ function afterRedirect(send, status, from, to) {
   return { headers: headers, range: send.range, method: keepBody || send.method === 'HEAD' ? send.method : undefined, body: keepBody ? send.body : undefined };
 }
 
+// Before Node 13 a connection cut half way ends like a whole answer.
+function cutOff(up) { return up.complete === false; }
+
 function sendPlaylist(up, res, finalUrl, wrap, first) {
   var chunks = [first];
   var size = first.length;
@@ -258,6 +261,7 @@ function sendPlaylist(up, res, finalUrl, wrap, first) {
   });
   up.on('end', function () {
     if (dead) return;
+    if (cutOff(up)) { res.writeHead(502); res.end(); return; }
     var body = rewritePlaylist(Buffer.concat(chunks).toString('utf8'), finalUrl, wrap);
     res.writeHead(200, { 'Content-Type': PLAYLIST, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-cache' });
     res.end(body);
@@ -270,10 +274,11 @@ function sendMedia(up, res, type, first) {
   var h = { 'Content-Type': type, 'Access-Control-Allow-Origin': '*' };
   ['content-length', 'content-range', 'accept-ranges'].forEach(function (k) { if (up.headers[k]) h[k] = up.headers[k]; });
   res.writeHead(up.statusCode, h);
+  up.on('end', function () { if (cutOff(up)) res.destroy(); else res.end(); });
   if (res.write(first) === false) {
-    res.once('drain', function () { up.pipe(res); });
+    res.once('drain', function () { up.pipe(res, { end: false }); });
   } else {
-    up.pipe(res);
+    up.pipe(res, { end: false });
   }
 }
 
@@ -492,8 +497,7 @@ function readText(up, bodiless, max, cb) {
     if (size > max) { finish(new Error('too large')); return; }
     chunks.push(c);
   });
-  // Before Node 13 a connection cut half way ends like a whole answer.
-  src.on('end', function () { finish(up.complete === false ? new Error('cut off') : null); });
+  src.on('end', function () { finish(cutOff(up) ? new Error('cut off') : null); });
   src.on('error', function (e) { finish(e); });
 }
 
@@ -555,7 +559,12 @@ function handle(req, res, token, wrap, policy, limits) {
       return;
     }
     if (up.statusCode >= 400) { up.resume(); res.writeHead(up.statusCode); res.end(); return; }
-    up.on('error', function () { if (!res.headersSent) res.writeHead(502); res.end(); });
+    // Once the length is sent only a closed connection tells the player; it would wait for the rest otherwise.
+    up.on('error', function () {
+      if (res.headersSent) { res.destroy(); return; }
+      res.writeHead(502);
+      res.end();
+    });
     var got = false;
     up.once('data', function (first) {
       got = true;

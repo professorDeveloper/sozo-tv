@@ -606,3 +606,23 @@ test('relay /f: a page cut off half way is a failure, not a short page', async (
     });
   });
 });
+
+test('relay: a segment cut off half way ends the player\'s connection, and a cut playlist is a failure', async () => {
+  const up = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Length': '5000' });
+    res.write(req.url === '/seg' ? TS : '#EXTM3U\n#EXTINF:6,\nseg0.html\n');
+    setTimeout(() => res.socket.destroy(), 30);
+  });
+  const port = await listen(up);
+  const relay = await startRelay({ allowPrivate: true });
+  const get = (p) => fetch('http://127.0.0.1:' + relay.port + '/' + relay.token + '/p?u=' + encodeURIComponent('http://127.0.0.1:' + port + p), { signal: AbortSignal.timeout(3000) });
+  try {
+    const seg = await get('/seg');
+    assert.equal(seg.status, 200);
+    await assert.rejects(seg.arrayBuffer(), (e) => e.name !== 'TimeoutError');
+    assert.equal((await get('/list')).status, 502);
+  } finally {
+    relay.server.close();
+    up.close();
+  }
+});
