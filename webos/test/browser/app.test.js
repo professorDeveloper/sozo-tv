@@ -1072,3 +1072,24 @@ test('a smaller window scales the 1920 canvas and stays navigable', async () => 
   await waitFocus(page, /Title 1/);
   await context.close();
 });
+
+test('when a source answers with a reason, Home and the episode list show it', async () => {
+  const home = await openApp({ routes: { home: () => ({ status: 502, body: { message: 'uzbeklar: the site is closed for repairs until Monday' } }) } });
+  await home.page.waitForSelector('.status-error', { timeout: 12000 });
+  assert.equal(await home.page.textContent('.status-reason'), 'The source said: The site is closed for repairs until Monday');
+  assert.equal(await hasText(home.page, 'The source could not open this'), true);
+  await shot(home.page, 'reason-home');
+  await home.context.close();
+  const list = await openApp({ locale: 'uz-UZ', routes: { episodes: () => ({ status: 502, body: { message: 'This film was taken down by its owner.' } }) } });
+  await onHome(list.page);
+  await press(list.page, 'Enter');
+  await list.page.waitForSelector('.detail-inline .status-reason', { timeout: 12000 });
+  assert.equal(await list.page.textContent('.status-reason'), 'Manba javobi: This film was taken down by its owner.');
+  await shot(list.page, 'reason-episodes');
+  await list.context.close();
+  const plain = await openApp({ routes: { home: () => ({ status: 502, body: { message: 'Bad gateway' } }) } });
+  await plain.page.waitForSelector('.status-error', { timeout: 12000 });
+  assert.equal(await count(plain.page, '.status-reason'), 0);
+  assert.equal(await hasText(plain.page, 'Temporarily unavailable'), true);
+  await plain.context.close();
+});

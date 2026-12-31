@@ -43,7 +43,12 @@
     var key = Sozo.Api.errorKey(err);
     var body = t(key + '.m');
     if (key === 'err.rate' && err && err.retryAfter) body = t('err.rateWait.m', { s: err.retryAfter });
-    return { title: t(key + '.t'), body: body };
+    return { title: t(key + '.t'), body: body, reason: reasonLine(err) };
+  }
+
+  // What the source itself said, or null when it gave no reason.
+  function reasonLine(err) {
+    return err && err.reason ? h('div', 'status-reason', t('err.reason', { text: err.reason })) : null;
   }
 
   // actions always starts with Retry when retry is given. extra: more buttons after it.
@@ -55,6 +60,7 @@
     return h('div', 'status status-error', [
       h('div', 'status-title', m.title),
       h('div', 'status-text', m.body),
+      m.reason,
       actions.length ? h('div', 'status-actions', actions) : null
     ]);
   }
@@ -181,7 +187,7 @@
 
   Sozo.View = {
     t: t, button: button, setButtonLabel: setButtonLabel, spinner: spinner, message: message,
-    errorView: errorView, errorMessage: errorMessage, staticGroup: staticGroup, requests: requests,
+    errorView: errorView, errorMessage: errorMessage, reasonLine: reasonLine, staticGroup: staticGroup, requests: requests,
     describeFocus: describeFocus, restoreFocus: restoreFocus, withoutAnimation: withoutAnimation,
     posterCard: posterCard, wideCard: wideCard, moreCard: moreCard, cardTitle: cardTitle, header: header, row: row,
     POSTER: POSTER, WIDE: WIDE

@@ -27,6 +27,7 @@
     var episodes = saved.episodes || [];
     var isSerial = saved.isSerial || false;
     var episodesState = saved.episodesState || 'loading';
+    var episodesError = null;
     var seasonIndex = saved.seasonIndex || 0;
     var pageNext = saved.pageNext || 0;
     var pageTotal = saved.pageTotal || 0;
@@ -215,6 +216,7 @@
       if (episodesState === 'error') {
         episodesSlot.appendChild(h('div', 'detail-inline', [
           h('div', 'status-text', View.t('detail.episodesError')),
+          View.reasonLine(episodesError),
           View.button(View.t('common.retry'), function () {
             Nav.focus(actionsEl.querySelector('.fc'));
             movesAtStart = Nav.moves();
@@ -343,6 +345,7 @@
       reqs.add(app.api.episodes(providerId, url, 1, function (err, body) {
         if (err) {
           episodesState = 'error';
+          episodesError = err;
           renderEpisodes();
           renderActions();
           Nav.ensure();

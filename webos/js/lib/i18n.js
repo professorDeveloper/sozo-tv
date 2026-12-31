@@ -45,6 +45,7 @@
       'err.notFound.t': 'Not found', 'err.notFound.m': 'This title could not be found. It may have been removed.',
       'err.request.t': 'Something went wrong', 'err.request.m': 'The source could not handle this request.',
       'err.unavailable.t': 'Temporarily unavailable', 'err.unavailable.m': 'The source is not responding right now. Try again in a moment.',
+      'err.source.t': 'The source could not open this', 'err.source.m': 'Choose another source, or try again later.', 'err.reason': 'The source said: {text}',
       'err.notAvailable.t': 'Not available', 'err.notAvailable.m': 'This title is not available.',
       'err.generic.t': 'Something went wrong', 'err.generic.m': 'Please try again.'
     },
@@ -90,6 +91,7 @@
       'err.notFound.t': 'Topilmadi', 'err.notFound.m': 'Bu film topilmadi. U olib tashlangan bo\'lishi mumkin.',
       'err.request.t': 'Xatolik yuz berdi', 'err.request.m': "Manba bu so'rovni bajara olmadi.",
       'err.unavailable.t': 'Vaqtincha mavjud emas', 'err.unavailable.m': 'Manba hozir javob bermayapti. Birozdan keyin qayta urining.',
+      'err.source.t': 'Manba buni ocha olmadi', 'err.source.m': 'Boshqa manbani tanlang yoki keyinroq qayta urining.', 'err.reason': 'Manba javobi: {text}',
       'err.notAvailable.t': 'Mavjud emas', 'err.notAvailable.m': 'Bu film mavjud emas.',
       'err.generic.t': 'Xatolik yuz berdi', 'err.generic.m': 'Qayta urining.'
     },
@@ -135,6 +137,7 @@
       'err.notFound.t': 'Не найдено', 'err.notFound.m': 'Этот фильм не найден. Возможно, он удалён.',
       'err.request.t': 'Что-то пошло не так', 'err.request.m': 'Источник не смог обработать этот запрос.',
       'err.unavailable.t': 'Временно недоступно', 'err.unavailable.m': 'Источник сейчас не отвечает. Повторите чуть позже.',
+      'err.source.t': 'Источник не смог это открыть', 'err.source.m': 'Выберите другой источник или повторите позже.', 'err.reason': 'Ответ источника: {text}',
       'err.notAvailable.t': 'Недоступно', 'err.notAvailable.m': 'Этот фильм недоступен.',
       'err.generic.t': 'Что-то пошло не так', 'err.generic.m': 'Повторите попытку.'
     }

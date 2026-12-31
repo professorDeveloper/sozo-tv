@@ -98,6 +98,7 @@
     var hls = null;
     var hasSource = false;
     var ladder = null;
+    var refusal = null;
     var token = 0;
     var failedToken = -1;
     var resolveReq = null;
@@ -529,7 +530,7 @@
       leaveDialog = null;
     }
 
-    function showPane(title, body, buttons) {
+    function showPane(title, body, buttons, reason) {
       closeLeaveDialog();
       hidePane();
       closePanel();
@@ -538,6 +539,7 @@
       pane = h('div', 'pl-pane', h('div', 'status status-error', [
         h('div', 'status-title', title),
         h('div', 'status-text', body),
+        reason,
         h('div', 'status-actions', buttons)
       ]));
       el.appendChild(pane);
@@ -574,7 +576,7 @@
       }
       buttons.push(changeSourceBtn(!retry));
       buttons.push(backBtn());
-      showPane(m.title, m.body, buttons);
+      showPane(m.title, m.body, buttons, m.reason);
     }
 
     function showChooser() {
@@ -588,7 +590,7 @@
         onOk: function () { S.exit(); app.push('sources', {}); }
       });
       items.push({ label: View.t('common.back'), onOk: function () { S.exit(); } });
-      openPanel(View.t('player.failed.t'), View.t('player.failed.m'), items, true);
+      openPanel(View.t('player.failed.t'), View.t('player.failed.m'), items, true, View.reasonLine(refusal));
     }
 
     /* Resolving: film envelope, else /media. Never waits forever. */
@@ -634,6 +636,7 @@
       if (sources === null) { showResolveError({ kind: 'adult' }, null); return; }
       if (!sources.length) { showNoSources(); return; }
       envelope = body;
+      refusal = null;
       if (finite(Number(body.duration))) duration = Number(body.duration);
       ladder = Playback.createLadder(sources, Playback.pickStart(sources, store.getSetting('quality.' + provider.id, null)), {
         env: env, hlsjsAllowed: provider.hlsjs === true, isLive: isLive, canReresolve: true
@@ -882,6 +885,7 @@
         unload();
         setBusy(true, View.t('player.switching'));
         fetchEnvelope(function (err, body) {
+          refusal = err;
           var fresh = err ? null : checkEnvelope(body);
           if (!err && fresh === null) { showResolveError({ kind: 'adult' }, null); return; }
           if (!fresh || !fresh.length) {
