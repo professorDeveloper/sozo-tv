@@ -434,4 +434,24 @@
     <string name="profile_load_failed">Не удалось загрузить профили</string>
     <string name="profile_name_required">Введите имя профиля</string>
     <string name="profile_delete_confirm">Удалить этот профиль и его историю просмотра на ТВ?</string>
+    <string name="my_list">Мой список</string>
+    <string name="list_watching">Смотрю</string>
+    <string name="list_watch_later">Смотреть позже</string>
+    <string name="list_watched">Просмотрено</string>
+    <string name="list_dropped">Брошено</string>
+    <string name="list_add_title">В список</string>
+    <string name="list_empty">В этом списке пока пусто. Добавляйте тайтлы с их страницы.</string>
+    <string name="list_empty_signed_out">Здесь пока пусто. Войдите, чтобы увидеть то, что вы сохранили на телефоне.</string>
+    <string name="list_unreachable">Сейчас нет связи с аккаунтом. Это копия на этом телевизоре.</string>
+    <string name="my_list_add">Добавить в мой список</string>
+    <string name="my_list_remove">Убрать из моего списка</string>
+    <string name="detail_still_loading">Всё ещё загружается. Источник отвечает медленно.</string>
+    <string name="detail_cancel">Отмена</string>
+    <string name="detail_find_elsewhere">Найти в других источниках</string>
+    <string name="detail_trailer">Трейлер</string>
+    <string name="unplayable_title">Этот источник не может воспроизвести этот тайтл</string>
+    <string name="unplayable_moved_to_app">Источник перенёс этот тайтл в своё приложение, так что здесь воспроизводить уже нечего. Возможно, он есть на другом источнике.</string>
+    <string name="unplayable_no_player">Источник показывает этот тайтл, но плеера для него нет. Возможно, он есть на другом источнике.</string>
+    <string name="unplayable_other">Сейчас здесь нечего воспроизвести. Возможно, он есть на другом источнике.</string>
+    <string name="account_delete_hint">Чтобы удалить аккаунт, откройте Sozo на телефоне: Профиль, затем «Удалить аккаунт».</string>
 </resources>

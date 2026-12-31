@@ -405,4 +405,24 @@
     <string name="content_controls_summary">Startseiten-Sender: %1$s \u2022 Erwachsene: %2$s</string>
     <string name="language_section_title">Sprache</string>
     <string name="language_section_hint">Die Sprache, in der Sozo auf diesem Fernseher spricht</string>
+    <string name="my_list">Meine Liste</string>
+    <string name="list_watching">Schaue ich</string>
+    <string name="list_watch_later">Später schauen</string>
+    <string name="list_watched">Gesehen</string>
+    <string name="list_dropped">Abgebrochen</string>
+    <string name="list_add_title">Zur Liste hinzufügen</string>
+    <string name="list_empty">Noch nichts in dieser Liste. Füge Titel auf ihrer Seite hinzu.</string>
+    <string name="list_empty_signed_out">Hier ist noch nichts. Melde dich an, um zu sehen, was du auf dem Handy gespeichert hast.</string>
+    <string name="list_unreachable">Dein Konto ist gerade nicht erreichbar. Das ist die Kopie auf diesem Fernseher.</string>
+    <string name="my_list_add">Zu Meine Liste hinzufügen</string>
+    <string name="my_list_remove">Aus Meine Liste entfernen</string>
+    <string name="detail_still_loading">Lädt noch. Diese Quelle antwortet langsam.</string>
+    <string name="detail_cancel">Abbrechen</string>
+    <string name="detail_find_elsewhere">Andere Quellen finden</string>
+    <string name="detail_trailer">Trailer</string>
+    <string name="unplayable_title">Diese Quelle kann diesen Titel nicht abspielen</string>
+    <string name="unplayable_moved_to_app">Die Quelle hat diesen Titel in ihre eigene App verlegt, hier bleibt nichts zum Abspielen. Eine andere Quelle hat ihn vielleicht noch.</string>
+    <string name="unplayable_no_player">Die Quelle führt diesen Titel, hat aber keinen Player dafür. Eine andere Quelle hat ihn vielleicht.</string>
+    <string name="unplayable_other">Hier gibt es gerade nichts abzuspielen. Eine andere Quelle hat ihn vielleicht noch.</string>
+    <string name="account_delete_hint">Um dein Konto zu löschen, öffne Sozo auf dem Handy: Profil, dann Konto löschen.</string>
 </resources>

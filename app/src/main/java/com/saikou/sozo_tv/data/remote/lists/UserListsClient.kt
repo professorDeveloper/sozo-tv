@@ -36,14 +36,12 @@ private data class RemoveRequest(val contentUrl: String)
 private data class ApiMessage(@SerializedName("message") val message: String?)
 
 /**
- * Transport for `/auth/lists/<kind>` — the TV's FIRST authenticated API surface.
+ * Transport for `/auth/favorites` and `/auth/lists/<kind>`.
  *
- * Until now the device session minted and rotated an access token that nothing
- * ever spent (see DeviceAuthRepository). These lists live on the account, so
- * every call here carries `Authorization: Bearer <access>`, supplied per-request
- * by [tokenProvider] rather than captured once: the token is 15-minute lived and
- * the repository refreshes it transparently, so a cached copy would go stale
- * mid-session.
+ * These lists live on the account, so every call here carries
+ * `Authorization: Bearer <access>`, supplied per-request by [tokenProvider]
+ * rather than captured once: the token is 15-minute lived and the repository
+ * refreshes it transparently, so a cached copy would go stale mid-session.
  *
  * Uses the same `authOkHttp` client as device sign-in — platform TLS, no
  * body logging. The content client trusts any certificate, which must never
@@ -94,7 +92,7 @@ class UserListsClient(
         try {
             val payload = body?.let { gson.toJson(it).toRequestBody(JSON) }
             val builder = Request.Builder()
-                .url("${baseUrl.trimEnd('/')}$PATH/${kind.slug}")
+                .url("${baseUrl.trimEnd('/')}${kind.path}")
                 .tag(ProfileRequestScope::class.java, profile)
                 .addHeader("Authorization", "Bearer $token")
                 .addHeader("Accept", "application/json")
@@ -127,6 +125,5 @@ class UserListsClient(
 
     private companion object {
         val JSON = "application/json; charset=utf-8".toMediaType()
-        const val PATH = "/auth/lists"
     }
 }

@@ -11,17 +11,16 @@ import com.saikou.sozo_tv.data.repository.CharacterBookmarkRepositoryImpl
 import com.saikou.sozo_tv.data.repository.DetailRepositoryImpl
 import com.saikou.sozo_tv.data.repository.HomeRepositoryImpl
 import com.saikou.sozo_tv.data.repository.ImdbHomeRepositoryImpl
-import com.saikou.sozo_tv.data.repository.MovieBookmarkRepositoryImpl
 import com.saikou.sozo_tv.data.repository.ProfileRepositoryImpl
 import com.saikou.sozo_tv.data.repository.SearchRepositoryImpl
 import com.saikou.sozo_tv.data.repository.SharedPrefsSettingsRepository
+import com.saikou.sozo_tv.data.repository.TrailerRepository
 import com.saikou.sozo_tv.data.repository.ViewAllRepositoryImpl
 import com.saikou.sozo_tv.data.repository.WatchHistoryRepositoryImpl
 import com.saikou.sozo_tv.domain.repository.CategoriesRepository
 import com.saikou.sozo_tv.domain.repository.CharacterBookmarkRepository
 import com.saikou.sozo_tv.domain.repository.DetailRepository
 import com.saikou.sozo_tv.domain.repository.HomeRepository
-import com.saikou.sozo_tv.domain.repository.MovieBookmarkRepository
 import com.saikou.sozo_tv.domain.repository.ProfileRepository
 import com.saikou.sozo_tv.domain.repository.SearchRepository
 import com.saikou.sozo_tv.domain.repository.SettingsRepository
@@ -69,9 +68,6 @@ val koinModule = module {
     single<TMDBHomeRepository> {
         ImdbHomeRepositoryImpl(engine = get())
     }
-    single<MovieBookmarkRepository> {
-        MovieBookmarkRepositoryImpl(databases = get())
-    }
 
     single<WatchHistoryRepository> {
         WatchHistoryRepositoryImpl(databases = get())
@@ -90,6 +86,7 @@ val koinModule = module {
     single<DetailRepository> {
         DetailRepositoryImpl(engine = get(), links = get(), sourceRegistry = get())
     }
+    single { TrailerRepository() }
     viewModel { HomeViewModel(repo = get(), imdbRepo = get(), historyRepository = get()) }
     viewModel { TvGardenViewModel(get()) }
     viewModel { EpisodeViewModel(watchHistoryRepository = get()) }
@@ -97,18 +94,21 @@ val koinModule = module {
     viewModel { UpdateViewModel() }
     viewModel { AnilistViewModel(repository = get()) }
     viewModel { ViewAllViewModel(get()) }
-    viewModel { SettingsViewModel(get(), profileRepo = get(), deviceAuth = get(), userLists = get(), historySync = get(), anilist = get(), mal = get(), history = get(), bookmarks = get(), householdProfiles = get()) }
+    viewModel { SettingsViewModel(get(), profileRepo = get(), deviceAuth = get(), userLists = get(), historySync = get(), anilist = get(), mal = get(), history = get(), householdProfiles = get()) }
     viewModel { LiveTvViewModel(dao = get()) }
     viewModel { SplashViewModel(appVersionClient = get()) }
     viewModel { PlayAnimeViewModel(watchHistoryRepository = get(), historySync = get()) }
-    viewModel { DetailViewModel(repo = get(), bookmarkRepo = get()) }
+    viewModel { DetailViewModel(repo = get(), lists = get(), trailers = get()) }
     viewModel { CategoriesViewModel(repo = get()) }
     viewModel { SearchViewModel(repo = get()) }
     viewModel { DeviceLoginViewModel(repo = get()) }
     viewModel { CastDetailViewModel(repo = get(), bookmarkRepo = get()) }
     viewModel {
         BookmarkViewModel(
-            bookmarkRepository = get(),
+            lists = get(),
+            oldBookmarks = get(),
+            profiles = get(),
+            engine = get(),
             characterRepo = get(),
             channelDao = get()
         )

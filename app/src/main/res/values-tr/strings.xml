@@ -405,4 +405,24 @@
     <string name="content_controls_summary">Ana sayfa kanalları: %1$s \u2022 Yetişkin: %2$s</string>
     <string name="language_section_title">Dil</string>
     <string name="language_section_hint">Sozo’nun bu televizyonda konuştuğu dil</string>
+    <string name="my_list">Listem</string>
+    <string name="list_watching">İzliyorum</string>
+    <string name="list_watch_later">Sonra izle</string>
+    <string name="list_watched">İzlendi</string>
+    <string name="list_dropped">Bıraktım</string>
+    <string name="list_add_title">Listeye ekle</string>
+    <string name="list_empty">Bu liste henüz boş. Yapımları kendi sayfalarından ekle.</string>
+    <string name="list_empty_signed_out">Burada henüz bir şey yok. Telefonunda kaydettiklerini görmek için giriş yap.</string>
+    <string name="list_unreachable">Hesabına şu an ulaşılamıyor. Bu, bu televizyondaki kopya.</string>
+    <string name="my_list_add">Listeme ekle</string>
+    <string name="my_list_remove">Listemden çıkar</string>
+    <string name="detail_still_loading">Hâlâ yükleniyor. Bu kaynak yavaş yanıt veriyor.</string>
+    <string name="detail_cancel">İptal</string>
+    <string name="detail_find_elsewhere">Başka kaynak bul</string>
+    <string name="detail_trailer">Fragman</string>
+    <string name="unplayable_title">Bu kaynak bu yapımı oynatamıyor</string>
+    <string name="unplayable_moved_to_app">Kaynak bu yapımı kendi uygulamasına taşımış, burada oynatılacak bir şey kalmamış. Başka bir kaynakta bulunabilir.</string>
+    <string name="unplayable_no_player">Kaynak bu yapımı listeliyor ama bir oynatıcısı yok. Başka bir kaynakta bulunabilir.</string>
+    <string name="unplayable_other">Şu an burada oynatılacak bir şey yok. Başka bir kaynakta bulunabilir.</string>
+    <string name="account_delete_hint">Hesabını silmek için telefonunda Sozo’yu aç: Profil, ardından Hesabı sil.</string>
 </resources>

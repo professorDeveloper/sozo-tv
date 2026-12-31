@@ -444,4 +444,24 @@
     <string name="content_controls_summary">Home Channels: %1$s \u2022 Adult: %2$s</string>
     <string name="language_section_title">Language</string>
     <string name="language_section_hint">The language Sozo speaks on this television</string>
+    <string name="my_list">My List</string>
+    <string name="list_watching">Watching</string>
+    <string name="list_watch_later">Watch later</string>
+    <string name="list_watched">Watched</string>
+    <string name="list_dropped">Dropped</string>
+    <string name="list_add_title">Add to list</string>
+    <string name="list_empty">Nothing in this list yet. Add titles from their page.</string>
+    <string name="list_empty_signed_out">Nothing here yet. Sign in to see what you saved on your phone.</string>
+    <string name="list_unreachable">Your account can’t be reached right now. This is the copy on this TV.</string>
+    <string name="my_list_add">Add to My List</string>
+    <string name="my_list_remove">Remove from My List</string>
+    <string name="detail_still_loading">Still loading. This source is slow to answer.</string>
+    <string name="detail_cancel">Cancel</string>
+    <string name="detail_find_elsewhere">Find other sources</string>
+    <string name="detail_trailer">Trailer</string>
+    <string name="unplayable_title">This source can’t play this title</string>
+    <string name="unplayable_moved_to_app">This source has moved this title into its own app, so there is nothing left here to play. Another source may still have it.</string>
+    <string name="unplayable_no_player">This source lists this title but has no player for it. Another source may still have it.</string>
+    <string name="unplayable_other">There is nothing to play here right now. Another source may still have it.</string>
+    <string name="account_delete_hint">To delete your account, open Sozo on your phone: Profile, then Delete account.</string>
 </resources>
