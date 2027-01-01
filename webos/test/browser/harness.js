@@ -129,7 +129,7 @@ async function openApp(opts) {
     if (url.hostname !== 'apisozo.azamov.me') {
       log.external.push(req.url());
       if (req.resourceType() === 'image') {
-        if (o.brokenImages) return route.abort();
+        if (typeof o.brokenImages === 'function' ? o.brokenImages(req.url()) : o.brokenImages) return route.abort();
         return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="15"><rect width="10" height="15" fill="#355"/></svg>' });
       }
       return answerMedia(route, o.media ? o.media(req.url()) : null);

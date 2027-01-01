@@ -428,6 +428,7 @@
       isWebOS: Sozo.Platform.isWebOS(root.navigator && root.navigator.userAgent),
       onChange: function () { app.device.relayChanged(); }
     });
+    Dom.retryImages(function (url) { return app.relabel.ready() ? app.relabel.wrap(url) : null; });
     app.device = Sozo.Device.create({
       relay: app.relabel,
       onChange: refreshProviders

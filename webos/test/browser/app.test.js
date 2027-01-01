@@ -426,6 +426,32 @@ test('the list of sources does not wait for the health check, which marks it in 
   await context.close();
 });
 
+test('webOS: a poster the TV cannot load itself comes through its relay, and only then', async () => {
+  const { page, log, context } = await openApp({ userAgent: TV_UA, init: tvService(0), brokenImages: (u) => u.startsWith('https://img.test/1') });
+  await onHome(page);
+  await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.id = 'box';
+    document.body.appendChild(box);
+    ['1.jpg', '2.jpg'].forEach((n) => box.appendChild(window.Sozo.Dom.lazyImage('https://img.test/' + n, 'x', 0)));
+  });
+  await page.waitForFunction(() => document.querySelectorAll('#box img.x:not(.is-loading)').length === 2);
+  assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#box img')).map((i) => i.src)), [RELAY + 'p?u=' + encodeURIComponent('https://img.test/1.jpg'), 'https://img.test/2.jpg']);
+  noErrors(log);
+  await context.close();
+});
+
+test('a poster that fails everywhere leaves its placeholder, with no end of tries', async () => {
+  const { page, log, context } = await openApp({ userAgent: TV_UA, init: tvService(0), brokenImages: true });
+  await onHome(page);
+  await page.waitForFunction(() => window.Sozo.App.relabel.ready());
+  await page.evaluate(() => { document.body.appendChild(Object.assign(document.createElement('div'), { id: 'box' })).appendChild(window.Sozo.Dom.lazyImage('https://img.test/zz.jpg', 'x', 0)); });
+  await page.waitForFunction(() => !document.querySelector('#box img'));
+  assert.equal(log.external.filter((u) => u.includes('zz.jpg')).length, 2);
+  noErrors(log);
+  await context.close();
+});
+
 test('a provider the API no longer offers falls back to the default', async () => {
   const { page, context } = await openApp({
     init: () => { localStorage.setItem('sozo.v1.settings', JSON.stringify({ provider: 'thenkiri' })); }
