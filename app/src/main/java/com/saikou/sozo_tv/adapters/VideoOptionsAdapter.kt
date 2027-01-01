@@ -22,7 +22,6 @@ class VideoOptionsAdapter(
 
         fun bind(videoOption: VideoOption, position: Int) = with(binding) {
             tvResolution.text = root.context.givenName(videoOption.resolution)
-            tvAudioType.text = videoOption.audioType.name
             tvFansub.text = videoOption.fansub
             tvFansub.isVisible = videoOption.fansub.isNotBlank()
             tvQuality.text = root.context.givenName(videoOption.quality)

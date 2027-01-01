@@ -637,4 +637,7 @@
     <string name="state_finished">Показ окончен</string>
     <string name="state_cancelled">Отменено</string>
     <string name="state_hiatus">Перерыв в выпуске</string>
+    <string name="voice_subtitled">С субтитрами</string>
+    <string name="voice_dubbed">В озвучке</string>
+    <string name="voice_other">Другая версия</string>
 </resources>

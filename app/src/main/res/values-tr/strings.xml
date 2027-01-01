@@ -622,4 +622,7 @@
     <string name="state_finished">Yayını bitti</string>
     <string name="state_cancelled">İptal edildi</string>
     <string name="state_hiatus">Ara verildi</string>
+    <string name="voice_subtitled">Altyazılı</string>
+    <string name="voice_dubbed">Dublajlı</string>
+    <string name="voice_other">Diğer sürüm</string>
 </resources>

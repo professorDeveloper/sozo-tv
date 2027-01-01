@@ -117,6 +117,8 @@ class ExtensionParser : BaseParser() {
             total = all.size,
             playable = detail.playable,
             playableReason = detail.playableReason,
+            voices = detail.voices.map { it.key to it.episodes.size },
+            voice = detail.voice,
         )
     }
 

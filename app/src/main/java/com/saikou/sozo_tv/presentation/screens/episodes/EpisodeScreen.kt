@@ -11,6 +11,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AnimationUtils
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -32,6 +33,7 @@ import com.saikou.sozo_tv.domain.detail.Unplayable
 import com.saikou.sozo_tv.domain.player.EpisodeSpot
 import com.saikou.sozo_tv.domain.player.HistoryShelf
 import com.saikou.sozo_tv.parser.models.Data
+import com.saikou.sozo_tv.parser.models.EpisodeData
 import com.saikou.sozo_tv.parser.models.Part
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import com.saikou.sozo_tv.parser.models.ShowResponse
@@ -58,6 +60,8 @@ class EpisodeScreen : Fragment() {
     private val args: EpisodeScreenArgs by navArgs()
     private val adapter = SeriesPageAdapter()
     private val categoriesAdapter = EpisodeTabAdapter()
+    private val voicesAdapter = EpisodeTabAdapter()
+    private var voices: List<Pair<String, Int>> = emptyList()
     private var currentMedia: ShowResponse? = null
     private var mediaObserved = false
 
@@ -84,6 +88,7 @@ class EpisodeScreen : Fragment() {
     override fun onDestroyView() {
         binding.topContainer.adapter = null
         binding.tabRv.adapter = null
+        binding.voiceRv.adapter = null
         _binding = null
         super.onDestroyView()
     }
@@ -148,6 +153,8 @@ class EpisodeScreen : Fragment() {
         binding.topContainer.autoFitColumns(itemWidthDp = 210, min = 3, max = 7)
         binding.topContainer.adapter = adapter
         binding.tabRv.adapter = categoriesAdapter
+        voicesAdapter.setFocusedItemListener { _, index -> changeVoice(index) }
+        binding.voiceRv.adapter = voicesAdapter
         // "Wrong Title?" search removed — the exact selected media is loaded directly.
         binding.wrongTitleContainer.gone()
     }
@@ -171,6 +178,7 @@ class EpisodeScreen : Fragment() {
                     binding.placeHolder.root.gone()
                     binding.topContainer.gone()
                     binding.tabRv.gone()
+                    binding.voiceRv.gone()
                     binding.loadingLayout.visible()
                     binding.loadingText.text = getString(R.string.media_is_loading)
                 }
@@ -237,7 +245,7 @@ class EpisodeScreen : Fragment() {
                     binding.loadingText.text = getString(R.string.episodes_are_loading)
                     // The grid stays while the viewer is on the tabs above it. Anywhere else it
                     // would be one part swapped for another under them.
-                    if (!binding.tabRv.hasFocus() || !binding.topContainer.isVisible) {
+                    if (!onTabs() || !binding.topContainer.isVisible) {
                         binding.loadingLayout.visible()
                         binding.topContainer.gone()
                     }
@@ -250,6 +258,7 @@ class EpisodeScreen : Fragment() {
                         openEpisode(episodes.single(), 0, leave = true)
                         return@observe
                     }
+                    bindVoices(result.data)
                     val lastPage = result.data.last_page ?: 1
                     if (lastPage <= 1) binding.tabRv.gone()
                     else bindPartTabs(lastPage, result.data.total)
@@ -274,6 +283,31 @@ class EpisodeScreen : Fragment() {
         }
     }
 
+    private fun onTabs() = binding.tabRv.hasFocus() || binding.voiceRv.hasFocus()
+
+    private fun bindVoices(data: EpisodeData) {
+        binding.voiceRv.isVisible = data.voices.size > 1
+        if (voices != data.voices) {
+            voices = data.voices
+            voicesAdapter.submitList(voices.mapTo(ArrayList()) { (key, count) ->
+                Part("${getString(voiceWord(key))} · $count", 0)
+            })
+        }
+        val current = voices.indexOfFirst { it.first == data.voice }
+        voicesAdapter.setSelectedPosition(current)
+        if (current >= 0 && !binding.voiceRv.hasFocus()) binding.voiceRv.setSelectedPosition(current)
+    }
+
+    /** The other list, from about the same episode on. */
+    private fun changeVoice(index: Int) {
+        val link = currentMedia?.link ?: return
+        val (provider, url) = ExtensionParser.decodeLink(link) ?: return
+        engine.voices.choose(provider, url, voices.getOrNull(index)?.first ?: return)
+        opened = null
+        val part = viewModel.part.coerceAtLeast(0)
+        showPart(part, EpisodeSpot(part, null, binding.topContainer.selectedPosition))
+    }
+
     private fun retryPart() = showPart(viewModel.part.coerceAtLeast(0), landing)
 
     /**
@@ -288,7 +322,7 @@ class EpisodeScreen : Fragment() {
         landingKnown = true
         val moved = landedAt != RecyclerView.NO_POSITION && binding.topContainer.selectedPosition != landedAt
         when {
-            !first && (spot == landing || opened == null || moved || binding.tabRv.hasFocus()) -> return
+            !first && (spot == landing || opened == null || moved || onTabs()) -> return
             viewModel.part < 0 || (spot != null && spot.part != viewModel.part) ->
                 showPart(spot?.part ?: 0, spot)
             else -> {
@@ -309,7 +343,7 @@ class EpisodeScreen : Fragment() {
         val index = landing?.indexIn(episodes) ?: 0
         landedAt = index
         b.topContainer.setSelectedPosition(index)
-        if (b.tabRv.hasFocus()) return
+        if (onTabs()) return
         b.topContainer.post { _binding?.topContainer?.requestFocus() }
     }
 
@@ -400,4 +434,11 @@ class EpisodeScreen : Fragment() {
         b.placeHolder.placeHolderBtn.requestFocus()
     }
 
+}
+
+@StringRes
+internal fun voiceWord(key: String): Int = when (key) {
+    "sub" -> R.string.voice_subtitled
+    "dub" -> R.string.voice_dubbed
+    else -> R.string.voice_other
 }

@@ -47,20 +47,6 @@
                 android:textSize="@dimen/tv_text_subtitle"
                 tools:text="1080p" />
 
-            <TextView
-                android:id="@+id/tv_audio_type"
-            android:duplicateParentState="true"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/badge_audio_type_solid"
-                android:fontFamily="sans-serif-medium"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
-                android:textColor="@android:color/white"
-                android:textSize="@dimen/tv_text_label"
-                tools:text="SUB" />
-
         </LinearLayout>
 
         <LinearLayout

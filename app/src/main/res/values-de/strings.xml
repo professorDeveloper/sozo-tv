@@ -622,4 +622,7 @@
     <string name="state_finished">Ausstrahlung beendet</string>
     <string name="state_cancelled">Abgebrochen</string>
     <string name="state_hiatus">Pausiert</string>
+    <string name="voice_subtitled">Mit Untertiteln</string>
+    <string name="voice_dubbed">Synchronisiert</string>
+    <string name="voice_other">Andere Fassung</string>
 </resources>

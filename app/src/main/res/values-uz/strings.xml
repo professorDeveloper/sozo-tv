@@ -623,4 +623,7 @@
     <string name="state_finished">Namoyishi tugagan</string>
     <string name="state_cancelled">Bekor qilingan</string>
     <string name="state_hiatus">Tanaffusda</string>
+    <string name="voice_subtitled">Subtitrli</string>
+    <string name="voice_dubbed">Dublyaj</string>
+    <string name="voice_other">Boshqa variant</string>
 </resources>

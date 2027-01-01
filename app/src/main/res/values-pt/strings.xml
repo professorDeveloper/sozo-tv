@@ -629,4 +629,7 @@
     <string name="state_finished">Exibição encerrada</string>
     <string name="state_cancelled">Cancelado</string>
     <string name="state_hiatus">Em pausa</string>
+    <string name="voice_subtitled">Legendado</string>
+    <string name="voice_dubbed">Dublado</string>
+    <string name="voice_other">Outra versão</string>
 </resources>

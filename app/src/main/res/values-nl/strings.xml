@@ -622,4 +622,7 @@
     <string name="state_finished">Uitzending afgelopen</string>
     <string name="state_cancelled">Geannuleerd</string>
     <string name="state_hiatus">Gepauzeerd</string>
+    <string name="voice_subtitled">Ondertiteld</string>
+    <string name="voice_dubbed">Nagesynchroniseerd</string>
+    <string name="voice_other">Andere versie</string>
 </resources>

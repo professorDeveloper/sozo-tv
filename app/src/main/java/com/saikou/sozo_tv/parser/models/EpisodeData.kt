@@ -16,6 +16,9 @@ data class EpisodeData(
     /** False when the source has nothing to play for this title; [playableReason] says why. */
     val playable: Boolean = true,
     val playableReason: String? = null,
+    /** The lists to choose from, by key with their lengths, and the one [data] is from. */
+    val voices: List<Pair<String, Int>> = emptyList(),
+    val voice: String? = null,
 )
 
 

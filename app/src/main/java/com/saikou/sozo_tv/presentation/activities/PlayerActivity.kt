@@ -13,6 +13,7 @@ import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionContentRegistry
+import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.databinding.ActivityPlayerBinding
@@ -88,6 +89,9 @@ class PlayerActivity : AppCompatActivity() {
         val saved = HistoryEpisodes.Opening(
             session, intent.getIntExtra("page", -1), intent.getIntExtra("epIndex", -1),
         )
+        ExtensionParser.decodeLink(link)?.let { (provider, url) ->
+            ExtensionParser.decodeLink(session)?.let { ExtensionEngine.shared.voices.follow(provider, url, it.second) }
+        }
         val next = intent.getIntExtra(EXTRA_NEXT, 0).takeIf { it > 0 }
         if (next == null && !HistoryIdentity.needsLookup(session, intent.getBooleanExtra("isSeries", true))) {
             playHistory(navController, saved)

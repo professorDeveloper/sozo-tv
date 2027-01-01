@@ -531,6 +531,7 @@ class PluginHost(private val appContext: Context) {
         val api = apiByName(providerName) ?: throw AppFailure(R.string.error_source_missing, "CloudStream provider '$providerName' is unavailable")
         val resp = api.load(url) ?: throw AppFailure(R.string.error_title_load, "${api.name}: the provider returned no details")
         val episodes = JSONArray()
+        var voices: VoiceLists<Episode>? = null
         var isSerial = false
         when (resp) {
             is TvSeriesLoadResponse -> {
@@ -539,8 +540,8 @@ class PluginHost(private val appContext: Context) {
             }
             is AnimeLoadResponse -> {
                 isSerial = true
-                val list = resp.episodes.values.maxByOrNull { it.size } ?: emptyList()
-                list.forEachIndexed { i, e -> episodes.put(episodeJson(e, i)) }
+                voices = VoiceLists(resp.episodes)
+                voices.default?.second?.forEachIndexed { i, e -> episodes.put(episodeJson(e, i)) }
             }
             is MovieLoadResponse -> {
                 // dataUrl is what loadLinks() expects; fall back to the page url
@@ -615,6 +616,15 @@ class PluginHost(private val appContext: Context) {
             put("cast", cast)
             put("related", related)
             put("episodes", episodes)
+            voices?.takeIf { it.lists.size > 1 }?.let { spoken ->
+                put("voice", spoken.default?.first)
+                put("voices", JSONArray().apply {
+                    spoken.lists.forEach { (key, list) ->
+                        put(JSONObject().put("key", key)
+                            .put("episodes", JSONArray().apply { list.forEachIndexed { i, e -> put(episodeJson(e, i)) } }))
+                    }
+                })
+            }
         }.toString()
     }
 

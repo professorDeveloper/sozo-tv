@@ -622,4 +622,7 @@
     <string name="state_finished">Penayangan selesai</string>
     <string name="state_cancelled">Dibatalkan</string>
     <string name="state_hiatus">Ditunda</string>
+    <string name="voice_subtitled">Dengan subtitle</string>
+    <string name="voice_dubbed">Sulih suara</string>
+    <string name="voice_other">Versi lain</string>
 </resources>

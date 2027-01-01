@@ -613,4 +613,7 @@
     <string name="state_finished">Finished airing</string>
     <string name="state_cancelled">Cancelled</string>
     <string name="state_hiatus">On hiatus</string>
+    <string name="voice_subtitled">Subtitled</string>
+    <string name="voice_dubbed">Dubbed</string>
+    <string name="voice_other">Other version</string>
 </resources>
