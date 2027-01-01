@@ -720,7 +720,7 @@
     }
 
     function checkEnvelope(body) {
-      if (body && (Filter.isAdultText(body.title) || Filter.isAdultText(body.description))) return null;
+      if (body && (Filter.isAdultText(body.title) || Filter.isAdultDescription(body.description))) return null;
       return Playback.eligible(body, provider.id).sources;
     }
 

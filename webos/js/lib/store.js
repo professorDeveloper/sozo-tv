@@ -71,7 +71,7 @@
       if (!e || typeof e !== 'object') return false;
       if (typeof e.provider !== 'string' || typeof e.url !== 'string' || !e.url) return false;
       if (Sozo.Providers && !Sozo.Providers.byId(e.provider)) return false;
-      if (Sozo.Filter && (Sozo.Filter.isAdultText(e.title) || Sozo.Filter.isAdultText(e.url))) return false;
+      if (Sozo.Filter && Sozo.Filter.isAdultTitle(e.title, e.url)) return false;
       return true;
     }
 

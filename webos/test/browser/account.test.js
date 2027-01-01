@@ -165,6 +165,34 @@ test('leaving the choice open keeps the TV usable, and the top bar shows the loc
   assert.match((await text(page, '.settings-text'))[0], /No profile is open/);
 });
 
+test('a child\'s profile is filtered more strictly, also where a grown-up has just been', async () => {
+  const account = createAccount({ profiles: [{ name: 'Aziz', isDefault: true }, { name: 'Kid', isKids: true }] });
+  const films = [card(1, { title: 'Sex Education' }), card(2, { title: 'Paper Boats', description: 'As an adult, he returns to his home town.' }), card(3, { title: 'Mommy XXX' })];
+  const routes = {
+    home: () => ({ body: { banner: [], sections: [{ key: 'a', label: 'Row', items: films }] } }),
+    search: () => ({ body: { items: films, page: 1, totalPages: 1 } })
+  };
+  const { page, log } = await openApp({ account, init: signed(account), routes });
+  await page.waitForSelector('.card');
+  assert.deepEqual(await text(page, '.home .card-title'), ['Sex Education', 'Paper Boats']);
+  await goTo(page, 'search');
+  await page.waitForSelector('.key');
+  for (const k of ['a', 'b']) await page.keyboard.press(k);
+  await page.waitForSelector('.results .card');
+  assert.deepEqual(await text(page, '.results .card-title'), ['Sex Education', 'Paper Boats']);
+  await page.evaluate(() => window.Sozo.App.push('profiles', {}));
+  await page.waitForSelector('.profile');
+  await press(page, 'ArrowRight');
+  await waitFid(page, 'profile-p2');
+  await press(page, 'Enter');
+  await page.waitForSelector('.search');
+  assert.doesNotMatch(await page.evaluate(() => document.body.textContent), /Sex Education/);
+  await goTo(page, 'home');
+  await page.waitForSelector('.home .card');
+  assert.deepEqual(await text(page, '.home .card-title'), ['Paper Boats']);
+  assert.deepEqual(log.errors, []);
+});
+
 test('a source that is down gives way to a working one under the question who is watching', async () => {
   const account = createAccount({ profiles: [{ name: 'Aziz', isDefault: true, pin: '4321' }, { name: 'Lola' }] });
   let answer = null;

@@ -51,6 +51,11 @@
         stack.pop();
         return current();
       },
+      // Screens further down are built anew when the viewer comes back to them.
+      forgetStates: function () {
+        stack.forEach(function (e) { e.state = null; });
+        tabState = {};
+      },
       isRoot: function () { return stack.length <= 1; }
     };
   }

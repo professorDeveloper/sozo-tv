@@ -49,8 +49,9 @@
       sync = null;
       library = null;
       store.attach(null);
-      if (account.state() !== 'ready') return;
       var profile = account.profile();
+      if (Sozo.Filter) Sozo.Filter.setKids(!!profile && profile.isKids);
+      if (account.state() !== 'ready') return;
       var name = 'library.' + account.user().id + '.' + profile.id;
       var names = store.getBlob('libraries', []);
       if (names.indexOf(name) < 0) store.setBlob('libraries', names.concat(name));

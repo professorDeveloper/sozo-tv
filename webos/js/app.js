@@ -38,6 +38,8 @@
   // "Who is watching?" was the first thing the viewer saw. Answering it is not yet touching Home.
   var askedFirst = false;
   var movesBefore = 0;
+  // Whether the saved screens were filtered for a child.
+  var forKids = false;
 
   function isTabScreen(name) {
     return name === 'home' || name === 'search' || name === 'categories' || name === 'mylist' || name === 'settings';
@@ -176,6 +178,10 @@
 
   function onAccount(why) {
     refreshWho();
+    if (Sozo.Filter.isKids() !== forKids) {
+      forKids = !forKids;
+      app.router.forgetStates();
+    }
     if (why === 'expired') notice = true;
     if (why === 'signedIn') {
       if (app.screen && app.screen.onAccepted) app.screen.onAccepted();
@@ -426,6 +432,7 @@
     app.topbar = Sozo.Topbar.create(app);
     app.session = Sozo.Session.create({ store: app.store, onChange: onAccount });
     app.session.start();
+    forKids = Sozo.Filter.isKids();
     refreshWho();
     doc.addEventListener('visibilitychange', function () { if (!doc.hidden) app.session.wake(); }, false);
     Nav.init(doc.getElementById('app'));
