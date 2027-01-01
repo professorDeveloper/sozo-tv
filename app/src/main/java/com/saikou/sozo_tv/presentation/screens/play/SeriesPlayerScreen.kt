@@ -76,6 +76,7 @@ import com.saikou.sozo_tv.domain.player.AutoAdvance
 import com.saikou.sozo_tv.domain.player.EpisodeLookup
 import com.saikou.sozo_tv.domain.player.NativeQualities
 import com.saikou.sozo_tv.domain.player.NativeTracks
+import com.saikou.sozo_tv.domain.player.PlayOnReturn
 import com.saikou.sozo_tv.domain.player.PlaybackMark
 import com.saikou.sozo_tv.domain.player.PlayerErrorPolicy
 import com.saikou.sozo_tv.domain.player.RecoveryLadder
@@ -184,6 +185,7 @@ class SeriesPlayerScreen : Fragment() {
     private val mark = PlaybackMark()
     private val savePace = SavePace()
     private var playWhenLoaded = false
+    private val onReturn = PlayOnReturn()
 
     /** The link on its way was asked for by the player, not picked by the viewer. */
     private var recovering = false
@@ -874,7 +876,7 @@ class SeriesPlayerScreen : Fragment() {
     private fun retryEpisode() {
         hideError()
         if (currentVod == null || initialOpen || switchingEpisode) return requestEpisode()
-        player?.playWhenReady = true
+        play()
         model.recovery.retry(
             model.videoOptionsData.value.orEmpty(), model.currentSelectedVideoOptionIndex
         )
@@ -948,11 +950,18 @@ class SeriesPlayerScreen : Fragment() {
             p.prepare()
             // The viewer may have moved while the source was being prepared.
             mark.positionMs.takeIf { it > 0 }?.let(p::seekTo)
-            autoPlay?.let { p.playWhenReady = it }
+            autoPlay?.let { p.playWhenReady = onReturn.start(it) }
             reportSubtitleFailure()
             then()
         }
     }
+
+    private fun play() {
+        player?.playWhenReady = onReturn.start(true)
+    }
+
+    private fun wantsToPlay(): Boolean =
+        player?.playWhenReady == true || onReturn.waiting || loadJob?.isActive == true && playWhenLoaded
 
     private fun offerResume(history: WatchHistoryEntity) {
         if (!viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -967,12 +976,12 @@ class SeriesPlayerScreen : Fragment() {
                 model.removeHistory(args.id)
                 mark.moveTo(0)
                 player?.seekTo(0)
-                player?.play()
+                play()
             }
         }
         dialog.setYesContinueListener {
             dialog.dismiss()
-            player?.play()
+            play()
         }
         dialog.show(parentFragmentManager, "ConfirmationDialog")
     }
@@ -1198,7 +1207,7 @@ class SeriesPlayerScreen : Fragment() {
         val b = _binding ?: return
         errorRetry = {
             player?.seekTo(0)
-            player?.play()
+            play()
         }
         b.pvPlayer.hideController()
         b.upNextOverlay.dismiss()
@@ -1272,7 +1281,7 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun togglePlayPause() {
         val p = player ?: return
-        if (p.isPlaying) p.pause() else p.play()
+        if (p.isPlaying) p.pause() else play()
     }
 
     private fun seekBy(deltaMs: Long) {
@@ -1410,7 +1419,7 @@ class SeriesPlayerScreen : Fragment() {
     private fun handleRemote(command: RemoteCommand) {
         val p = player ?: return
         when (command.type) {
-            "play" -> p.play()
+            "play" -> play()
             "pause" -> p.pause()
             "playpause" -> togglePlayPause()
             "stop" -> navigateBack()
@@ -1946,7 +1955,7 @@ class SeriesPlayerScreen : Fragment() {
         val vod = currentVod ?: return
         val p = player ?: return
         val resume = resumePosition()
-        val autoPlay = p.playWhenReady || (loadJob?.isActive == true && playWhenLoaded)
+        val autoPlay = wantsToPlay()
         p.pause()
         // Merging a file in renames the video's own tracks, so its overrides would point nowhere.
         carryTracks(keepQuality = true)
@@ -2290,6 +2299,7 @@ class SeriesPlayerScreen : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        onReturn.left(wantsToPlay())
         stopProgressTracking()
         player?.let {
             it.pause()
@@ -2301,6 +2311,7 @@ class SeriesPlayerScreen : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        if (onReturn.back()) player?.playWhenReady = true
         pendingResume?.let { offerResume(it) }
         if (player?.isPlaying == true) startProgressTracking()
     }
