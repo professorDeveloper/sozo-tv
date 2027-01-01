@@ -525,6 +525,25 @@ test('an outage never signs the TV out, and its tries spread out', () => {
   assert.equal(w.account.phone.history().length, 1);
 });
 
+test('a 403 of something between the TV and Sozo signs nobody out, one of Sozo itself does', () => {
+  const w = world();
+  const t = w.tv().signIn();
+  w.clock.tick(20 * MIN);
+  w.account.outage = 403;
+  t.session.flush();
+  w.clock.tick(10 * MIN);
+  assert.equal(t.account.state(), 'ready');
+  w.account.outage = null;
+  w.clock.tick(10 * MIN);
+  t.watch(1, 100).settle();
+  assert.equal(w.account.phone.history().length, 1);
+  w.clock.tick(20 * MIN);
+  w.account.outage = { status: 403, body: { message: 'x', code: 'ACCOUNT_BLOCKED' } };
+  t.session.flush();
+  w.clock.tick(5000);
+  assert.equal(t.account.state(), 'guest');
+});
+
 test('the token goes to the Sozo API alone, and never into a url, a body or the log of the browser', () => {
   const w = world();
   const said = [];

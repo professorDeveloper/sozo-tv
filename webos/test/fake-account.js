@@ -76,7 +76,7 @@ function createAccount(options) {
     const path = req.path.replace(/\?.*/, '');
     const body = req.body || {};
     api.log.push({ method: req.method, path, body, headers: req.headers });
-    if (api.outage) return typeof api.outage === 'number' ? fail(api.outage) : { abort: true };
+    if (api.outage) return typeof api.outage === 'number' ? fail(api.outage) : api.outage.status ? api.outage : { abort: true };
     if (path === '/auth/device/code') {
       const pairing = { device: crypto.randomBytes(16).toString('hex'), user: 'ABCD23' + (40 + pairings.size), status: 'pending', until: o.now() + 600000 };
       pairings.set(pairing.device, pairing);
