@@ -6,8 +6,8 @@
   // its title rules are the model for these (adultFilter in sozo-backend), but what a source's script finds on the
   // TV never passes it. Chromium 53 has no lookbehind, so what may not stand before a word is matched with it.
 
-  // For a child's profile.
-  var kids = false;
+  // Whether a child may be watching. Sozo.Session knows.
+  var kids = function () { return false; };
 
   // One expression out of several. AGES and WHO stand for what is put in their place.
   function oneOf(parts, flags, ages) {
@@ -115,8 +115,8 @@
 
   function hit(raw, test) {
     var s = raw.replace(/[\u2018\u2019\u02bb\u02bc`\u00b4]/g, "'").replace(/\s+/g, ' ').replace(/^ | $/g, '').replace(/\bxXx\b/g, ' ').replace(HARMLESS, ' ');
-    if (kids && CHILD.test(s)) return true;
-    return test(kids ? s : s.replace(GROWN_UP, ' '));
+    if (kids()) return CHILD.test(s) || test(s);
+    return test(s.replace(GROWN_UP, ' '));
   }
 
   // Screens show text after Model.cleanText, so that form is tested too. So is one with tags removed
@@ -217,8 +217,8 @@
   }
 
   var api = {
-    setKids: function (on) { kids = !!on; },
-    isKids: function () { return kids; },
+    kidsWhen: function (fn) { kids = fn; },
+    isKids: function () { return kids(); },
     isAdultText: isAdultText, isAdultTitle: isAdultTitle, isAdultDescription: isAdultDescription, isAdultCard: isAdultCard, isAdultDetail: isAdultDetail,
     cards: cards, sections: sections, labels: labels, episodes: episodes
   };

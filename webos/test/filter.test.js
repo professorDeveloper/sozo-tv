@@ -5,7 +5,7 @@ const { Filter, fixture } = require('./helper.js');
 const { HARMLESS, ADULT, KIDS_TOO, FAMILY } = require('./fixtures/adult-table.js');
 
 const hidden = ([title, description]) => Filter.isAdultCard({ title, description, contentUrl: 'u' });
-const asKid = (fn) => { Filter.setKids(true); try { fn(); } finally { Filter.setKids(false); } };
+const asKid = (fn) => { Filter.kidsWhen(() => true); try { fn(); } finally { Filter.kidsWhen(() => false); } };
 
 test('blocks the adult titles measured on production', () => {
   for (const t of ['MILF Juggs 2 (2021) +18 XXX', 'Mommy XXX', 'X.X.X: Uncensored', 'Erotic Ghost Story 1990', 'Monica Sex', 'Music Box Sexy (CZ)', 'Хентай', 'эротика', 'секс', 'kattalar uchun', '18+ only']) {

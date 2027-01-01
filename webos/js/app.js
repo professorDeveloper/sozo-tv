@@ -155,6 +155,7 @@
       app.router.back();
     }
     app.push('profiles', {});
+    checkKids();
   }
 
   // What the account did to this TV while something was playing waits for the player to close.
@@ -176,12 +177,15 @@
     if (app.screen.onLibrary) app.screen.onLibrary();
   }
 
+  function checkKids() {
+    if (Sozo.Filter.isKids() === forKids) return;
+    forKids = !forKids;
+    app.router.forgetStates();
+  }
+
   function onAccount(why) {
     refreshWho();
-    if (Sozo.Filter.isKids() !== forKids) {
-      forKids = !forKids;
-      app.router.forgetStates();
-    }
+    checkKids();
     if (why === 'expired') notice = true;
     if (why === 'signedIn') {
       if (app.screen && app.screen.onAccepted) app.screen.onAccepted();

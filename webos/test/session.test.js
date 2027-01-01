@@ -2,7 +2,7 @@
 // Whole TVs against the fake account in fake-account.js: storage, session, sync and lists together.
 const test = require('node:test');
 const assert = require('node:assert');
-const { Store, Session, Account, Sync, Library, Model, memoryStorage } = require('./helper.js');
+const { Filter, Store, Session, Account, Sync, Library, Model, memoryStorage } = require('./helper.js');
 const { createAccount, fakeXhr, fakeClock, historyKey } = require('./fake-account.js');
 
 const MIN = 60000;
@@ -381,6 +381,38 @@ test('what guests watched does not go into a child\'s profile, and waits for the
   w.clock.tick(5000);
   assert.deepEqual(t.titles(), ['Film 1']);
   assert.equal(w.account.phone.history('p1').length, 1);
+});
+
+test('what is watched with nobody chosen goes to nobody', () => {
+  const w = world({ profiles: [{ name: 'Aziz', isDefault: true, pin: '4321' }, { name: 'Lola' }] });
+  const t = w.tv();
+  t.watch(1, 600);
+  t.signIn();
+  assert.equal(t.account.state(), 'choose');
+  t.watch(2, 900);
+  t.watch(3, 900);
+  t.store.toggleMyList(film(4));
+  assert.deepEqual(t.titles(), ['Film 3', 'Film 2'], 'until then it works as anywhere');
+  assert.equal(t.store.inMyList('uzbeklar', film(4).url), true);
+  t.account.choose(t.account.profiles()[1], null, () => {});
+  t.settle();
+  assert.deepEqual(t.titles(), ['Film 1'], 'only what was there before signing in');
+  assert.deepEqual(t.list(), []);
+  assert.deepEqual(w.account.phone.history('p2').map((r) => r.title), ['Film 1']);
+});
+
+test('with nobody chosen a household with a child is filtered for the child', () => {
+  const w = world({ profiles: [{ name: 'Aziz', isDefault: true, pin: '4321' }, { name: 'Kid', isKids: true }] });
+  const t = w.tv().signIn();
+  assert.equal(Filter.isKids(), true);
+  t.account.choose(t.account.profiles()[0], '4321', () => {});
+  w.clock.tick(5000);
+  assert.equal(t.account.state(), 'ready');
+  assert.equal(Filter.isKids(), false);
+  t.account.choose(t.account.profiles()[1], null, () => {});
+  assert.equal(Filter.isKids(), true);
+  t.session.signOut(true, () => {});
+  assert.equal(Filter.isKids(), false);
 });
 
 test('a profile removed on the phone, or given a PIN there, closes on the TV', () => {
