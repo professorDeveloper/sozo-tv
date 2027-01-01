@@ -49,6 +49,8 @@ struct HomeView: View {
     @State private var actionTask: Task<Void, Never>?
     @FocusState private var focusedShelfCard: String?
     @State private var shelfPositions: [String: Int] = [:]
+    /// Where a move up or down is going. The focus engine may still land on the card beside it.
+    @State private var aim: (card: String, until: Date)?
     private var continuing: [ContinueWatchingItem] { ContinueWatchingShelf.cards(watched.rows(for: session.profileScopeIdentity)) }
     private var shelves: [HomeSection] { (model.payload?.sections ?? []).filter { !$0.items.isEmpty } }
     var body: some View {
@@ -76,7 +78,11 @@ struct HomeView: View {
                                                     .id(shelfFocusID(section, card))
                                                     .focused($focusedShelfCard, equals: shelfFocusID(section, card))
                                                     .onChange(of: focusedShelfCard) { value in
-                                                        if value == shelfFocusID(section, card) { shelfPositions[section.id] = column }
+                                                        guard let value, value == shelfFocusID(section, card) else { return }
+                                                        if let aim, aim.card != value, aim.card.hasPrefix(section.id + "|"), Date() < aim.until {
+                                                            self.aim = nil
+                                                            focusedShelfCard = aim.card
+                                                        } else { shelfPositions[section.id] = column }
                                                     }
                                             }
                                         }.padding(.horizontal, 12).padding(.vertical, 18)
@@ -89,6 +95,7 @@ struct HomeView: View {
                                         }
                                     }
                                         .onMoveCommand { direction in
+                                            if direction == .left || direction == .right { aim = nil }
                                             if direction == .down { moveShelf(from: row, to: row + 1, scroller: scroller) }
                                             if direction == .up { moveShelf(from: row, to: row - 1, scroller: scroller) }
                                         }
@@ -118,6 +125,7 @@ struct HomeView: View {
         guard !cards.isEmpty else { return }
         let column = min(shelfPositions[section.id] ?? shelfPositions[shelves[current].id] ?? 0, cards.count - 1)
         let target = shelfFocusID(section, cards[column])
+        aim = (target, Date().addingTimeInterval(0.5))
         focusedShelfCard = target
         // Focus set from code does not scroll anything: the remembered card could be focused
         // while its shelf was below the screen, or scrolled out of its own row (see the shelf's
