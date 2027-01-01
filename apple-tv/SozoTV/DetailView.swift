@@ -74,7 +74,7 @@ struct DetailView: View {
                     if let notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
                     if let error {
                         Text(error).foregroundStyle(.red).accessibilityIdentifier("detail.error")
-                        Button { run { await load() } } label: { SozoActionLabel(title: "Reload title", symbol: "arrow.clockwise") }.buttonStyle(SozoProfileButtonStyle()).disabled(busy)
+                        Button { run { await load() } } label: { SozoActionLabel(title: "Reload title", symbol: "arrow.clockwise") }.buttonStyle(SozoProfileButtonStyle())
                     }
                     SozoGlassGroup {
                         HStack(spacing: 24) {

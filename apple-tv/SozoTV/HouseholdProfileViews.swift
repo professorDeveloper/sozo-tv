@@ -104,7 +104,7 @@ struct ManageProfilesView: View {
                     Text("Switch to an adult profile to manage profiles.")
                 } else {
                     ForEach(session.profiles) { profile in
-                        Button { editing = profile } label: {
+                        Button { if !session.busy { editing = profile } } label: {
                             HStack(spacing: 24) {
                                 ProfileAvatar(profile: profile, size: 74)
                                 VStack(alignment: .leading) {
@@ -116,10 +116,10 @@ struct ManageProfilesView: View {
                                 if profile.hasPin { Image(systemName: "lock.fill").accessibilityLabel("PIN protected") }
                                 Image(systemName: "pencil").accessibilityHidden(true)
                             }.padding(16)
-                        }.buttonStyle(SozoProfileButtonStyle()).disabled(session.busy)
+                        }.buttonStyle(SozoProfileButtonStyle())
                             .accessibilityIdentifier("profile.edit.\(profile.id)")
                     }
-                    Button { creating = true } label: { SozoActionLabel(title: "New profile", symbol: "person.badge.plus") }.buttonStyle(SozoProfileButtonStyle()).disabled(!session.canAdd || session.busy)
+                    Button { if !session.busy { creating = true } } label: { SozoActionLabel(title: "New profile", symbol: "person.badge.plus") }.buttonStyle(SozoProfileButtonStyle()).disabled(!session.canAdd)
                         .accessibilityIdentifier("profile.create")
                     if !session.canAdd && session.profiles.count >= session.maxProfiles {
                         Text("Your household has reached its profile limit. Edit or remove an existing profile to make room.").font(.system(size: 22)).foregroundStyle(.secondary)
@@ -128,7 +128,7 @@ struct ManageProfilesView: View {
                 }
                 if session.busy { ProgressView() }
                 if let error = session.error { Text(error).foregroundStyle(.red) }
-                Button { Task { await session.loadProfiles() } } label: { SozoActionLabel(title: "Refresh", symbol: "arrow.clockwise") }.buttonStyle(SozoProfileButtonStyle()).disabled(session.busy)
+                Button { if !session.busy { Task { await session.loadProfiles() } } } label: { SozoActionLabel(title: "Refresh", symbol: "arrow.clockwise") }.buttonStyle(SozoProfileButtonStyle())
             }.frame(maxWidth: 1280, alignment: .leading).padding(64)
         }
         .background { SozoBackdrop() }
@@ -262,11 +262,11 @@ struct HouseholdProfileEditor: View {
                 HStack(spacing: 24) {
                     Button { begin(delete: false) } label: { SozoActionLabel(title: "Save", symbol: "checkmark") }.buttonStyle(SozoProfileButtonStyle()).disabled(session.activeProfile?.isKids == true)
                         .accessibilityIdentifier("profile.editor.save")
-                    Button { dismiss() } label: { SozoActionLabel(title: "Cancel", symbol: "xmark") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("profile.editor.cancel")
-                    if let profile, !profile.isDefault { Button(role: .destructive) { confirmDelete = true } label: { SozoActionLabel(title: "Delete profile", symbol: "trash") }.buttonStyle(SozoProfileButtonStyle()).disabled(session.activeProfile?.isKids == true).accessibilityIdentifier("profile.editor.delete") }
+                    Button { if !busy { dismiss() } } label: { SozoActionLabel(title: "Cancel", symbol: "xmark") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("profile.editor.cancel")
+                    if let profile, !profile.isDefault { Button(role: .destructive) { if !busy { confirmDelete = true } } label: { SozoActionLabel(title: "Delete profile", symbol: "trash") }.buttonStyle(SozoProfileButtonStyle()).disabled(session.activeProfile?.isKids == true).accessibilityIdentifier("profile.editor.delete") }
                 }
                 }
-            }.disabled(busy).frame(maxWidth: 1380, alignment: .leading).padding(60)
+            }.frame(maxWidth: 1380, alignment: .leading).padding(60)
         }
         .background { SozoBackdrop() }
         .interactiveDismissDisabled(busy)

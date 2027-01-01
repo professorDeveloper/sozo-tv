@@ -78,7 +78,7 @@ struct ProfileAccountView: View {
                 Text(user["email"].string).foregroundStyle(.secondary)
                 TextField("Display name", text: $name).disabled(busy || session.activeProfile?.isKids == true).accessibilityIdentifier("account.name")
                 Text("\(name.count) / 80 characters").font(.caption).foregroundStyle(name.count > 80 ? .red : .secondary)
-                Button("Save name") { Task { await save() } }.disabled(busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || name == savedName || session.activeProfile?.isKids == true)
+                Button("Save name") { Task { await save() } }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || name == savedName || session.activeProfile?.isKids == true)
                 if saved && name == savedName { Label("Saved", systemImage: "checkmark.circle") }
             }
             if let error { ProfileErrorView(message: error) { Task { if retrySave { await save() } else { await load() } } } }
@@ -134,7 +134,7 @@ struct ProfileLibraryView: View {
                     Picker("Collection", selection: $kind) {
                         Text("Favorites").tag("favorites")
                         ForEach(TitleStatus.allCases) { Text($0.title).tag($0.rawValue) }
-                    }.pickerStyle(.segmented).disabled(busy)
+                    }.pickerStyle(.segmented)
                 }
                 if busy { ProgressView(history ? "Loading watch history" : "Loading collection") }
                 if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
@@ -152,7 +152,7 @@ struct ProfileLibraryView: View {
                             } else { Text("This item needs its original source on your other device.").font(.callout).foregroundStyle(.secondary) }
                         }
                         Spacer()
-                        Button(role: .destructive) { deleting = PendingRemoval(item: item, path: path, scope: session.profileScopeIdentity) } label: { Label("Remove", systemImage: "trash") }.disabled(busy)
+                        Button(role: .destructive) { if !busy { deleting = PendingRemoval(item: item, path: path, scope: session.profileScopeIdentity) } } label: { Label("Remove", systemImage: "trash") }
                     }.padding(24).sozoContentSurface()
                 }
             }.padding(60)
@@ -244,7 +244,7 @@ struct ProfileConnectionsView: View {
             if isKids { Text("Choose an adult profile to manage linked devices.") }
             else {
                 Section("Linked devices") {
-                    if let error = request.error { ProfileErrorView(message: error) { Task { await load() } }.disabled(request.busy) }
+                    if let error = request.error { ProfileErrorView(message: error) { Task { await load() } } }
                     if request.busy { ProgressView("Updating linked devices") }
                     if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
                     if devices.isEmpty && request.error == nil && !request.busy { Label("No linked devices", systemImage: "tv") }
@@ -257,11 +257,11 @@ struct ProfileConnectionsView: View {
                                 if !device["lastSeenAt"].string.isEmpty { Text("Last active: \(AppLanguage.day(device["lastSeenAt"].string))").foregroundStyle(.secondary) }
                             }
                             Spacer()
-                            Button("Unlink", role: .destructive) { pending = Removal(id: device.identity, scope: session.profileScopeIdentity) }
-                                .disabled(request.busy).accessibilityLabel("Unlink \(device["deviceName"].string)")
+                            Button("Unlink", role: .destructive) { if !request.busy { pending = Removal(id: device.identity, scope: session.profileScopeIdentity) } }
+                                .accessibilityLabel("Unlink \(device["deviceName"].string)")
                         }.padding(.vertical, 16)
                     }
-                    Button("Refresh devices") { Task { await load() } }.disabled(request.busy)
+                    Button("Refresh devices") { request.press { await load() } }
                 }
             }
             Section("AniList, MyAnimeList & phone") { Text("Manage tracker connections in Sozo on your phone. Your household profiles are shared, while viewing history and saved titles stay with the profile you choose.").foregroundStyle(.secondary) }

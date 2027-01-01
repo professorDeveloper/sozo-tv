@@ -16,10 +16,10 @@ struct ProfileSupportView: View {
                 TextField("Describe the problem", text: $message).disabled(request.busy).accessibilityIdentifier("support.message")
                 Text("\(draft.count) / 4,000 characters").font(.caption).foregroundStyle(draft.count > 4000 ? .red : .secondary)
                 Text("Only your message and category are sent to Sozo support.").foregroundStyle(.secondary)
-                Button("Send request") { confirm = true }.disabled(request.busy || draft.isEmpty || draft.count > 4000).accessibilityIdentifier("support.send")
+                Button("Send request") { if !request.busy { confirm = true } }.disabled(draft.isEmpty || draft.count > 4000).accessibilityIdentifier("support.send")
             }
             if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
-            if let error = request.error { ProfileErrorView(message: error) { Task { await load(more: !pagination.retryResets) } }.disabled(request.busy) }
+            if let error = request.error { ProfileErrorView(message: error) { Task { await load(more: !pagination.retryResets) } } }
             if request.busy { ProgressView("Updating support requests") }
             Section("My requests") {
                 ForEach(tickets, id: \.identity) { ticket in
@@ -32,8 +32,8 @@ struct ProfileSupportView: View {
                     }.accessibilityIdentifier("support.ticket.\(ticket.identity)")
                 }
                 if tickets.isEmpty && !request.busy && request.error == nil { Label("No support requests yet", systemImage: "bubble.left.and.bubble.right") }
-                if pagination.hasMore { Button("Load more") { Task { await load(more: true) } }.disabled(request.busy).accessibilityIdentifier("support.loadMore") }
-                Button("Refresh requests") { Task { await load() } }.disabled(request.busy).accessibilityIdentifier("support.refresh")
+                if pagination.hasMore { Button("Load more") { request.press { await load(more: true) } }.accessibilityIdentifier("support.loadMore") }
+                Button("Refresh requests") { request.press { await load() } }.accessibilityIdentifier("support.refresh")
             }
         }.navigationTitle("Help & support").task { await load() }.onDisappear { request.cancel() }
         .onChange(of: message) { _, value in if !value.isEmpty { request.notice = nil } }
@@ -119,15 +119,15 @@ struct ProfileSupportThreadView: View {
                     Section("Reply") {
                         TextField("Message", text: $reply).disabled(request.busy).accessibilityIdentifier("support.reply")
                         Text("\(draft.count) / 4,000 characters").font(.caption).foregroundStyle(draft.count > 4000 ? .red : .secondary)
-                        Button("Send reply") { Task { await send() } }.disabled(request.busy || draft.isEmpty || draft.count > 4000)
-                        Button("Close request", role: .destructive) { closeConfirmation = true }.disabled(request.busy)
+                        Button("Send reply") { Task { await send() } }.disabled(draft.isEmpty || draft.count > 4000)
+                        Button("Close request", role: .destructive) { if !request.busy { closeConfirmation = true } }
                     }
                 } else { Label("This request is closed", systemImage: "checkmark.seal") }
             }
             if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
-            if let error = request.error { ProfileErrorView(message: error) { Task { await load() } }.disabled(request.busy) }
+            if let error = request.error { ProfileErrorView(message: error) { Task { await load() } } }
             if request.busy { ProgressView("Updating conversation") }
-            Button("Refresh conversation") { Task { await load() } }.disabled(request.busy)
+            Button("Refresh conversation") { request.press { await load() } }
         }.navigationTitle("Support conversation").task(id: id) { await load() }.onDisappear { request.cancel() }
         .onChange(of: reply) { _, value in if !value.isEmpty { request.notice = nil } }
         .confirmationDialog("Close this support request?", isPresented: $closeConfirmation) {

@@ -32,9 +32,9 @@ struct ProfileSourcesView: View {
                         Text(selectedName).font(.system(size: 34, weight: .semibold)).accessibilityIdentifier("sources.selected")
                     }
                     Spacer()
-                    Button { selectionTask?.cancel(); selectionTask = Task { await load() } } label: {
+                    Button { if !request.busy { selectionTask?.cancel(); selectionTask = Task { await load() } } } label: {
                         SozoActionLabel(title: "Refresh", symbol: "arrow.clockwise")
-                    }.buttonStyle(SozoProfileButtonStyle()).disabled(request.busy).accessibilityIdentifier("sources.refresh")
+                    }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("sources.refresh")
                 }.padding(26).sozoContentSurface().focusSection()
                 Text("Choose where to browse movies and series. We check the catalog before saving; your other profiles keep their own choices.")
                     .font(.system(size: 23)).foregroundStyle(.secondary)
@@ -78,7 +78,7 @@ struct ProfileSourcesView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 610, maximum: 760), spacing: 28)], alignment: .leading, spacing: 28) {
                         ForEach(visibleSources) { source in
                             Button { choose(source) } label: { sourceCard(source) }
-                                .buttonStyle(SozoProfileButtonStyle()).disabled(request.busy)
+                                .buttonStyle(SozoProfileButtonStyle())
                                 .accessibilityIdentifier("sources.\(source.id)")
                                 .accessibilityAddTraits(selected == source.id ? [.isSelected] : [])
                         }

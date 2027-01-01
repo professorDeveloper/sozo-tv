@@ -22,6 +22,15 @@ import Foundation
         precondition(state.error != nil && !state.busy, "Network failure must be visible and release busy state")
         await state.run { 4 } apply: { value = $0 }
         precondition(value == 4 && state.error == nil, "Retry must clear prior error")
+        let sending = Task { await state.run { try await Task.sleep(nanoseconds: 50_000_000); return 5 } apply: { value = $0 } }
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        var pressed = 0
+        state.press { pressed += 1 }
+        await sending.value
+        precondition(value == 5 && pressed == 0, "A press while it works must neither run nor end the work")
+        state.press { pressed += 1 }
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        precondition(pressed == 1)
         print("PASS: latest request wins; screen cancellation; network error; successful retry")
     }
 }

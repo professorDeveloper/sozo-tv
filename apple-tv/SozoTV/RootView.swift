@@ -73,9 +73,9 @@ struct DeviceLinkView: View {
                     Text(message).font(.system(size: 24)).multilineTextAlignment(.center)
                         .accessibilityIdentifier("signin.status")
                 }
-                Button { attempt += 1 } label: {
+                Button { if !loading { attempt += 1 } } label: {
                     SozoActionLabel(title: code == nil ? "Try again" : "Get a new code", symbol: "arrow.clockwise")
-                }.buttonStyle(SozoProfileButtonStyle()).disabled(loading).accessibilityIdentifier("signin.retry")
+                }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("signin.retry")
             }.frame(width: 380).frame(minHeight: 510).padding(40).sozoContentSurface(cornerRadius: 36)
         }.padding(70).task(id: attempt) { await start() }
     }

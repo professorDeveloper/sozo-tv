@@ -84,7 +84,7 @@ struct SearchView: View {
                             moreTask?.cancel()
                             moreTask = Task { await model.search(session: session, provider: provider, query: term, more: true) }
                         } label: { SozoActionLabel(title: model.loading ? "Loading more…" : "Load more titles", symbol: "plus") }
-                            .buttonStyle(SozoProfileButtonStyle()).disabled(model.loading).accessibilityIdentifier("search.more")
+                            .buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("search.more")
                             Spacer()
                         }.focusSection()
                     } else if !model.loading { Text("You’ve reached the end").font(.system(size: 21)).foregroundStyle(.secondary) }
