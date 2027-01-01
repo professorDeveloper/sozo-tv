@@ -87,7 +87,7 @@ struct DetailView: View {
                             }.accessibilityIdentifier("detail.favorite")
                             statusMenu
                         }.buttonStyle(SozoProfileButtonStyle()).disabled(url.isEmpty)
-                    }
+                    }.frame(maxWidth: .infinity, alignment: .leading).focusSection()
                     if loadComplete {
                         if isSerial {
                             Text("Episodes").font(.system(size: 30, weight: .bold))
@@ -112,7 +112,9 @@ struct DetailView: View {
                                     episodeButton(episode, index: episodeList.firstIndex(where: { $0.id == episode.id }) ?? 0, primary: episode.id == primaryEpisodeID)
                                 }
                             }
-                            if hasMore { Button { run { await loadPage() } } label: { SozoActionLabel(title: loadingPage ? "Loading episodes…" : "Load more episodes", symbol: "plus") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.episodes.more") }
+                            if hasMore { Button { run { await loadPage() } } label: { SozoActionLabel(title: loadingPage ? "Loading episodes…" : "Load more episodes", symbol: "plus") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.episodes.more")
+                                // Reached from every column above it, not only from the first.
+                                .frame(maxWidth: .infinity, alignment: .leading).focusSection() }
                         } else {
                             episodeButton(film, index: 0, primary: true)
                             if resumePosition(for: nil) > 0 {
