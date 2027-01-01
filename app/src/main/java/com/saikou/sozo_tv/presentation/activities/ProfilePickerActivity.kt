@@ -10,6 +10,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.saikou.sozo_tv.data.repository.DeviceAuthRepository
 import com.saikou.sozo_tv.data.repository.HouseholdProfileRepository
+import com.saikou.sozo_tv.data.repository.RemoteControlManager
 import com.saikou.sozo_tv.databinding.ActivityProfilePickerBinding
 import com.saikou.sozo_tv.domain.model.HouseholdProfile
 import com.saikou.sozo_tv.presentation.profiles.HouseholdProfileAdapter
@@ -20,6 +21,7 @@ class ProfilePickerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityProfilePickerBinding
     private val profiles: HouseholdProfileRepository by inject()
     private val auth: DeviceAuthRepository by inject()
+    private val remote: RemoteControlManager by inject()
     private lateinit var adapter: HouseholdProfileAdapter
     private var startup = false
     private var manageMode = false
@@ -29,6 +31,7 @@ class ProfilePickerActivity : AppCompatActivity() {
         binding = ActivityProfilePickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         startup = intent.getBooleanExtra(EXTRA_STARTUP, false)
+        remote.start()
         adapter = HouseholdProfileAdapter { profile ->
             if (manageMode) openEditor(profile.id) else activate(profile)
         }

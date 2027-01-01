@@ -21,7 +21,6 @@ import com.saikou.sozo_tv.presentation.viewmodel.SettingsViewModel
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.finishDeferred
 import com.saikou.sozo_tv.utils.loadImage
-import android.view.KeyEvent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -70,9 +69,9 @@ class MainActivity : AppCompatActivity() {
      * Acts on what the phone sends.
      *
      * Only the commands that are about getting somewhere live here — search
-     * text, opening a title, and the d-pad. Playback commands are handled by
-     * the player, which is the only thing that knows whether there is anything
-     * playing.
+     * text and opening a title. The arrows and Back are RemoteKeys' for every
+     * screen, and playback commands the player's, which is the only thing that
+     * knows whether there is anything playing.
      *
      * repeatOnLifecycle(STARTED) so a backgrounded TV stops acting on presses:
      * the channel stays open, but driving navigation while another app is in
@@ -82,25 +81,17 @@ class MainActivity : AppCompatActivity() {
         remote.start()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    // Sticky: a command that arrived while this screen was not
-                    // showing is still worth acting on the moment it is — that
-                    // is what "Play on TV" from a phone means.
-                    remote.navigation.collect { command ->
-                        if (command == null) return@collect
-                        when (command.type) {
-                            "text" -> command.text?.let(::openSearch)
-                            "open" -> openTitle(command)
-                            "home" -> navigateHome()
-                        }
-                        remote.consumeNavigation(command)
-                    }
-                }
-                remote.commands.collect { command ->
+                // Sticky: a command that arrived while this screen was not
+                // showing is still worth acting on the moment it is — that
+                // is what "Play on TV" from a phone means.
+                remote.navigation.collect { command ->
+                    if (command == null) return@collect
                     when (command.type) {
-                        "back" -> onBackPressedDispatcher.onBackPressed()
-                        "dpad" -> command.direction?.let(::sendDpad)
+                        "text" -> command.text?.let(::openSearch)
+                        "open" -> openTitle(command)
+                        "home" -> navigateHome()
                     }
+                    remote.consumeNavigation(command)
                 }
             }
         }
@@ -171,20 +162,6 @@ class MainActivity : AppCompatActivity() {
                 ?: return
         val navController = navHostFragment.navController
         if (!navController.popBackStack(R.id.home, false)) navController.navigate(R.id.home)
-    }
-
-    /** Synthesised so the phone's arrows move focus exactly as the real remote's do. */
-    private fun sendDpad(direction: String) {
-        val code = when (direction) {
-            "up" -> KeyEvent.KEYCODE_DPAD_UP
-            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
-            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
-            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
-            "center" -> KeyEvent.KEYCODE_DPAD_CENTER
-            else -> return
-        }
-        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
 
     private fun setupBackBehaviour() {
