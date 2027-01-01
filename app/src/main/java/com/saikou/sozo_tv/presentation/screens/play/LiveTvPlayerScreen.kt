@@ -29,12 +29,14 @@ import androidx.navigation.fragment.navArgs
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.ControllerLiveTvBinding
 import com.saikou.sozo_tv.databinding.LiveTvPlayerScreenBinding
+import com.saikou.sozo_tv.engine.player.LiveEdge
 
 class LiveTvPlayerScreen : Fragment() {
     private var _binding: LiveTvPlayerScreenBinding? = null
     private val binding get() = _binding!!
 
     private lateinit var player: ExoPlayer
+    private lateinit var liveEdge: LiveEdge
 
     @OptIn(UnstableApi::class)
     private var trackSelector: DefaultTrackSelector? = null
@@ -86,6 +88,7 @@ class LiveTvPlayerScreen : Fragment() {
             .build()
             .also { player ->
                 binding.pvPlayer.player = player
+                liveEdge = LiveEdge(player)
                 player.setAudioAttributes(
                     AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -111,7 +114,7 @@ class LiveTvPlayerScreen : Fragment() {
 
                     override fun onPlayerError(error: PlaybackException) {
                         super.onPlayerError(error)
-                        handlePlayerError(error)
+                        if (!liveEdge.rejoin(error)) handlePlayerError(error)
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -126,6 +129,7 @@ class LiveTvPlayerScreen : Fragment() {
 
                             Player.STATE_READY -> {
                                 hasBeenReady = true
+                                liveEdge.onReady()
                                 binding.progressBar.visibility = View.GONE
                                 binding.pvPlayer.visibility = View.VISIBLE
                                 binding.errorLayout.visibility = View.GONE
@@ -148,7 +152,7 @@ class LiveTvPlayerScreen : Fragment() {
             if (player.isPlaying) {
                 player.pause()
             } else {
-                player.play()
+                liveEdge.play()
             }
 
         }
@@ -218,8 +222,7 @@ class LiveTvPlayerScreen : Fragment() {
     override fun onResume() {
         super.onResume()
         if (::player.isInitialized) {
-            if (player.playbackState == Player.STATE_IDLE) player.prepare()
-            player.play()
+            liveEdge.play()
         }
     }
 
