@@ -33,8 +33,6 @@ import com.saikou.sozo_tv.presentation.screens.category.CategoriesPageAdapter
 import com.saikou.sozo_tv.presentation.screens.home.HomeAdapter
 import com.saikou.sozo_tv.presentation.screens.home.vh.ViewHolderFactory
 import com.saikou.sozo_tv.utils.LocalData
-import com.saikou.sozo_tv.utils.LocalData.castList
-import com.saikou.sozo_tv.utils.LocalData.recommendedMovies
 import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.toYear
@@ -84,6 +82,9 @@ class MovieDetailsAdapter(
     // Adapter-scoped: a per-ViewHolder flag was reset whenever notifyItemChanged handed the header
     // a fresh holder, which pulled focus back to Watch on every bookmark toggle.
     private var initialFocusDone = false
+
+    private var cast: List<Cast> = emptyList()
+    private var recommended: List<MainModel> = emptyList()
 
     var header = HeaderState()
         set(value) {
@@ -151,11 +152,11 @@ class MovieDetailsAdapter(
             }
 
             is ItemPlayDetailsThirdViewHolder -> {
-                holder.bind()
+                holder.bind(recommended)
             }
 
             is ItemPlayCastViewHolder -> {
-                holder.bind(castList, interfaceListener = detailsButtonListener)
+                holder.bind(cast, interfaceListener = detailsButtonListener)
             }
         }
 
@@ -164,11 +165,11 @@ class MovieDetailsAdapter(
     class ItemPlayDetailsThirdViewHolder(private val binding: ItemPlayRecommendedBinding) :
         RecyclerView.ViewHolder(binding.root) {
         private val recommendedAdapter = CategoriesPageAdapter(isDetail = true)
-        fun bind() {
+        fun bind(recommended: List<MainModel>) {
             recommendedAdapter.setClickDetail {
                 LocalData.focusChangedListenerPlayerg?.invoke(it)
             }
-            recommendedAdapter.updateCategoriesAll(recommendedMovies as ArrayList<MainModel>)
+            recommendedAdapter.updateCategoriesAll(ArrayList(recommended))
             recommendedAdapter.setCategoriesPageInterface(object :
                 CategoriesPageAdapter.CategoriesPageInterface {
                 override fun onCategorySelected(category: MainModel, position: Int) {
@@ -178,7 +179,7 @@ class MovieDetailsAdapter(
             // Reuse one adapter so async notifyItemChanged / recycling doesn't reset the
             // recommended row's scroll + focus.
             if (binding.recommendedRv.adapter !== recommendedAdapter) binding.recommendedRv.adapter = recommendedAdapter
-            if (recommendedMovies.isEmpty()) {
+            if (recommended.isEmpty()) {
                 binding.textView5.gone()
             } else {
                 binding.textView5.visible()
@@ -492,14 +493,12 @@ class MovieDetailsAdapter(
 
     //
     fun submitRecommendedMovies(movies: List<MainModel>) {
-        recommendedMovies.clear()
-        recommendedMovies.addAll(movies)
+        recommended = movies
         notifyRow(3)
     }
 
     fun submitCast(cast: List<Cast>) {
-        castList.clear()
-        castList.addAll(cast)
+        this.cast = cast
         notifyRow(2)
     }
 

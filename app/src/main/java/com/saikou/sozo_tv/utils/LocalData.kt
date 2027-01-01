@@ -8,7 +8,6 @@ import com.saikou.sozo_tv.data.model.Channel
 import com.saikou.sozo_tv.data.model.SectionItem
 import com.saikou.sozo_tv.data.model.ViewAllData
 import com.saikou.sozo_tv.domain.model.BannerItem
-import com.saikou.sozo_tv.domain.model.Cast
 import com.saikou.sozo_tv.domain.model.CategoryDetails
 import com.saikou.sozo_tv.domain.model.ChannelResponseItem
 import com.saikou.sozo_tv.domain.model.GenreTmdbModel
@@ -263,9 +262,7 @@ object LocalData {
         listenerItemBanner = listener
     }
 
-    val recommendedMovies: MutableList<MainModel> = mutableListOf()
     val recommendedMoviesCast: MutableList<MainModel> = mutableListOf()
-    val castList: MutableList<Cast> = mutableListOf()
     var focusChangedListenerPlayerg: ((MainModel) -> Unit)? = null
 
     fun setFocusChangedListenerPlayer(listener: (MainModel) -> Unit) {

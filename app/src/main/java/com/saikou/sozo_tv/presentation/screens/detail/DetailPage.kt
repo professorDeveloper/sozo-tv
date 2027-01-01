@@ -47,10 +47,6 @@ class DetailPage : Fragment(), MovieDetailsAdapter.DetailsInterface {
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
-        // Process-global and only ever appended to, so a title whose own cast call had not
-        // landed yet — or failed — rendered the previous title's cast and recommendations.
-        LocalData.castList.clear()
-        LocalData.recommendedMovies.clear()
         LocalData.recommendedMoviesCast.clear()
         _binding = DetailPageBinding.inflate(inflater, container, false)
         return binding.root
@@ -256,7 +252,6 @@ class DetailPage : Fragment(), MovieDetailsAdapter.DetailsInterface {
             intent.putExtra("model", it.id)
             intent.putExtra("isMovie", !it.isSeries)
             requireActivity().startActivity(intent)
-            requireActivity().finishDeferred()
         }
     }
 
