@@ -9,8 +9,11 @@ import SwiftUI
     @Published var completed = false
     private var generation: UInt64 = 0
     private var term = ""
+    private var answered: [String]?
 
-    func reset() { generation &+= 1; items = []; page = 0; hasMore = false; completed = false; error = nil; loading = false }
+    /// Coming back from a title is not a new search.
+    func holds(session: SessionStore, provider: String, query: String) -> Bool { answered == [session.profileScopeIdentity, provider, query] }
+    func reset() { generation &+= 1; answered = nil; items = []; page = 0; hasMore = false; completed = false; error = nil; loading = false }
     func search(session: SessionStore, provider: String, query: String, more: Bool = false) async {
         let requested = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !more { reset(); term = requested }
@@ -26,7 +29,7 @@ import SwiftUI
             guard current == generation, requested == term else { return }
             var ids = Set(items.map(\.id))
             let fresh = result.items.filter { ids.insert($0.id).inserted }
-            items += fresh; page = next; completed = true
+            items += fresh; page = next; completed = true; answered = [session.profileScopeIdentity, provider, requested]
             hasMore = CatalogPagination.hasMore(page: next, newCount: fresh.count, incomingCount: result.items.count, explicit: result.hasMore, totalPages: result.totalPages, pageSize: 1)
         } catch is CancellationError {} catch {
             if current == generation && !Task.isCancelled { self.error = error.localizedDescription }
@@ -90,11 +93,12 @@ struct SearchView: View {
         }.scrollClipDisabled().scrollIndicators(.hidden)
             .background { SozoBackdrop() }.navigationTitle("Search")
             .task(id: "\(session.profileScopeIdentity)|\(term)|\(retry)") {
+                guard !model.holds(session: session, provider: provider, query: term) else { return }
                 moreTask?.cancel(); model.reset()
                 guard term.count >= 2 else { return }
                 do { try await Task.sleep(for: .milliseconds(400)); await model.search(session: session, provider: provider, query: term) }
                 catch is CancellationError {} catch {}
             }
-            .onDisappear { moreTask?.cancel(); model.reset() }
+            .onDisappear { moreTask?.cancel() }
     }
 }

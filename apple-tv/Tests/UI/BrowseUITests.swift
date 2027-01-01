@@ -70,6 +70,23 @@ final class BrowseUITests: XCTestCase {
         remote.press(.menu)
         XCTAssertTrue(app.buttons["home.profile"].waitForExistence(timeout: 5))
     }
+    func testSearchResultsAreStillThereAfterATitle() {
+        select("home.search")
+        XCTAssertTrue(app.staticTexts["search.count"].waitForExistence(timeout: 10))
+        select("search.more")
+        let count = app.staticTexts["search.count"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '3 titles'"), object: count)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+        let third = "media.fixture|https://fixture.invalid/title/3"
+        select(third)
+        XCTAssertTrue(app.buttons["detail.favorite"].waitForExistence(timeout: 10), app.debugDescription)
+        remote.press(.menu)
+        XCTAssertTrue(count.waitForExistence(timeout: 5), app.debugDescription)
+        screenshot("Search after a title")
+        XCTAssertEqual(count.label, "3 titles", "The pages loaded before must not be lost")
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasFocus == true"), object: app.buttons[third])
+        XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 4), .completed, app.debugDescription)
+    }
     func testEpisodesAndOnlyPlayableSourceChoices() {
         select("home.featured")
         XCTAssertTrue(app.buttons["detail.episode.1"].waitForExistence(timeout: 10))
