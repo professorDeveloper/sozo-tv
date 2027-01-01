@@ -91,11 +91,6 @@ class HomeViewModel(
                 categoryState
             }
 
-            genresState is UiState.Error -> {
-                Log.d("GGG", "genresState: ${genresState.message}")
-                genresState
-            }
-
             bannerState is UiState.Success && categoryState is UiState.Success && genresState is UiState.Success -> {
                 val preferenceManager = PreferenceManager()
                 val homeDataList = mutableListOf<HomeAdapter.HomeData>()
@@ -146,11 +141,8 @@ class HomeViewModel(
     }
 
     /**
-     * The home state is a combine of three loads, and any one of them failing
-     * shows the error. Retry only re-ran two of them, so a genres failure left
-     * genresState on Error forever and the button could never clear the screen
-     * it was offered on. Whatever is retried has to be everything the state is
-     * built from.
+     * The home state is a combine of three loads. Whatever is retried has to be
+     * everything the state is built from.
      */
     fun retry() {
         loadBanners()
@@ -198,57 +190,18 @@ class HomeViewModel(
     private fun loadGenres() {
         viewModelScope.launch {
             genresState.value = UiState.Loading
-            if (preferenceManager.isModeAnimeEnabled()) {
-                val result = repo.loadGenres()
-                genresState.value = when {
-                    result.isSuccess -> UiState.Success(
-                        CategoryGenre("Genres", result.getOrNull()!!.map {
-                            CategoryGenreItem(
-                                content = GenreModel(
-                                    it.title, it.image
-                                )
-                            )
-                        })
-                    )
-
-                    result.isFailure -> {
-                        Log.d("GGG", "loadGenres:${result.exceptionOrNull()?.message} ")
-                        UiState.Error(
-                            result.exceptionOrNull()?.message.orEmpty(), result.exceptionOrNull()
-                        )
-                    }
-
-                    else -> {
-                        UiState.Idle
-                    }
-                }
-            } else {
-                val result = imdbRepo.loadGenres()
-                genresState.value = when {
-                    result.isSuccess -> UiState.Success(
-                        CategoryGenre("Genres", result.getOrNull()!!.map {
-                            CategoryGenreItem(
-                                content = GenreModel(
-                                    it.title, it.image
-                                )
-                            )
-                        })
-                    )
-
-                    result.isFailure -> {
-                        Log.d("GGG", "loadGenres:${result.exceptionOrNull()?.message} ")
-                        UiState.Error(
-                            result.exceptionOrNull()?.message.orEmpty(), result.exceptionOrNull()
-                        )
-                    }
-
-                    else -> {
-                        UiState.Idle
-                    }
-                }
-            }
+            genresState.value = UiState.Success(
+                if (preferenceManager.isModeAnimeEnabled()) genreRow(repo.loadGenres()) { GenreModel(it.title, it.image) }
+                else genreRow(imdbRepo.loadGenres()) { GenreModel(it.title, it.image) }
+            )
         }
     }
+}
+
+/** The genres, or an empty row, which Home leaves out: the rest of Home does not depend on them. */
+internal fun <T> genreRow(loaded: Result<List<T>>, toGenre: (T) -> GenreModel): CategoryGenre {
+    loaded.exceptionOrNull()?.let { Log.w("HomeViewModel", "no genres: ${it.message}") }
+    return CategoryGenre("Genres", loaded.getOrDefault(emptyList()).map { CategoryGenreItem(content = toGenre(it)) })
 }
 
 /** The row as [read] gives it while [shown], and the last one seen while it is not. */
