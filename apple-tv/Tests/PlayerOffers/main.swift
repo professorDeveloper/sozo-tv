@@ -32,7 +32,7 @@ precondition(closing.offer(at: 1300, duration: 1400) == .nextEpisode(in: 10), "N
 precondition(closing.offer(at: 1306, duration: 1400) == .nextEpisode(in: 4))
 precondition(closing.offer(at: 1310, duration: 1400) == .goOn)
 var film = PlayerOffers(times: given, hasNext: false)
-precondition(film.offer(at: 1300, duration: 1400) == nil && film.atEnd(position: 1400) == .stay, "Skipping to the very end helps nobody")
+precondition(film.offer(at: 1300, duration: 1400) == nil && film.atEnd(position: 1400) == .leave, "Nothing follows a film, so its page does, not a black picture")
 var odd = PlayerOffers(times: SkipTimes(credits: .init(start: 20, end: 90)), hasNext: true)
 precondition(odd.offer(at: 30, duration: 1400) == nil, "Credits at the start are a mistake")
 print("PASS: credits are skipped only when something follows them")

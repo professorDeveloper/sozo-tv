@@ -580,7 +580,6 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private func finished() {
             guard sameScope, !leaving else { return }
             switch offers.atEnd(position: player?.currentTime().seconds ?? 0) {
-            case .stay: break
             case .goOn: goOn()
             case .leave: leaving = true; close()
             case .ask: askForNextEpisode(title: localized("Episode finished"), message: localized("Continue with the next episode?"), action: localized("Next episode"))
