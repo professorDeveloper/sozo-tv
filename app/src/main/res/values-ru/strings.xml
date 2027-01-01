@@ -296,7 +296,7 @@
     <string name="search_query">Поисковый запрос</string>
     <string name="remove_search">Удалить запрос</string>
     <string name="this_source">Этот источник</string>
-    <string name="search_anime">Поиск аниме...</string>
+    <string name="search_results_for">Результаты по запросу «%1$s»</string>
     <string name="title">Название</string>
     <string name="by_country_2">По стране</string>
     <string name="by_category_2">По категории</string>

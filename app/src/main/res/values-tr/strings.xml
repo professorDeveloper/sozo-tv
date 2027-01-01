@@ -296,7 +296,7 @@
     <string name="search_query">Arama sorgusu</string>
     <string name="remove_search">Aramayı kaldır</string>
     <string name="this_source">Bu kaynak</string>
-    <string name="search_anime">Anime ara...</string>
+    <string name="search_results_for">“%1$s” için sonuçlar</string>
     <string name="title">Başlık</string>
     <string name="by_country_2">Ülkeye göre</string>
     <string name="by_category_2">Kategoriye göre</string>

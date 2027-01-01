@@ -296,7 +296,7 @@
     <string name="search_query">Qidiruv so‘rovi</string>
     <string name="remove_search">Qidiruvni o‘chirish</string>
     <string name="this_source">Shu manba</string>
-    <string name="search_anime">Anime qidirish...</string>
+    <string name="search_results_for">“%1$s” bo‘yicha natijalar</string>
     <string name="title">Sarlavha</string>
     <string name="by_country_2">Davlat bo‘yicha</string>
     <string name="by_category_2">Turkum bo‘yicha</string>

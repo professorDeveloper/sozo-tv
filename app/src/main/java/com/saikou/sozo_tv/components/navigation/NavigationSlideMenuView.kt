@@ -119,6 +119,11 @@ class NavigationSlideMenuView(
 
     override fun hasFocus() = childs.any { it.hasFocus() }
 
+    /** Back in the rail shows another page; the focus goes to that page's entry with it. */
+    fun followSelection() {
+        if (hasFocus()) childs.getOrNull(selectedItemPosition)?.requestFocus()
+    }
+
     fun open() {
         childs.forEach {
             it.isFocusable = true

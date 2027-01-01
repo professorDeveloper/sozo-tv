@@ -296,7 +296,7 @@
     <string name="search_query">Requête de recherche</string>
     <string name="remove_search">Supprimer la recherche</string>
     <string name="this_source">Cette source</string>
-    <string name="search_anime">Rechercher un anime...</string>
+    <string name="search_results_for">Résultats pour « %1$s »</string>
     <string name="title">Titre</string>
     <string name="by_country_2">Par pays</string>
     <string name="by_category_2">Par catégorie</string>

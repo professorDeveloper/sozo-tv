@@ -42,7 +42,7 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:gravity="center_vertical"
-                android:hint="@string/search_anime"
+                android:hint="@string/main_menu_search"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
                 android:maxLines="1"

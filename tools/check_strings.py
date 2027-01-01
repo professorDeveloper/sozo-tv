@@ -57,7 +57,7 @@ NEVER_TRANSLATED = {
     'quot', 'amp', 'space', 'g', 'meta_separator', 'stepper_value_sample',
     'news_time_sample', 'episode_2_will_be_released_in',
     'e_g_natsume_yuujinchou', 'plugin_failed_entry', 'plugin_error_other',
-    'country_language', 'search_results_for',
+    'country_language',
 }
 # Android looks these languages up by the code they had before ISO renamed them,
 # so a folder with the present code is never read.

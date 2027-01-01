@@ -296,7 +296,7 @@
     <string name="search_query">Kata pencarian</string>
     <string name="remove_search">Hapus pencarian</string>
     <string name="this_source">Sumber ini</string>
-    <string name="search_anime">Cari anime...</string>
+    <string name="search_results_for">Hasil untuk “%1$s”</string>
     <string name="title">Judul</string>
     <string name="by_country_2">Menurut negara</string>
     <string name="by_category_2">Menurut kategori</string>
