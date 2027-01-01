@@ -3,7 +3,6 @@ package com.saikou.sozo_tv.presentation.activities
 import android.os.Bundle
 import android.util.Log
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -17,6 +16,7 @@ import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.components.PlayerTvView
 import com.saikou.sozo_tv.engine.download.TvDownloads
 import com.saikou.sozo_tv.engine.player.PlayerMemory
+import com.saikou.sozo_tv.engine.player.ScreenAwake
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 
@@ -31,7 +31,6 @@ class OfflinePlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         position = savedInstanceState?.getLong("position") ?: 0L
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         view = PlayerTvView(this).also {
             setContentView(it, ViewGroup.LayoutParams(-1, -1))
             it.requestFocus()
@@ -53,6 +52,7 @@ class OfflinePlayerActivity : AppCompatActivity() {
             player = ExoPlayer.Builder(this@OfflinePlayerActivity)
                 .setLoadControl(PlayerMemory.loadControl(this@OfflinePlayerActivity).build()).build().also { p ->
                 view?.player = p
+                p.addListener(ScreenAwake(window))
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
                         Log.w("OfflinePlayer", "playback failed: ${error.errorCodeName}", error)

@@ -87,6 +87,7 @@ import com.saikou.sozo_tv.domain.player.VideoOptionGroups
 import com.saikou.sozo_tv.engine.player.DelayedTextRenderer
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
 import com.saikou.sozo_tv.engine.player.PlayerMemory
+import com.saikou.sozo_tv.engine.player.ScreenAwake
 import com.saikou.sozo_tv.engine.player.StreamHttp
 import com.saikou.sozo_tv.engine.player.SubtitleSideloader
 import com.saikou.sozo_tv.parser.models.Data
@@ -220,7 +221,6 @@ class SeriesPlayerScreen : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        requireActivity().window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         http = StreamHttp(requireContext())
         sideloader = SubtitleSideloader(requireContext().cacheDir) { http.subtitleClient }
@@ -1015,6 +1015,7 @@ class SeriesPlayerScreen : Fragment() {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true
         )
         p.addListener(playerListener)
+        p.addListener(ScreenAwake(requireActivity().window))
         mediaSession = MediaSession.Builder(ctx, p).build()
         binding.pvPlayer.player = p
         trackSelector = selector

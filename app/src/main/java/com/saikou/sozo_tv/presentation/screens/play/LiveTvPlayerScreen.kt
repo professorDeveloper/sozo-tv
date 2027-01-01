@@ -31,6 +31,7 @@ import com.saikou.sozo_tv.databinding.ControllerLiveTvBinding
 import com.saikou.sozo_tv.databinding.LiveTvPlayerScreenBinding
 import com.saikou.sozo_tv.engine.player.LiveEdge
 import com.saikou.sozo_tv.engine.player.PlayerMemory
+import com.saikou.sozo_tv.engine.player.ScreenAwake
 
 class LiveTvPlayerScreen : Fragment() {
     private var _binding: LiveTvPlayerScreenBinding? = null
@@ -64,7 +65,6 @@ class LiveTvPlayerScreen : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        requireActivity().window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         binding.pvPlayer.controller.binding.filmTitle.text = args.title
         initializeDataSourceFactory()
         initializePlayer()
@@ -104,6 +104,7 @@ class LiveTvPlayerScreen : Fragment() {
                 player.playWhenReady = true
                 player.prepare()
                 player.setWakeMode(C.WAKE_MODE_NETWORK)
+                player.addListener(ScreenAwake(requireActivity().window))
 
                 player.addListener(object : Player.Listener {
                     override fun onTracksChanged(tracks: Tracks) = onLiveTracksChanged(tracks)

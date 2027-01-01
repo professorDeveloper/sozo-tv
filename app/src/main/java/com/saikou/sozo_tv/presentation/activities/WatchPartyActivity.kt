@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -65,7 +64,6 @@ class WatchPartyActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val initialContent = runCatching { contentFromIntent() }
         incomingContent = initialContent.getOrNull()
         val root = LinearLayout(this).apply {
@@ -109,6 +107,7 @@ class WatchPartyActivity : AppCompatActivity() {
         chatLine = label("", 16f); social.addView(chatLine, LinearLayout.LayoutParams(0, -2, 1f)); root.addView(social)
         setContentView(root)
         player = ExoPlayer.Builder(this).setLoadControl(PlayerMemory.loadControl(this).build()).build(); playerView.player = player
+        player.addListener(ScreenAwake(window))
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (sourceIndex + 1 < sources.size) { sourceIndex++; prepareSource() }

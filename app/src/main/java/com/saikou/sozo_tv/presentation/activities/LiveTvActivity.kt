@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.util.Log
 import android.view.View
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
@@ -27,6 +26,7 @@ import com.saikou.sozo_tv.databinding.ActivityLiveTvBinding
 import com.saikou.sozo_tv.databinding.ControllerLiveTvBinding
 import com.saikou.sozo_tv.engine.player.LiveEdge
 import com.saikou.sozo_tv.engine.player.PlayerMemory
+import com.saikou.sozo_tv.engine.player.ScreenAwake
 import com.saikou.sozo_tv.presentation.screens.play.TrailerPlayerScreen
 import com.saikou.sozo_tv.presentation.viewmodel.LiveTvViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -48,7 +48,6 @@ class LiveTvActivity : AppCompatActivity() {
         binding = ActivityLiveTvBinding.inflate(layoutInflater)
         enableEdgeToEdge()
         setContentView(binding.root)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val title = intent.getStringExtra("title") ?: ""
         val data = intent.getSerializableExtra("data") as Channel
         binding.pvPlayer.controller.binding.filmTitle.text = title
@@ -82,6 +81,7 @@ class LiveTvActivity : AppCompatActivity() {
             player.playWhenReady = true
             player.prepare()
             player.setWakeMode(C.WAKE_MODE_LOCAL)
+            player.addListener(ScreenAwake(window))
 
             player.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -231,7 +231,6 @@ class LiveTvActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         player.release()
 
     }
