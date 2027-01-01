@@ -31,6 +31,7 @@ struct SourceContent {
     let server: any SourceServer
     var resolver: (any SourceResolving)? = DeviceResolvers.shared
     var routing = SourceRouting.current
+    var otherLanguagesTimeout = Duration.seconds(20)
 
     func home() async throws -> HomePayload {
         try await catalogue("getHome", [], path: "contents/home", query: [])
@@ -46,22 +47,48 @@ struct SourceContent {
                             query: [.init(name: "url", value: url), .init(name: "page", value: String(page)), .init(name: "size", value: String(Self.episodePageSize))])
     }
 
+    /// Every language is asked at once. The first one is waited for; another that is slow or
+    /// fails is left out.
+    func media(_ ref: String, languages: [String]) async throws -> MediaEnvelope {
+        guard languages.count > 1 else { return try await media(ref, language: languages.first ?? "sub") }
+        var answers: [Int: Result<MediaEnvelope, Error>] = [:]
+        await withTaskGroup(of: (Int, Result<MediaEnvelope, Error>)?.self) { group in
+            for (index, language) in languages.enumerated() {
+                group.addTask {
+                    do { return (index, .success(try await media(ref, language: language))) } catch { return (index, .failure(error)) }
+                }
+            }
+            let patience = otherLanguagesTimeout
+            group.addTask { try? await Task.sleep(for: patience); return nil }
+            var late = false
+            for await answer in group {
+                if let answer { answers[answer.0] = answer.1 } else { late = true }
+                if answers.count == languages.count || late && answers[0] != nil { break }
+            }
+            group.cancelAll()
+        }
+        try Task.checkCancellation()
+        let found = languages.indices.compactMap { index in (try? answers[index]?.get()).map { (language: languages[index], media: $0) } }
+        if found.isEmpty, case .failure(let error)? = answers[0] { throw error }
+        return MediaLanguages.merged(found)
+    }
+
     /// The links for one episode or film. A hybrid source is asked on the device first; its
     /// server copy answers when the device gets nothing this player can open.
-    func media(_ ref: String) async throws -> MediaEnvelope {
+    func media(_ ref: String, language: String = "sub") async throws -> MediaEnvelope {
         try checkAvailable()
         let route = routing.media(source)
-        guard route != .server, let extractor = source.extractor, let resolver else { return try await serverMedia(ref) }
+        guard route != .server, let extractor = source.extractor, let resolver else { return try await serverMedia(ref, language) }
         let reason: Error
         do {
-            let answer: MediaEnvelope = try await device(resolver, extractor, "resolveMedia", [ref, ["lang": "sub"]], timeout: Self.mediaTimeout)
+            let answer: MediaEnvelope = try await device(resolver, extractor, "resolveMedia", [ref, ["lang": language]], timeout: Self.mediaTimeout)
             if !PlaybackSourcePolicy.unique(answer.playbackSources).isEmpty { return answer }
             reason = SourceFailure(reason: PlaybackSourcePolicy.unplayableReason(answer.playbackSources))
         } catch let error where Self.isCancellation(error) { throw CancellationError() }
         catch { reason = error }
         guard route == .deviceThenServer else { throw reason }
         do {
-            let answer = try await serverMedia(ref)
+            let answer = try await serverMedia(ref, language)
             if !PlaybackSourcePolicy.unique(answer.playbackSources).isEmpty { return answer }
         } catch let error where Self.isCancellation(error) { throw CancellationError() }
         catch {}
@@ -69,8 +96,8 @@ struct SourceContent {
         throw reason
     }
 
-    private func serverMedia(_ ref: String) async throws -> MediaEnvelope {
-        try await server.content("contents/media", query: [provider, .init(name: "ref", value: ref), .init(name: "lang", value: "sub")], timeout: APIClient.mediaTimeout)
+    private func serverMedia(_ ref: String, _ language: String) async throws -> MediaEnvelope {
+        try await server.content("contents/media", query: [provider, .init(name: "ref", value: ref), .init(name: "lang", value: language)], timeout: APIClient.mediaTimeout)
     }
 
     private func catalogue<T: SourcePart>(_ function: String, _ arguments: [Any], path: String, query: [URLQueryItem]) async throws -> T {

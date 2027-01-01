@@ -61,3 +61,14 @@ precondition(!PlaybackPosition.landed(seekFinished: false, at: 0), "Nothing load
 precondition(PlaybackPosition.landed(seekFinished: false, at: 300) && PlaybackPosition.landed(seekFinished: true, at: 0), "The viewer jumped elsewhere, or the jump is done")
 precondition(PlaybackPosition.milliseconds(812.5) == 812_500 && PlaybackPosition.milliseconds(nil) == nil && PlaybackPosition.milliseconds(-1) == nil && PlaybackPosition.milliseconds(.infinity) == nil)
 print("PASS: the place in the film survives a failed link")
+
+func voiced(_ name: String, _ audio: String, quality: String = "720p") -> VideoSource {
+    VideoSource(quality: quality, videoUrl: "https://media.test/\(name).m3u8", type: "hls", isDefault: nil, headers: nil, audio: audio)
+}
+let sub = voiced("sub", "sub"), dub = voiced("dub", "dub"), lowDub = voiced("dub480", "dub", quality: "480p")
+var dubbed = PlaybackLadder(links: [sub, dub, lowDub])
+precondition(dubbed.next(after: dub, failure: .missing, playedSeconds: 0) == .play(lowDub), "The same voice in a lower quality comes before another voice")
+var renewed = PlaybackLadder(links: [sub, dub])
+precondition(renewed.next(after: dub, failure: .expired, playedSeconds: 900) == .resolveAgain)
+precondition(renewed.adopt([voiced("s2", "sub"), voiced("d2", "dub", quality: "480p")], after: dub) == .play(voiced("d2", "dub", quality: "480p")))
+print("PASS: a broken link is replaced by one in the same voice")

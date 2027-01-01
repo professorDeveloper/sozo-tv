@@ -64,10 +64,13 @@ enum PlaybackSourcePolicy {
             return left.isDefault == true && right.isDefault != true
         }
     }
-    static func preferred(_ sources: [VideoSource], quality: String?) -> [VideoSource] {
-        guard let quality, !quality.isEmpty else { return sources }
-        func chosen(_ source: VideoSource) -> Bool { source.quality == quality && source.accessible != false }
-        return sources.filter(chosen) + sources.filter { !chosen($0) }
+    /// The language first: another quality is a smaller surprise than another voice.
+    static func preferred(_ sources: [VideoSource], quality: String?, audio: String? = nil) -> [VideoSource] {
+        func rank(_ source: VideoSource) -> Int {
+            if source.accessible == false { return 4 }
+            return (audio == nil || source.audio == audio ? 0 : 2) + (quality?.isEmpty != false || source.quality == quality ? 0 : 1)
+        }
+        return (0...4).flatMap { wanted in sources.filter { rank($0) == wanted } }
     }
     static func unique(_ sources: [VideoSource]) -> [VideoSource] {
         var seen = Set<String>()
@@ -115,7 +118,7 @@ struct EpisodePage: Decodable {
 
 private struct EpisodeWire: Decodable {
     let value: Episode
-    enum CodingKeys: String, CodingKey { case episode, label, mediaRef, image, season, seasonNumber }
+    enum CodingKeys: String, CodingKey { case episode, label, mediaRef, image, season, seasonNumber, availableLangs }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let numeric = (try? c.decode(Double.self, forKey: .episode))
@@ -130,7 +133,8 @@ private struct EpisodeWire: Decodable {
                         image: try c.decodeIfPresent(String.self, forKey: .image),
                         season: (try? c.decode(Int.self, forKey: .season)) ?? (try? c.decode(Int.self, forKey: .seasonNumber))
                             ?? (try? c.decode(String.self, forKey: .season)).flatMap(Int.init)
-                            ?? (try? c.decode(String.self, forKey: .seasonNumber)).flatMap(Int.init))
+                            ?? (try? c.decode(String.self, forKey: .seasonNumber)).flatMap(Int.init),
+                        availableLangs: (try? c.decode(LossyList<String>.self, forKey: .availableLangs))?.items)
     }
 }
 

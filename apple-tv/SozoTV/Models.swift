@@ -159,6 +159,7 @@ struct Episode: Decodable, Identifiable {
     let mediaRef: String?
     let image: String?
     var season: Int? = nil
+    var availableLangs: [String]? = nil
 }
 
 struct EpisodesEnvelope: Decodable {
@@ -197,6 +198,8 @@ struct VideoSource: Decodable, Identifiable, Hashable {
     let headers: [String: String]?
     /// false when the source or the server already found the link dead for viewers.
     var accessible: Bool? = nil
+    /// The language it was asked for in, when the episode has more than one.
+    var audio: String? = nil
 }
 
 extension VideoSource {
@@ -250,7 +253,7 @@ struct MediaEnvelope: Decodable {
     var playbackSources: [VideoSource] {
         var sources = (videoSources ?? []).map { source in
             VideoSource(quality: source.quality, videoUrl: source.videoUrl, type: source.type ?? type,
-                        isDefault: source.isDefault, headers: source.headers, accessible: source.accessible)
+                        isDefault: source.isDefault, headers: source.headers, accessible: source.accessible, audio: source.audio)
         }
         if let videoUrl, !videoUrl.isEmpty {
             sources.append(VideoSource(quality: "Auto", videoUrl: videoUrl, type: type, isDefault: true, headers: headers))

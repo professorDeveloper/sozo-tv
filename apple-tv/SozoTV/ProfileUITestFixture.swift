@@ -197,12 +197,19 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
                 let episodes: [[String:Any]] = page == 1 ? [["episode":1,"label":"Episode 1 · First light","mediaRef":"fixture:episode:1"],["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : page == 2 ? [["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : [["episode":3,"label":"Episode 3 · Homeward","mediaRef":"fixture:episode:3"]]
                 return (200,["episodes":episodes,"totalPages":3])
             }
+            if has("--two-voices") {
+                return (200,["episodes":[["episode":1,"label":"Episode 1 · First light","mediaRef":"fixture:episode:1","availableLangs":["dub","sub"]]],"totalPages":1])
+            }
             let episodes: [[String:Any]] = page == 1 ? [["episode":1,"label":"Episode 1 · First light","mediaRef":"fixture:episode:1"],["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : [["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"],["episode":3,"label":"Episode 3 · Homeward","mediaRef":"fixture:episode:3"]]
             return (200,["episodes":episodes,"totalPages":2])
         }
         if path == "contents/media", ProcessInfo.processInfo.arguments.contains("--native-detail-playback") {
             if ProcessInfo.processInfo.arguments.contains("--next-episode-down"), request.url?.absoluteString.removingPercentEncoding?.contains("fixture:episode:2") == true {
                 return fail(502,"SOURCE_UNAVAILABLE","This source is temporarily unavailable.")
+            }
+            if has("--two-voices") {
+                let voice = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "lang" }?.value ?? ""
+                return (200,["videoSources":["1080p","720p"].map { ["quality":$0,"videoUrl":"http://127.0.0.1:38657/clip.mp4?\(voice)-\($0)","type":"mp4"] }])
             }
             if ProcessInfo.processInfo.arguments.contains("--broken-first-link") {
                 return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/missing.mp4","type":"mp4"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])

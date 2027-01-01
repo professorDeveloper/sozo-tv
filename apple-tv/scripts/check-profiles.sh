@@ -54,7 +54,7 @@ swiftc SozoTV/HLSPlaylistRelay.swift Tests/HLSPlaylistRelay/main.swift -o "$chec
 swiftc -D SOZO_DEVICE_RESOLVERS SozoTV/Models.swift SozoTV/APIClient.swift SozoTV/ResolverFetch.swift SozoTV/SourceRuntime.swift SozoTV/DeviceResolvers.swift SozoTV/SourceRouting.swift SozoTV/AppLanguage.swift SozoTV/SourceReason.swift Tests/SourceResolver/main.swift -o "$check_dir/resolver"
 "$check_dir/resolver" Tests/SourceResolver
 
-swiftc -D SOZO_DEVICE_RESOLVERS SozoTV/Models.swift SozoTV/APIClient.swift SozoTV/AuthTransport.swift SozoTV/SessionStore.swift SozoTV/HouseholdProfileSettings.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/ResolverFetch.swift SozoTV/SourceRuntime.swift SozoTV/DeviceResolvers.swift SozoTV/SourceRouting.swift SozoTV/SourceCatalog.swift SozoTV/SourceContent.swift SozoTV/AppLanguage.swift SozoTV/SourceReason.swift Tests/SourceContent/main.swift -o "$check_dir/content"
+swiftc -D SOZO_DEVICE_RESOLVERS SozoTV/Models.swift SozoTV/APIClient.swift SozoTV/AuthTransport.swift SozoTV/SessionStore.swift SozoTV/HouseholdProfileSettings.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/ResolverFetch.swift SozoTV/SourceRuntime.swift SozoTV/DeviceResolvers.swift SozoTV/SourceRouting.swift SozoTV/SourceCatalog.swift SozoTV/MediaLanguages.swift SozoTV/SourceContent.swift SozoTV/AppLanguage.swift SozoTV/SourceReason.swift Tests/SourceContent/main.swift -o "$check_dir/content"
 "$check_dir/content"
 
 swiftc SozoTV/Models.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/PlaybackLadder.swift SozoTV/AppLanguage.swift Tests/PlaybackLadder/main.swift -o "$check_dir/ladder"

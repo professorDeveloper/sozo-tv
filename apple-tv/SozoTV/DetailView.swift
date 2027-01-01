@@ -58,6 +58,10 @@ struct DetailView: View {
     private var title: String { detail?.title ?? card.title ?? "Sozo" }
     private var isSerial: Bool { detail?.isSerial ?? episodeSerial ?? (card.type == "series" || card.type == "anime") }
     private var choiceKey: String { HouseholdProfileSettings(scope: session.profileScopeIdentity).key("source.\(provider)") }
+    private var audioKey: String { HouseholdProfileSettings(scope: session.profileScopeIdentity).key("audio.\(provider)") }
+    private func isChoice(_ source: VideoSource) -> Bool {
+        source.quality == UserDefaults.standard.string(forKey: choiceKey) && (source.audio == nil || source.audio == UserDefaults.standard.string(forKey: audioKey))
+    }
 
     var body: some View {
         ZStack {
@@ -163,16 +167,17 @@ struct DetailView: View {
                         ForEach(Array(candidates.enumerated()), id: \.element.id) { index, source in
                             Button {
                                 UserDefaults.standard.set(source.quality, forKey: choiceKey)
+                                if let audio = source.audio { UserDefaults.standard.set(audio, forKey: audioKey) }
                                 showingSources = false
                                 start(source)
                             } label: {
                                 HStack {
-                                    Text(source.quality ?? localized("Source \(index + 1)"))
+                                    Text(verbatim: [source.audio.map(MediaLanguages.label), source.quality ?? localized("Source \(index + 1)")].compactMap { $0 }.joined(separator: " · "))
                                     Spacer()
-                                    if source.quality == UserDefaults.standard.string(forKey: choiceKey) { Image(systemName: "checkmark.circle.fill") }
+                                    if isChoice(source) { Image(systemName: "checkmark.circle.fill").accessibilityHidden(true) }
                                     Text(source.type?.uppercased() ?? localized("VIDEO")).font(.caption)
                                 }.padding(20)
-                            }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.source.\(index)")
+                            }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.source.\(index)").accessibilityAddTraits(isChoice(source) ? [.isSelected] : [])
                         }
                     }.padding(20)
                 }
@@ -227,8 +232,9 @@ struct DetailView: View {
             let found = try await links(for: next, fresh: false)
             guard !Task.isCancelled, session.profileScopeIdentity == scope, playback?.id == item.id else { return .failed(reason: nil) }
             let playing = playingSource
-            guard let source = found.playable.first(where: { $0.quality == playing?.quality && $0.type == playing?.type })
-                    ?? found.playable.first(where: { $0.quality == playing?.quality }) ?? found.playable.first else { return .failed(reason: nil) }
+            let voiced = found.playable.filter { $0.audio == playing?.audio }, offered = voiced.isEmpty ? found.playable : voiced
+            guard let source = offered.first(where: { $0.quality == playing?.quality && $0.type == playing?.type })
+                    ?? offered.first(where: { $0.quality == playing?.quality }) ?? offered.first else { return .failed(reason: nil) }
             adopt(found, for: next)
             selectedSeason = EpisodeCatalog.season(of: next); sourceSwitchPositionMs = nil; knewPlace = watched.isKnown(scope)
             guard var following = playbackItem(source) else { return .failed(reason: nil) }
@@ -242,7 +248,7 @@ struct DetailView: View {
         return visibleEpisodes.first?.id
     }
     private var film: Episode {
-        Episode(episode: nil, label: resumePosition(for: nil) > 0 ? localized("Resume film") : localized("Play film"), mediaRef: episodeList.first?.mediaRef ?? url, image: card.thumbnail)
+        Episode(episode: nil, label: resumePosition(for: nil) > 0 ? localized("Resume film") : localized("Play film"), mediaRef: episodeList.first?.mediaRef ?? url, image: card.thumbnail, availableLangs: episodeList.first?.availableLangs)
     }
     private func episodeButton(_ episode: Episode, index: Int, primary: Bool = false) -> some View {
         // Never disabled: a disabled button loses the focus, and the remote with it.
@@ -387,7 +393,7 @@ struct DetailView: View {
             adopt(found, for: episode)
             let playable = found.playable
             let same = failed.flatMap { failed in
-                playable.first { $0.videoUrl == failed.videoUrl } ?? playable.first { $0.quality == failed.quality && $0.type == failed.type }
+                playable.first { $0.videoUrl == failed.videoUrl } ?? playable.first { $0.quality == failed.quality && $0.type == failed.type && $0.audio == failed.audio }
             }
             if let source = same { start(source) }
             else if playable.count == 1 && !choosingSource { start(playable[0]) }
@@ -406,13 +412,14 @@ struct DetailView: View {
     /// The links this Apple TV can open, best first, or the reason there is none.
     private func links(for episode: Episode, fresh: Bool) async throws -> Links {
         let envelope: MediaEnvelope
-        let ownRef = episodeList.first?.mediaRef?.isEmpty == false
-        if !isSerial && !movieSources.isEmpty && (!ownRef || !PlaybackSourcePolicy.unique(movieSources).isEmpty) {
+        let ownRef = episodeList.first?.mediaRef?.isEmpty == false, languages = MediaLanguages.of(episode)
+        // The links that came with a film are only its first language's.
+        if !isSerial && !movieSources.isEmpty && (!ownRef || languages.count < 2 && !PlaybackSourcePolicy.unique(movieSources).isEmpty) {
             if fresh { await refreshMovieSources(); try Task.checkCancellation() }
             envelope = MediaEnvelope(videoUrl: nil, type: nil, headers: movieHeaders, videoSources: movieSources, subtitles: movieSubtitles, skip: movieSkip)
         } else {
             guard let ref = episode.mediaRef, !ref.isEmpty else { throw APIError.noPlayableSource }
-            envelope = try await content().media(ref)
+            envelope = try await content().media(ref, languages: languages)
         }
         let options = envelope.playbackSources
         let preferences = HouseholdProfileSettings(scope: session.profileScopeIdentity)
@@ -420,7 +427,7 @@ struct DetailView: View {
         guard !eligible.isEmpty else {
             throw SourceFailure(reason: PlaybackSourcePolicy.unique(options).isEmpty ? PlaybackSourcePolicy.unplayableReason(options) : localized("Every link for this title is above your maximum quality setting."))
         }
-        return Links(playable: PlaybackSourcePolicy.preferred(eligible, quality: UserDefaults.standard.string(forKey: choiceKey)), headers: envelope.headers ?? [:], subtitles: envelope.subtitles ?? [], skip: envelope.skip)
+        return Links(playable: PlaybackSourcePolicy.preferred(eligible, quality: UserDefaults.standard.string(forKey: choiceKey), audio: languages.count < 2 ? nil : UserDefaults.standard.string(forKey: audioKey) ?? languages.first), headers: envelope.headers ?? [:], subtitles: envelope.subtitles ?? [], skip: envelope.skip)
     }
     private func adopt(_ links: Links, for episode: Episode) {
         candidates = links.playable; candidateHeaders = links.headers; candidateSubtitles = links.subtitles; candidateSkip = links.skip

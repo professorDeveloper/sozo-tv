@@ -245,6 +245,18 @@ final class PlaybackUITests: XCTestCase {
         openPlayerMenu("Playback options"); choosePlayerAction("Play from the beginning")
         waitForPosition(0...8, timeout: 10, "The player offers it too")
     }
+    func testVoiceIsChosenAndRemembered() throws {
+        openFirstEpisode("--two-voices")
+        XCTAssertTrue(app.buttons["detail.source.3"].waitForExistence(timeout: 10), app.debugDescription)
+        picture("Voices in the source list")
+        XCTAssertTrue(app.buttons["detail.source.0"].label.hasPrefix("Subtitled · 1080p"), app.buttons["detail.source.0"].label)
+        XCTAssertTrue(app.buttons["detail.source.3"].label.hasPrefix("Dubbed · 720p"), app.buttons["detail.source.3"].label)
+        focusAndSelectButton("detail.source.3")
+        waitForPosition(1...20, timeout: 15, "The dubbed link plays")
+        openPlayerMenu("Playback options"); choosePlayerAction("Source & quality")
+        XCTAssertTrue(app.buttons["detail.source.0"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["detail.source.0"].label.hasPrefix("Dubbed · 720p"), app.buttons["detail.source.0"].label)
+    }
 
     private func openFirstEpisode(_ arguments: String...) {
         continueAfterFailure = false

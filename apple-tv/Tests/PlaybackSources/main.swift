@@ -114,3 +114,11 @@ let ordered = PlaybackSourcePolicy.constrained(flagged.playbackSources, maximumH
 assert(ordered.map(\.quality) == ["720p", "480p", "1080p"], "A link known to be dead is tried last: \(ordered.map(\.quality))")
 assert(PlaybackSourcePolicy.preferred(ordered, quality: "1080p").first?.quality == "720p", "Also when it has the remembered quality")
 print("Known dead links: last in the list, and one closed connection is not reported as no internet")
+
+func voice(_ name: String, _ audio: String, _ quality: String, accessible: Bool? = nil) -> VideoSource {
+    VideoSource(quality: quality, videoUrl: "https://media.test/\(name).mp4", type: "mp4", isDefault: nil, headers: nil, accessible: accessible, audio: audio)
+}
+let voices = [voice("s1080", "sub", "1080p"), voice("d1080", "dub", "1080p", accessible: false), voice("s720", "sub", "720p"), voice("d720", "dub", "720p"), voice("d480", "dub", "480p")]
+assert(PlaybackSourcePolicy.preferred(voices, quality: "480p", audio: "dub").map(\.quality) == ["480p", "720p", "1080p", "720p", "1080p"])
+assert(PlaybackSourcePolicy.preferred(voices, quality: nil, audio: "dub").first?.videoUrl.hasSuffix("d720.mp4") == true)
+print("PASS: the chosen voice comes first, then the chosen quality")
