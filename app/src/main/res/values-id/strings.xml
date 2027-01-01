@@ -212,7 +212,7 @@
     <string name="subtitle_outline">Garis luar</string>
     <string name="subtitle_font_default">Bawaan</string>
     <string name="subtitle_font_mono">Monospasi</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Latar: %4$s · Garis luar: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Latar: %4$s · Garis luar: %5$s</string>
     <string name="subtitle_color_white">Putih</string>
     <string name="subtitle_color_orange">Oranye</string>
     <string name="subtitle_color_gray">Abu-abu</string>

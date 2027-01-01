@@ -270,7 +270,7 @@
     <string name="subtitle_outline">Outline</string>
     <string name="subtitle_font_default">Default</string>
     <string name="subtitle_font_mono">Mono</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Background: %4$s · Outline: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Background: %4$s · Outline: %5$s</string>
     <string name="subtitle_color_white">White</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_gray">Gray</string>
@@ -375,7 +375,7 @@
     <string name="title">Title</string>
     <string name="by_country_2">By Country</string>
     <string name="by_category_2">By Category</string>
-    <string name="stepper_value_sample">16sp</string>
+    <string name="stepper_value_sample">100%</string>
     <string name="listening">Listening…</string>
     <string name="e_g_natsume_yuujinchou">e.g. 夏目友人帳, Natsume Yuujinchou</string>
     <string name="homescreen">HomeScreen</string>

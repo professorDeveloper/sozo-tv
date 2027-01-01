@@ -212,7 +212,7 @@
     <string name="subtitle_outline">Dış çizgi</string>
     <string name="subtitle_font_default">Varsayılan</string>
     <string name="subtitle_font_mono">Eş aralıklı</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Arka plan: %4$s · Dış çizgi: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Arka plan: %4$s · Dış çizgi: %5$s</string>
     <string name="subtitle_color_white">Beyaz</string>
     <string name="subtitle_color_orange">Turuncu</string>
     <string name="subtitle_color_gray">Gri</string>

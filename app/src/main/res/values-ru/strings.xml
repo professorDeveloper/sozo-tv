@@ -212,7 +212,7 @@
     <string name="subtitle_outline">Обводка</string>
     <string name="subtitle_font_default">По умолчанию</string>
     <string name="subtitle_font_mono">Моноширинный</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Фон: %4$s · Обводка: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Фон: %4$s · Обводка: %5$s</string>
     <string name="subtitle_color_white">Белый</string>
     <string name="subtitle_color_orange">Оранжевый</string>
     <string name="subtitle_color_gray">Серый</string>

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import com.saikou.sozo_tv.app.MyApp
 import com.saikou.sozo_tv.data.model.SeasonalTheme
+import com.saikou.sozo_tv.domain.player.SubtitleSize
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -33,6 +34,7 @@ class PreferenceManager(
         private const val KEY_SUBTITLE_FONT = "subtitle_font"
         private const val KEY_SUBTITLE_COLOR = "subtitle_color"
         private const val KEY_SUBTITLE_SIZE = "subtitle_size"
+        private const val KEY_SUBTITLE_SCALE = "subtitle_scale"
         private const val KEY_SUBTITLE_BG = "subtitle_bg"
         private const val KEY_SUBTITLE_OUTLINE = "subtitle_outline"
 
@@ -106,16 +108,18 @@ class PreferenceManager(
     data class SubtitleStyle(
         val font: Font = Font.DEFAULT,
         val color: Int = Color.WHITE,
-        val sizeSp: Int = 16,
+        /** Percent of the player's own size, see [SubtitleSize]. */
+        val scale: Int = SubtitleSize.DEFAULT,
         val background: Boolean = false,
-        val outline: Boolean = true
+        val outline: Boolean = true,
+        /**
+         * A size saved before it was a percentage. It stays in force until the viewer picks another:
+         * the percentage follows the height of the film, so converting it would shrink the text of a
+         * wide one.
+         */
+        val oldSizeSp: Int? = null,
     ) {
-        fun isDefault() =
-            font == Font.DEFAULT &&
-                    color == Color.WHITE &&
-                    sizeSp == 16 &&
-                    !background &&
-                    outline
+        fun isDefault() = this == SubtitleStyle()
     }
 
     enum class Font { DEFAULT, POPPINS, DAYS, MONO }
@@ -126,13 +130,15 @@ class PreferenceManager(
                 Font.valueOf(prefs.getString(scoped(KEY_SUBTITLE_FONT), Font.DEFAULT.name)!!)
             }.getOrDefault(Font.DEFAULT),
             color = prefs.getInt(scoped(KEY_SUBTITLE_COLOR), Color.WHITE),
-            sizeSp = prefs.getInt(scoped(KEY_SUBTITLE_SIZE), 16),
+            scale = prefs.getInt(scoped(KEY_SUBTITLE_SCALE), SubtitleSize.DEFAULT),
             background = prefs.getBoolean(scoped(KEY_SUBTITLE_BG), false),
-            outline = prefs.getBoolean(scoped(KEY_SUBTITLE_OUTLINE), true)
+            outline = prefs.getBoolean(scoped(KEY_SUBTITLE_OUTLINE), true),
+            oldSizeSp = prefs.getInt(scoped(KEY_SUBTITLE_SIZE), 16)
+                .takeIf { isSubtitleCustom() && !prefs.contains(scoped(KEY_SUBTITLE_SCALE)) },
         )
     }
 
-    fun isSubtitleCustom(): Boolean =
+    private fun isSubtitleCustom(): Boolean =
         prefs.getBoolean(scoped(KEY_SUBTITLE_CUSTOM), false)
 
     fun saveSubtitleStyle(style: SubtitleStyle) {
@@ -140,7 +146,10 @@ class PreferenceManager(
             .putBoolean(scoped(KEY_SUBTITLE_CUSTOM), !style.isDefault())
             .putString(scoped(KEY_SUBTITLE_FONT), style.font.name)
             .putInt(scoped(KEY_SUBTITLE_COLOR), style.color)
-            .putInt(scoped(KEY_SUBTITLE_SIZE), style.sizeSp)
+            .apply {
+                if (style.oldSizeSp != null) putInt(scoped(KEY_SUBTITLE_SIZE), style.oldSizeSp)
+                else putInt(scoped(KEY_SUBTITLE_SCALE), style.scale)
+            }
             .putBoolean(scoped(KEY_SUBTITLE_BG), style.background)
             .putBoolean(scoped(KEY_SUBTITLE_OUTLINE), style.outline)
             .apply()

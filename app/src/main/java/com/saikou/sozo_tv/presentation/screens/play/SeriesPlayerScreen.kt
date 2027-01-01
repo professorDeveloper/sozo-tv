@@ -4,8 +4,6 @@ import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
@@ -13,7 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -25,7 +22,6 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
@@ -55,7 +51,6 @@ import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.TimeBar
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -1895,6 +1890,7 @@ class SeriesPlayerScreen : Fragment() {
             season = place?.season,
             episode = place?.episode?.takeIf { it > 0 },
             year = model.contentYear,
+            frameHeight = binding.pvPlayer.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame).height,
         )
         dialog.setOnOnlinePicked { picked ->
             onlineSubtitles = onlineSubtitles + picked
@@ -2050,38 +2046,7 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun applySubtitleStyle() {
         val subtitleView = _binding?.pvPlayer?.subtitleView ?: return
-        if (!prefs.isSubtitleCustom()) {
-            subtitleView.setStyle(
-                CaptionStyleCompat(
-                    Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null
-                )
-            )
-            subtitleView.setUserDefaultTextSize()
-            return
-        }
-        val s = prefs.getSubtitleStyle()
-        subtitleView.setStyle(
-            CaptionStyleCompat(
-                s.color,
-                if (s.background) Color.argb(180, 0, 0, 0) else Color.TRANSPARENT,
-                Color.TRANSPARENT,
-                if (s.outline) CaptionStyleCompat.EDGE_TYPE_OUTLINE
-                else CaptionStyleCompat.EDGE_TYPE_NONE,
-                Color.BLACK,
-                when (s.font) {
-                    PreferenceManager.Font.DEFAULT -> null
-                    PreferenceManager.Font.POPPINS ->
-                        ResourcesCompat.getFont(requireContext(), R.font.poppins)
-
-                    PreferenceManager.Font.DAYS ->
-                        ResourcesCompat.getFont(requireContext(), R.font.days)
-
-                    PreferenceManager.Font.MONO -> Typeface.MONOSPACE
-                }
-            )
-        )
-        subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, s.sizeSp.toFloat())
+        SubtitleLook.apply(subtitleView, prefs.getSubtitleStyle())
     }
 
     private fun setupOrUpdatePreviewThumbnails(vttUrl: String?, headers: Map<String, String>) {

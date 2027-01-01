@@ -212,7 +212,7 @@
     <string name="subtitle_outline">Contorno</string>
     <string name="subtitle_font_default">Por defecto</string>
     <string name="subtitle_font_mono">Monoespaciada</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Fondo: %4$s · Contorno: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Fondo: %4$s · Contorno: %5$s</string>
     <string name="subtitle_color_white">Blanco</string>
     <string name="subtitle_color_orange">Naranja</string>
     <string name="subtitle_color_gray">Gris</string>

@@ -212,7 +212,7 @@
     <string name="subtitle_outline">Omlijning</string>
     <string name="subtitle_font_default">Standaard</string>
     <string name="subtitle_font_mono">Monospace</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Achtergrond: %4$s · Omlijning: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Achtergrond: %4$s · Omlijning: %5$s</string>
     <string name="subtitle_color_white">Wit</string>
     <string name="subtitle_color_orange">Oranje</string>
     <string name="subtitle_color_gray">Grijs</string>
