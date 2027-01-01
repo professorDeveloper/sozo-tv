@@ -438,7 +438,11 @@
     app.session.start();
     forKids = Sozo.Filter.isKids();
     refreshWho();
-    doc.addEventListener('visibilitychange', function () { if (!doc.hidden) app.session.wake(); }, false);
+    doc.addEventListener('visibilitychange', function () {
+      if (doc.hidden) return;
+      app.session.wake();
+      if (app.screen && app.screen.onWake) app.screen.onWake();
+    }, false);
     Nav.init(doc.getElementById('app'));
     Nav.onBack(function () { app.back(); });
     root.addEventListener('online', function () { setOffline(false); }, false);

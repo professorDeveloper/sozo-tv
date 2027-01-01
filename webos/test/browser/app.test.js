@@ -2,7 +2,7 @@
 // Runs the real page in current Chromium with a mocked API. This is not Chromium 53 and not a TV.
 const test = require('node:test');
 const assert = require('node:assert');
-const { TV_UA, RELAY, tvService, savedSource, scripts, openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, range, card, pagedSeries, savedEpisode, sleep, keyEvent, cursorState } = require('./harness.js');
+const { TV_UA, RELAY, tvService, savedSource, scripts, openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, range, card, pagedSeries, savedEpisode, sleep, setHidden, keyEvent, cursorState } = require('./harness.js');
 
 test.after(closeBrowser);
 
@@ -336,6 +336,44 @@ test('blocked localStorage does not stop the app', async () => {
     init: () => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied'); } }); }
   });
   await onHome(page);
+  noErrors(log);
+  await context.close();
+});
+
+test('Home left open for hours takes in the new titles, and the viewer stays on the same card', async () => {
+  let asked = 0;
+  let list = [1, 2, 3, 4].map((n) => card(n));
+  let down = false;
+  const { page, log, context } = await openApp({
+    init: 'var now = Date.now; window.__later = 0; Date.now = function () { return now.call(Date) + window.__later; };',
+    routes: { home: () => { asked++; return down ? { status: 502, body: {} } : { body: { banner: [], sections: [{ key: 'a', label: 'New', items: list }] } }; } }
+  });
+  await waitFocus(page, /Title 1/);
+  await press(page, 'ArrowRight', 2);
+  await waitFocus(page, /Title 3/);
+  list = [9, 1, 2, 3, 4].map((n) => card(n));
+  const nextDay = async () => { await setHidden(page, true); await page.evaluate(() => { window.__later += 5 * 3600000; }); await setHidden(page, false); };
+  await setHidden(page, true);
+  await setHidden(page, false);
+  await sleep(200);
+  assert.equal(asked, 1, 'a short look at another app asks for nothing');
+  down = true;
+  await nextDay();
+  await sleep(300);
+  assert.equal(asked, 2);
+  await waitFocus(page, /Title 3/);
+  down = false;
+  await nextDay();
+  await page.waitForFunction(() => /Title 9/.test(document.body.textContent));
+  await waitFocus(page, /Title 3/);
+  // Also when the hours went by on a film's own screen.
+  await press(page, 'Enter');
+  await page.waitForSelector('.detail');
+  list = [10, 9, 1, 2, 3, 4].map((n) => card(n));
+  await page.evaluate(() => { window.__later += 5 * 3600000; });
+  await back(page);
+  await page.waitForFunction(() => /Title 10/.test(document.body.textContent));
+  await waitFocus(page, /Title 3/);
   noErrors(log);
   await context.close();
 });
