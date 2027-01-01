@@ -4,6 +4,7 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.animation.AnimationUtils
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.saikou.sozo_tv.R
@@ -74,6 +75,20 @@ class CategoriesPageAdapter(val isDetail: Boolean = false) :
         categoryList.clear()
         categoryList.addAll(newCategoryList)
         notifyDataSetChanged()
+    }
+
+    /** Shows [titles]; the cards already there keep their place and the focus. */
+    fun submit(titles: List<MainModel>) {
+        val old = ArrayList(categoryList)
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = titles.size
+            override fun areItemsTheSame(was: Int, now: Int) = old[was].id == titles[now].id
+            override fun areContentsTheSame(was: Int, now: Int) = old[was] == titles[now]
+        })
+        categoryList.clear()
+        categoryList.addAll(titles)
+        diff.dispatchUpdatesTo(this)
     }
 
     fun updateCategories(newCategories: ArrayList<MainModel>) {

@@ -4,8 +4,8 @@ import com.saikou.sozo_tv.domain.model.CategoryChip
 import com.saikou.sozo_tv.domain.model.SearchResults
 
 interface CategoriesRepository {
-    suspend fun loadAnimeByGenre(searchResults: SearchResults): Result<SearchResults>
-    suspend fun loadMovieByGenre(searchResults: SearchResults): Result<SearchResults>
+    /** The page of [sr] it names, written into [sr] itself. */
+    suspend fun loadByGenre(sr: SearchResults): Result<SearchResults>
 
     /**
      * Filter-row chips from the active provider's real catalog: genres() first, then

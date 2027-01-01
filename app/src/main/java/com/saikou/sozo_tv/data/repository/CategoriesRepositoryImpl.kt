@@ -20,7 +20,7 @@ class CategoriesRepositoryImpl(
     private val engine: ExtensionEngine,
 ) : CategoriesRepository {
 
-    private suspend fun byGenre(sr: SearchResults): Result<SearchResults> {
+    override suspend fun loadByGenre(sr: SearchResults): Result<SearchResults> {
         return try {
             val slug = sr.slug
             if (!slug.isNullOrEmpty()) {
@@ -64,10 +64,4 @@ class CategoriesRepositoryImpl(
             Result.failure(e)
         }
     }
-
-    override suspend fun loadAnimeByGenre(searchResults: SearchResults): Result<SearchResults> =
-        byGenre(searchResults)
-
-    override suspend fun loadMovieByGenre(searchResults: SearchResults): Result<SearchResults> =
-        byGenre(searchResults)
 }
