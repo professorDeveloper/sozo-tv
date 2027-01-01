@@ -607,4 +607,10 @@
     <string name="account_signed_in">Signed in</string>
     <string name="row_popular">Popular</string>
     <string name="row_latest">Latest</string>
+    <string name="state_ongoing">Ongoing</string>
+    <string name="state_completed">Completed</string>
+    <string name="state_licensed">Licensed</string>
+    <string name="state_finished">Finished airing</string>
+    <string name="state_cancelled">Cancelled</string>
+    <string name="state_hiatus">On hiatus</string>
 </resources>

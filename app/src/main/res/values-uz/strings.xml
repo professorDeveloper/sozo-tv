@@ -617,4 +617,10 @@
     <string name="account_signed_in">Hisobga kirilgan</string>
     <string name="row_popular">Mashhur</string>
     <string name="row_latest">So‘nggi</string>
+    <string name="state_ongoing">Davom etmoqda</string>
+    <string name="state_completed">Yakunlangan</string>
+    <string name="state_licensed">Litsenziyalangan</string>
+    <string name="state_finished">Namoyishi tugagan</string>
+    <string name="state_cancelled">Bekor qilingan</string>
+    <string name="state_hiatus">Tanaffusda</string>
 </resources>

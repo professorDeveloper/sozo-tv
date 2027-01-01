@@ -33,6 +33,7 @@ import com.saikou.sozo_tv.presentation.screens.category.CategoriesPageAdapter
 import com.saikou.sozo_tv.presentation.screens.home.HomeAdapter
 import com.saikou.sozo_tv.presentation.screens.home.vh.ViewHolderFactory
 import com.saikou.sozo_tv.utils.LocalData
+import com.saikou.sozo_tv.utils.givenDescription
 import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.toYear
@@ -255,7 +256,7 @@ class MovieDetailsAdapter(
                     binding.frame.findViewById<TextView>(R.id.film_description_tv)
                 descriptionTextView?.movementMethod = LinkMovementMethod.getInstance()
                 descriptionTextView?.text =
-                    Html.fromHtml(item.content.description, Html.FROM_HTML_MODE_COMPACT)
+                    Html.fromHtml(binding.root.context.givenDescription(item.content.description), Html.FROM_HTML_MODE_COMPACT)
                 descriptionTextView?.isFocusable = false
                 // Legacy "About Movie" metadata grid labels.
                 val labelDate = binding.frame.findViewById<TextView?>(R.id.textView8)
@@ -415,7 +416,7 @@ class MovieDetailsAdapter(
             binding.filmTitleTv.text = item.content.title
             // The notice needs the room: a header taller than the screen loses its buttons.
             binding.filmDescriptionTv.setLines(if (unplayable == null) DESCRIPTION_LINES else 2)
-            binding.filmDescriptionTv.text = item.content.description
+            binding.filmDescriptionTv.text = binding.root.context.givenDescription(item.content.description)
             binding.filmDescriptionTv.isVisible = !item.content.description.isNullOrBlank()
 
             // Land initial D-pad focus on Watch, not the Back button (leanback would otherwise

@@ -616,4 +616,10 @@
     <string name="account_signed_in">Angemeldet</string>
     <string name="row_popular">Beliebt</string>
     <string name="row_latest">Neu</string>
+    <string name="state_ongoing">Läuft noch</string>
+    <string name="state_completed">Abgeschlossen</string>
+    <string name="state_licensed">Lizenziert</string>
+    <string name="state_finished">Ausstrahlung beendet</string>
+    <string name="state_cancelled">Abgebrochen</string>
+    <string name="state_hiatus">Pausiert</string>
 </resources>

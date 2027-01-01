@@ -616,4 +616,10 @@
     <string name="account_signed_in">Ingelogd</string>
     <string name="row_popular">Populair</string>
     <string name="row_latest">Nieuwste</string>
+    <string name="state_ongoing">Loopt nog</string>
+    <string name="state_completed">Voltooid</string>
+    <string name="state_licensed">Gelicentieerd</string>
+    <string name="state_finished">Uitzending afgelopen</string>
+    <string name="state_cancelled">Geannuleerd</string>
+    <string name="state_hiatus">Gepauzeerd</string>
 </resources>

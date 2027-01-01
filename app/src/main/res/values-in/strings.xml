@@ -616,4 +616,10 @@
     <string name="account_signed_in">Sudah masuk</string>
     <string name="row_popular">Populer</string>
     <string name="row_latest">Terbaru</string>
+    <string name="state_ongoing">Masih berlanjut</string>
+    <string name="state_completed">Tamat</string>
+    <string name="state_licensed">Berlisensi</string>
+    <string name="state_finished">Penayangan selesai</string>
+    <string name="state_cancelled">Dibatalkan</string>
+    <string name="state_hiatus">Ditunda</string>
 </resources>

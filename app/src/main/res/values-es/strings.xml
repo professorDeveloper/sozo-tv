@@ -623,4 +623,10 @@
     <string name="account_signed_in">Sesión iniciada</string>
     <string name="row_popular">Populares</string>
     <string name="row_latest">Recientes</string>
+    <string name="state_ongoing">En emisión</string>
+    <string name="state_completed">Completa</string>
+    <string name="state_licensed">Con licencia</string>
+    <string name="state_finished">Emisión finalizada</string>
+    <string name="state_cancelled">Cancelada</string>
+    <string name="state_hiatus">En pausa</string>
 </resources>

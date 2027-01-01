@@ -9,6 +9,7 @@ import com.saikou.sozo_tv.databinding.SubtitleItemBinding
 import com.saikou.sozo_tv.domain.player.SubtitleRow
 import com.saikou.sozo_tv.utils.TV_FOCUS_SCALE_ROW
 import com.saikou.sozo_tv.utils.applyTvFocusScale
+import com.saikou.sozo_tv.utils.givenName
 import com.saikou.sozo_tv.utils.loadImage
 
 class SubtitleAdapter(
@@ -21,7 +22,7 @@ class SubtitleAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(row: SubtitleRow, position: Int) = with(binding) {
-            tvLanguage.text = row.label
+            tvLanguage.text = root.context.givenName(row.label)
             tvInfo.text = listOf(root.context.getString(originOf(row)), row.detail)
                 .filter { it.isNotEmpty() }.joinToString(" · ")
 

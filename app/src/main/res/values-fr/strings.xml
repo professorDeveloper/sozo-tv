@@ -623,4 +623,10 @@
     <string name="account_signed_in">Connecté</string>
     <string name="row_popular">Populaires</string>
     <string name="row_latest">Nouveautés</string>
+    <string name="state_ongoing">En cours</string>
+    <string name="state_completed">Terminé</string>
+    <string name="state_licensed">Sous licence</string>
+    <string name="state_finished">Diffusion terminée</string>
+    <string name="state_cancelled">Annulé</string>
+    <string name="state_hiatus">En pause</string>
 </resources>

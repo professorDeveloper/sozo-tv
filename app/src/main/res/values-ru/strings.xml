@@ -631,4 +631,10 @@
     <string name="account_signed_in">Вход выполнен</string>
     <string name="row_popular">Популярное</string>
     <string name="row_latest">Новое</string>
+    <string name="state_ongoing">Выходит</string>
+    <string name="state_completed">Завершено</string>
+    <string name="state_licensed">Лицензировано</string>
+    <string name="state_finished">Показ окончен</string>
+    <string name="state_cancelled">Отменено</string>
+    <string name="state_hiatus">Перерыв в выпуске</string>
 </resources>

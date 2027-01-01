@@ -616,4 +616,10 @@
     <string name="account_signed_in">Oturum açık</string>
     <string name="row_popular">Popüler</string>
     <string name="row_latest">En yeniler</string>
+    <string name="state_ongoing">Devam ediyor</string>
+    <string name="state_completed">Tamamlandı</string>
+    <string name="state_licensed">Lisanslı</string>
+    <string name="state_finished">Yayını bitti</string>
+    <string name="state_cancelled">İptal edildi</string>
+    <string name="state_hiatus">Ara verildi</string>
 </resources>
