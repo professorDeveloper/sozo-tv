@@ -3,17 +3,13 @@ package com.saikou.sozo_tv.presentation.screens.profile
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -26,6 +22,7 @@ import com.saikou.sozo_tv.data.repository.AnilistConnection
 import com.saikou.sozo_tv.data.remote.mal.MalConnection
 import com.saikou.sozo_tv.data.model.SeasonalTheme
 import com.saikou.sozo_tv.databinding.MyAccountPageBinding
+import com.saikou.sozo_tv.presentation.screens.play.SubtitleLook
 import com.saikou.sozo_tv.presentation.viewmodel.SettingsViewModel
 import com.saikou.sozo_tv.utils.currentCode
 import com.saikou.sozo_tv.utils.gone
@@ -517,8 +514,6 @@ class MyAccountPage : Fragment() {
         var state = prefs.getSubtitleStyle()
         val preview = binding.subtitlePreviewText
 
-        fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
         fun colorName(color: Int): String {
             val ctx = preview.context
             return when (color) {
@@ -541,7 +536,7 @@ class MyAccountPage : Fragment() {
 
         fun updateHeaderInfo() {
             val summary = listOfNotNull(
-                fontName(state.font), "${state.sizeSp}sp", colorName(state.color),
+                fontName(state.font), "${SubtitleLook.percent(preview.context, state)}%", colorName(state.color),
                 getString(R.string.subtitle_background).takeIf { state.background },
                 getString(R.string.subtitle_outline).takeIf { state.outline },
             ).joinToString(" • ")
@@ -550,35 +545,7 @@ class MyAccountPage : Fragment() {
             binding.subtitleStyleDropdown.setBadge(if (state.isDefault()) null else getString(R.string.subtitle_style_custom))
         }
 
-        fun applyPreview() {
-            preview.setTextColor(state.color)
-            preview.setTextSize(TypedValue.COMPLEX_UNIT_SP, state.sizeSp.toFloat())
-
-            preview.typeface = when (state.font) {
-                PreferenceManager.Font.DEFAULT -> Typeface.SANS_SERIF
-                PreferenceManager.Font.POPPINS -> ResourcesCompat.getFont(
-                    preview.context, R.font.poppins
-                )
-
-                PreferenceManager.Font.DAYS -> ResourcesCompat.getFont(preview.context, R.font.days)
-                PreferenceManager.Font.MONO -> Typeface.MONOSPACE
-            }
-
-            if (state.background) {
-                preview.setBackgroundColor(
-                    ContextCompat.getColor(
-                        preview.context, R.color.netflix_focus_overlay
-                    )
-                )
-                preview.setPadding(dp(12), dp(6), dp(12), dp(6))
-            } else {
-                preview.background = null
-                preview.setPadding(0, 0, 0, 0)
-            }
-
-            if (state.outline) preview.setShadowLayer(6f, 0f, 0f, Color.BLACK)
-            else preview.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-        }
+        fun applyPreview() = preview.show(state, resources.displayMetrics.heightPixels)
 
         fun commit() {
             prefs.saveSubtitleStyle(state)
@@ -607,10 +574,12 @@ class MyAccountPage : Fragment() {
             }
         }
 
-        binding.subtitleSizeStepper.setValue(state.sizeSp)
+        binding.subtitleSizeStepper.setValue(SubtitleLook.percent(preview.context, state))
         binding.subtitleSizeStepper.setOnValueChangedListener {
-            state = state.copy(sizeSp = it)
+            if (it == SubtitleLook.percent(preview.context, state)) return@setOnValueChangedListener
+            state = state.copy(scale = it, oldSizeSp = null)
             commit()
+            preview.keepInReach(binding.subtitleSizeStepper)
         }
 
         val ctx = preview.context

@@ -4,15 +4,13 @@ import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -24,7 +22,6 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
@@ -41,7 +38,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -55,7 +51,6 @@ import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.TimeBar
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -81,16 +76,21 @@ import com.saikou.sozo_tv.domain.player.AutoAdvance
 import com.saikou.sozo_tv.domain.player.EpisodeLookup
 import com.saikou.sozo_tv.domain.player.NativeQualities
 import com.saikou.sozo_tv.domain.player.NativeTracks
+import com.saikou.sozo_tv.domain.player.PlayOnReturn
 import com.saikou.sozo_tv.domain.player.PlaybackMark
 import com.saikou.sozo_tv.domain.player.PlayerErrorPolicy
 import com.saikou.sozo_tv.domain.player.RecoveryLadder
+import com.saikou.sozo_tv.domain.player.SavePace
 import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.player.SubtitleChoice
 import com.saikou.sozo_tv.domain.player.SubtitleMenu
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
 import com.saikou.sozo_tv.domain.player.followedBy
 import com.saikou.sozo_tv.engine.player.DelayedTextRenderer
+import com.saikou.sozo_tv.engine.player.EpisodeKeysPlayer
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
+import com.saikou.sozo_tv.engine.player.PlayerMemory
+import com.saikou.sozo_tv.engine.player.ScreenAwake
 import com.saikou.sozo_tv.engine.player.StreamHttp
 import com.saikou.sozo_tv.engine.player.SubtitleSideloader
 import com.saikou.sozo_tv.parser.models.Data
@@ -184,7 +184,9 @@ class SeriesPlayerScreen : Fragment() {
     private var errorRetry: (() -> Unit)? = null
 
     private val mark = PlaybackMark()
+    private val savePace = SavePace()
     private var playWhenLoaded = false
+    private val onReturn = PlayOnReturn()
 
     /** The link on its way was asked for by the player, not picked by the viewer. */
     private var recovering = false
@@ -223,7 +225,6 @@ class SeriesPlayerScreen : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        requireActivity().window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         http = StreamHttp(requireContext())
         sideloader = SubtitleSideloader(requireContext().cacheDir) { http.subtitleClient }
@@ -804,6 +805,7 @@ class SeriesPlayerScreen : Fragment() {
 
         p.stop()
         p.clearMediaItems()
+        savePace.saved(startAt, SystemClock.elapsedRealtime())
         loadSource(vod, startAt, autoPlay = !askResume && !openedExternal) {
             if (askResume && !openedExternal && history != null) offerResume(history)
         }
@@ -875,7 +877,7 @@ class SeriesPlayerScreen : Fragment() {
     private fun retryEpisode() {
         hideError()
         if (currentVod == null || initialOpen || switchingEpisode) return requestEpisode()
-        player?.playWhenReady = true
+        play()
         model.recovery.retry(
             model.videoOptionsData.value.orEmpty(), model.currentSelectedVideoOptionIndex
         )
@@ -949,11 +951,18 @@ class SeriesPlayerScreen : Fragment() {
             p.prepare()
             // The viewer may have moved while the source was being prepared.
             mark.positionMs.takeIf { it > 0 }?.let(p::seekTo)
-            autoPlay?.let { p.playWhenReady = it }
+            autoPlay?.let { p.playWhenReady = onReturn.start(it) }
             reportSubtitleFailure()
             then()
         }
     }
+
+    private fun play() {
+        player?.playWhenReady = onReturn.start(true)
+    }
+
+    private fun wantsToPlay(): Boolean =
+        player?.playWhenReady == true || onReturn.waiting || loadJob?.isActive == true && playWhenLoaded
 
     private fun offerResume(history: WatchHistoryEntity) {
         if (!viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -968,12 +977,12 @@ class SeriesPlayerScreen : Fragment() {
                 model.removeHistory(args.id)
                 mark.moveTo(0)
                 player?.seekTo(0)
-                player?.play()
+                play()
             }
         }
         dialog.setYesContinueListener {
             dialog.dismiss()
-            player?.play()
+            play()
         }
         dialog.show(parentFragmentManager, "ConfirmationDialog")
     }
@@ -1001,7 +1010,7 @@ class SeriesPlayerScreen : Fragment() {
                 buildUponParameters().setPreferredAudioLanguages(*preferredAudioLanguages())
             )
         }
-        val loadControl = DefaultLoadControl.Builder()
+        val loadControl = PlayerMemory.loadControl(ctx)
             .setBufferDurationsMs(30_000, 90_000, 2_500, 5_000)
             .build()
         val p = ExoPlayer.Builder(ctx, renderers)
@@ -1017,7 +1026,11 @@ class SeriesPlayerScreen : Fragment() {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true
         )
         p.addListener(playerListener)
-        mediaSession = MediaSession.Builder(ctx, p).build()
+        p.addListener(ScreenAwake(requireActivity().window))
+        mediaSession = MediaSession.Builder(ctx, EpisodeKeysPlayer(p) { step ->
+            // The session outlives the screen's turn: from Home these keys belong to someone else.
+            if (viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) stepEpisode(step)
+        }).build()
         binding.pvPlayer.player = p
         trackSelector = selector
         player = p
@@ -1195,7 +1208,7 @@ class SeriesPlayerScreen : Fragment() {
         val b = _binding ?: return
         errorRetry = {
             player?.seekTo(0)
-            player?.play()
+            play()
         }
         b.pvPlayer.hideController()
         b.upNextOverlay.dismiss()
@@ -1269,7 +1282,7 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun togglePlayPause() {
         val p = player ?: return
-        if (p.isPlaying) p.pause() else p.play()
+        if (p.isPlaying) p.pause() else play()
     }
 
     private fun seekBy(deltaMs: Long) {
@@ -1331,6 +1344,7 @@ class SeriesPlayerScreen : Fragment() {
                 if (p.isPlaying && !switchingEpisode) {
                     mark.seen(position, duration)
                     model.recovery.played(1000)
+                    if (savePace.due(position, SystemClock.elapsedRealtime())) persistProgress()
                     if (AutoAdvance.shouldStart(position, duration, upNextShown || upNextCancelled)) {
                         showUpNext()
                     }
@@ -1406,7 +1420,7 @@ class SeriesPlayerScreen : Fragment() {
     private fun handleRemote(command: RemoteCommand) {
         val p = player ?: return
         when (command.type) {
-            "play" -> p.play()
+            "play" -> play()
             "pause" -> p.pause()
             "playpause" -> togglePlayPause()
             "stop" -> navigateBack()
@@ -1549,11 +1563,12 @@ class SeriesPlayerScreen : Fragment() {
         val episode = seasonLabel(model.currentEpIndex)
             ?: currentEpisodeNumber().takeIf { it > 0 }?.toString()
         val title = if (model.contentIsSeries == true && episode != null) "${args.name} · $episode" else args.name
+        val row = historyRow(0L)
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val signed = if (vod.signerJson == null) vod
                     else vod.copy(urlobj = withContext(Dispatchers.IO) { signedUrl(vod) })
-                com.saikou.sozo_tv.engine.download.TvDownloads.enqueue(requireContext(), title, signed)
+                com.saikou.sozo_tv.engine.download.TvDownloads.enqueue(requireContext(), title, signed, row)
                 showToast(getString(R.string.player_download_started))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -1891,6 +1906,7 @@ class SeriesPlayerScreen : Fragment() {
             season = place?.season,
             episode = place?.episode?.takeIf { it > 0 },
             year = model.contentYear,
+            frameHeight = binding.pvPlayer.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame).height,
         )
         dialog.setOnOnlinePicked { picked ->
             onlineSubtitles = onlineSubtitles + picked
@@ -1940,7 +1956,7 @@ class SeriesPlayerScreen : Fragment() {
         val vod = currentVod ?: return
         val p = player ?: return
         val resume = resumePosition()
-        val autoPlay = p.playWhenReady || (loadJob?.isActive == true && playWhenLoaded)
+        val autoPlay = wantsToPlay()
         p.pause()
         // Merging a file in renames the video's own tracks, so its overrides would point nowhere.
         carryTracks(keepQuality = true)
@@ -1951,7 +1967,10 @@ class SeriesPlayerScreen : Fragment() {
         val label = subtitleFailure ?: return
         subtitleFailure = null
         if (_binding == null || !isAdded) return
-        showToast(getString(R.string.subtitle_load_failed, label))
+        showToast(
+            if (SubtitleMenu.isNamed(label)) getString(R.string.subtitle_load_failed, label)
+            else getString(R.string.subtitle_load_failed_unnamed)
+        )
     }
 
     private fun buildPlaybackSource(videoUrl: String, mimeType: String?): MediaSource {
@@ -2046,38 +2065,7 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun applySubtitleStyle() {
         val subtitleView = _binding?.pvPlayer?.subtitleView ?: return
-        if (!prefs.isSubtitleCustom()) {
-            subtitleView.setStyle(
-                CaptionStyleCompat(
-                    Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null
-                )
-            )
-            subtitleView.setUserDefaultTextSize()
-            return
-        }
-        val s = prefs.getSubtitleStyle()
-        subtitleView.setStyle(
-            CaptionStyleCompat(
-                s.color,
-                if (s.background) Color.argb(180, 0, 0, 0) else Color.TRANSPARENT,
-                Color.TRANSPARENT,
-                if (s.outline) CaptionStyleCompat.EDGE_TYPE_OUTLINE
-                else CaptionStyleCompat.EDGE_TYPE_NONE,
-                Color.BLACK,
-                when (s.font) {
-                    PreferenceManager.Font.DEFAULT -> null
-                    PreferenceManager.Font.POPPINS ->
-                        ResourcesCompat.getFont(requireContext(), R.font.poppins)
-
-                    PreferenceManager.Font.DAYS ->
-                        ResourcesCompat.getFont(requireContext(), R.font.days)
-
-                    PreferenceManager.Font.MONO -> Typeface.MONOSPACE
-                }
-            )
-        )
-        subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, s.sizeSp.toFloat())
+        SubtitleLook.apply(subtitleView, prefs.getSubtitleStyle())
     }
 
     private fun setupOrUpdatePreviewThumbnails(vttUrl: String?, headers: Map<String, String>) {
@@ -2189,6 +2177,7 @@ class SeriesPlayerScreen : Fragment() {
             ?.followedBy(episodeList.getOrNull(model.currentEpIndex)?.following) ?: return
         model.persistHistory(entity)
         model.getWatchedHistoryEntity = entity
+        savePace.saved(entity.lastPosition, SystemClock.elapsedRealtime())
     }
 
     private fun historyEntity(): WatchHistoryEntity? {
@@ -2196,6 +2185,11 @@ class SeriesPlayerScreen : Fragment() {
         // Between two links the player is empty, but the viewer has not moved.
         val position = p.currentPosition.takeIf { it > 0 }
             ?: mark.positionMs.takeIf { it > 0 && mark.durationMs > 0 } ?: return null
+        return historyRow(position)
+    }
+
+    private fun historyRow(position: Long): WatchHistoryEntity? {
+        val p = player ?: return null
         val session = currentReference()
         val existing = model.getWatchedHistoryEntity?.takeIf { it.session == session }
         val duration = p.duration.takeIf { it > 0 } ?: mark.durationMs.takeIf { it > 0 }
@@ -2310,15 +2304,19 @@ class SeriesPlayerScreen : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        onReturn.left(wantsToPlay())
         stopProgressTracking()
         player?.let {
             it.pause()
             persistProgress()
         }
+        // Home and standby end here too, and nothing says the viewer comes back to this screen.
+        model.syncHistory()
     }
 
     override fun onResume() {
         super.onResume()
+        if (onReturn.back()) player?.playWhenReady = true
         pendingResume?.let { offerResume(it) }
         if (player?.isPlaying == true) startProgressTracking()
     }
@@ -2338,8 +2336,6 @@ class SeriesPlayerScreen : Fragment() {
         thumbLoader = null
         skipIntroView?.detach()
         skipIntroView = null
-        persistProgress()
-        model.syncHistory()
         player?.let {
             it.removeListener(playerListener)
             it.release()

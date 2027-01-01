@@ -179,9 +179,11 @@ class PlayAnimeViewModel(
         watchHistoryRepository.addHistory(history)
     }
 
+    private var saving: Job? = null
+
     fun persistHistory(history: WatchHistoryEntity) {
         val replaced = reissued?.takeIf { it.first == history.session }?.second
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        saving = viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             runCatching {
                 watchHistoryRepository.addHistory(history)
                 replaced?.let { watchHistoryRepository.removeHistory(it.session) }
@@ -219,8 +221,9 @@ class PlayAnimeViewModel(
         }.join()
     }
 
+    /** Not on viewModelScope: leaving the player ends that while the request is still on its way. */
     fun syncHistory() {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { historySync.sync() } }
+        historySync.syncAsync(after = saving)
     }
 
     suspend fun syncHistoryNow(): Boolean =

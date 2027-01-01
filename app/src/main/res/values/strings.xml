@@ -239,6 +239,7 @@
     <string name="subtitle_search_failed">Could not search — check the connection</string>
     <string name="subtitle_delay">Subtitle delay</string>
     <string name="subtitle_load_failed">Could not load the %1$s subtitle — try another</string>
+    <string name="subtitle_load_failed_unnamed">Could not load the subtitle — try another</string>
     <string name="player_hint_back">Back</string>
     <string name="player_hint_episodes">Episodes</string>
     <string name="player_hint_prev_episode">Previous episode</string>
@@ -270,7 +271,7 @@
     <string name="subtitle_outline">Outline</string>
     <string name="subtitle_font_default">Default</string>
     <string name="subtitle_font_mono">Mono</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Background: %4$s · Outline: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Background: %4$s · Outline: %5$s</string>
     <string name="subtitle_color_white">White</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_gray">Gray</string>
@@ -374,7 +375,7 @@
     <string name="title">Title</string>
     <string name="by_country_2">By Country</string>
     <string name="by_category_2">By Category</string>
-    <string name="stepper_value_sample">16sp</string>
+    <string name="stepper_value_sample">100%</string>
     <string name="listening">Listening…</string>
     <string name="e_g_natsume_yuujinchou">e.g. 夏目友人帳, Natsume Yuujinchou</string>
     <string name="homescreen">HomeScreen</string>

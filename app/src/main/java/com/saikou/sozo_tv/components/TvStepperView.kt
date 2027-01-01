@@ -10,6 +10,11 @@ import androidx.core.content.withStyledAttributes
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.utils.applyTvFocusScale
 
+/** The next multiple of [step], so that a value saved between two of them joins the row at once. */
+internal fun stepUp(value: Int, step: Int): Int = (Math.floorDiv(value, step) + 1) * step
+
+internal fun stepDown(value: Int, step: Int): Int = -stepUp(-value, step)
+
 class TvStepperView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -86,11 +91,11 @@ class TvStepperView @JvmOverloads constructor(
     }
 
     private fun increment() {
-        setValue(_value + step)
+        setValue(stepUp(_value, step))
     }
 
     private fun decrement() {
-        setValue(_value - step)
+        setValue(stepDown(_value, step))
     }
 
     fun setValue(v: Int) {

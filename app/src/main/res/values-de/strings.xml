@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Suche nicht möglich — prüfe die Verbindung</string>
     <string name="subtitle_delay">Untertitel-Verzögerung</string>
     <string name="subtitle_load_failed">Der Untertitel „%1$s“ ließ sich nicht laden — probiere einen anderen</string>
+    <string name="subtitle_load_failed_unnamed">Der Untertitel ließ sich nicht laden — probiere einen anderen</string>
     <string name="player_hint_back">Zurück</string>
     <string name="player_hint_episodes">Folgen</string>
     <string name="player_hint_prev_episode">Vorige Folge</string>
@@ -212,7 +213,7 @@
     <string name="subtitle_outline">Kontur</string>
     <string name="subtitle_font_default">Standard</string>
     <string name="subtitle_font_mono">Monospace</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Hintergrund: %4$s · Kontur: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Hintergrund: %4$s · Kontur: %5$s</string>
     <string name="subtitle_color_white">Weiß</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_gray">Grau</string>

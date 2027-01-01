@@ -2,6 +2,7 @@ package com.saikou.sozo_tv.engine.download
 
 import androidx.annotation.StringRes
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import org.json.JSONObject
 import java.net.URI
 import java.security.MessageDigest
@@ -14,10 +15,13 @@ internal data class DownloadMetadata(
     val headers: Map<String, String>,
     val localProxy: String? = null,
     val transform: String? = null,
+    /** Which episode this is in the history. Null for downloads made before it was kept. */
+    val episode: WatchHistoryEntity? = null,
 ) {
     fun encode(): ByteArray = JSONObject().apply {
         put("title", title); put("owner", owner); put("url", url); put("mime", mime)
         put("headers", JSONObject(headers)); put("localProxy", localProxy); put("transform", transform)
+        put("episode", episode?.let(DownloadedEpisode::encode))
     }.toString().toByteArray(Charsets.UTF_8)
 
     companion object {
@@ -28,8 +32,38 @@ internal data class DownloadMetadata(
                 json.getString("url"), json.getString("mime"),
                 headers.keys().asSequence().associateWith { headers.getString(it) },
                 json.optString("localProxy").takeIf { it.isNotEmpty() && it != "null" },
-                json.optString("transform").takeIf { it.isNotEmpty() && it != "null" })
+                json.optString("transform").takeIf { it.isNotEmpty() && it != "null" },
+                json.optJSONObject("episode")?.let(DownloadedEpisode::decode))
         }
+    }
+}
+
+/** What names the episode, without a place in it. Spelled out: a release build renames the fields. */
+internal object DownloadedEpisode {
+    fun encode(row: WatchHistoryEntity): JSONObject = JSONObject().apply {
+        put("session", row.session); put("title", row.title); put("mediaName", row.mediaName); put("image", row.image)
+        put("categoryid", row.categoryid); put("page", row.page); put("videoUrl", row.videoUrl); put("imdbID", row.imdbID)
+        put("epIndex", row.epIndex); put("currentQualityIndex", row.currentQualityIndex)
+        put("isAnime", row.isAnime); put("isSeries", row.isSeries); put("source", row.source)
+        put("currentSourceName", row.currentSourceName); put("providerId", row.providerId)
+        put("episodeNumber", row.episodeNumber); put("episodeLabel", row.episodeLabel)
+    }
+
+    fun decode(json: JSONObject): WatchHistoryEntity? {
+        val session = json.optString("session").ifEmpty { return null }
+        fun text(key: String) = if (json.has(key)) json.optString(key) else null
+        fun number(key: String) = if (json.has(key)) json.optInt(key) else null
+        return WatchHistoryEntity(
+            session = session, title = text("title").orEmpty(), mediaName = text("mediaName").orEmpty(),
+            image = text("image").orEmpty(), categoryProperty = "", categoryid = text("categoryid"), country = "",
+            description = "", language = "", rating = 0.0, page = number("page"), release_year = "",
+            videoUrl = text("videoUrl").orEmpty(), totalDuration = 0L, lastPosition = 0L, watchedAt = 0L,
+            imdbID = text("imdbID").orEmpty(), epIndex = number("epIndex") ?: -1,
+            currentQualityIndex = number("currentQualityIndex") ?: -1, isAnime = json.optBoolean("isAnime"),
+            isSeries = json.optBoolean("isSeries"), source = text("source").orEmpty(),
+            currentSourceName = text("currentSourceName").orEmpty(), providerId = text("providerId").orEmpty(),
+            episodeNumber = number("episodeNumber"), episodeLabel = text("episodeLabel"),
+        )
     }
 }
 

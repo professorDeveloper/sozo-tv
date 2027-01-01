@@ -368,6 +368,52 @@ test('availableLangs picks the language sent to /media', async () => {
   await context.close();
 });
 
+test('an episode with a dub: the voice is chosen by remote, goes on from the same place, and is kept', async () => {
+  const routes = seriesRoutes((q) => (q.get('lang') === 'dub' && dead ? { status: 404, body: { message: 'x' } } : { body: { videoSources: [SRC(q.get('ref') + '-' + q.get('lang'))] } }));
+  let dead = true;
+  const ep = (n, langs) => ({ episode: n, label: 'Episode ' + n, mediaRef: 'ref' + n, season: 1, availableLangs: langs });
+  routes.episodes = () => ({ body: { provider: 'uzbeklar', isSerial: true, episodes: [ep(1, ['sub', 'dub']), ep(2, ['sub', 'dub']), ep(3, ['sub'])], page: 1, totalPages: 1 } });
+  const { page, log, context } = await openApp({ routes, media: () => 'clip' });
+  const button = (fid) => page.evaluate((f) => { const b = Array.from(document.querySelectorAll('.pl-buttons .btn')).find((x) => x._fid === f); if (b) b._onOk(); return !!b; }, fid);
+  const src = (name) => page.waitForFunction((n) => { const v = document.querySelector('video'); return v && v.currentSrc.includes(n + '.mp4') && !v.paused && v.currentTime > 0.2; }, name, { timeout: 12000 });
+  const saved = () => page.evaluate(() => window.Sozo.App.store.getSetting('dub', null));
+  const choose = async () => {
+    assert.equal(await button('audio'), true);
+    await waitFocus(page, /Subtitled/);
+    await shot(page, 'p8-voice');
+    await pressCode(page, KEY.down);
+    await waitFocus(page, /Dubbed/);
+    await pressCode(page, KEY.ok);
+  };
+  await openTitle(page);
+  await src('ref1-sub');
+  await choose();
+  await waitFocus(page, /Try again/);
+  assert.equal(await saved(), null, 'a voice that did not open is not kept');
+  dead = false;
+  await pressCode(page, KEY.ok);
+  await src('ref1-dub');
+  assert.equal(await saved(), 'dub');
+  await page.evaluate(() => { document.querySelector('video').currentTime = 30; });
+  await page.waitForFunction(() => document.querySelector('video').currentTime > 30.2);
+  assert.equal(await button('audio'), true);
+  await waitFocus(page, /Dubbed/);
+  await pressCode(page, KEY.up);
+  await pressCode(page, KEY.ok);
+  await src('ref1-sub');
+  assert.ok(await video(page, 'v.currentTime') > 29, 'from the same place');
+  await choose();
+  await src('ref1-dub');
+  await button('next');
+  await src('ref2-dub');
+  await button('next');
+  await src('ref3-sub');
+  assert.equal(await button('audio'), false, 'one voice is no choice');
+  assert.equal(await saved(), 'dub', 'an episode without it does not undo the choice');
+  noErrors(log);
+  await context.close();
+});
+
 test('next episode: auto-next counts down, plays on time, and marks the last one finished', async () => {
   const routes = seriesRoutes((q) => ({ body: { videoSources: [SRC(q.get('ref'))] } }));
   const { page, log, context } = await openApp({ routes, media: () => 'clip' });
@@ -541,6 +587,67 @@ test('subtitles: an HTML or failing body shows a short notice, and the film keep
   await context.close();
 });
 
+test('subtitles: the size is chosen with the remote, shows at once, and is kept for the next film', async () => {
+  const env = { videoSources: [SRC('a')], subtitles: [{ label: 'eng', file: 'https://subs.test/en', default: true }] };
+  const media = (u) => (u.includes('subs.test') ? { text: '1\n00:00:00,000 --> 00:00:30,000\nA line of subtitles\n' } : 'clip');
+  const { page, log, context } = await openApp({ routes: filmRoutes(env), media });
+  const px = () => page.evaluate(() => parseInt(getComputedStyle(document.querySelector('.pl-subs-text')).fontSize, 10));
+  await openTitle(page);
+  await page.waitForSelector('.pl-subs-text');
+  assert.equal(await px(), 54);
+  await pressCode(page, KEY.up);
+  await pressCode(page, KEY.down);
+  await pressCode(page, KEY.right);
+  await waitFocus(page, /Subtitles/);
+  await pressCode(page, KEY.ok);
+  await waitFocus(page, /English/);
+  await pressCode(page, KEY.up);
+  await waitFocus(page, /Off/);
+  await pressCode(page, KEY.up);
+  await pressCode(page, KEY.up);
+  await waitFocus(page, /^A$/);
+  await pressCode(page, KEY.right);
+  await pressCode(page, KEY.ok);
+  assert.equal(await px(), 68);
+  await shot(page, 'p7b-subtitle-size');
+  await pressCode(page, KEY.right);
+  await pressCode(page, KEY.ok);
+  assert.equal(await px(), 84);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.pl-chip.is-on').length), 1);
+  await pressCode(page, KEY.down);
+  await waitFocus(page, /0\.5 s|Reset/);
+  await back(page);
+  await back(page);
+  await waitFocus(page, /Play|Resume/);
+  await press(page, 'Enter');
+  await page.waitForSelector('.pl-subs-text');
+  assert.equal(await px(), 84);
+  noErrors(log);
+  await context.close();
+});
+
+test('subtitles: a host that refuses web pages is read through the relay of the TV', async () => {
+  const file = 'https://subs.test/en.vtt';
+  const env = { videoSources: [SRC('a')], subtitles: [{ label: 'English', file, default: true }] };
+  let relay = true;
+  const { page, log, context } = await openApp({
+    userAgent: TV_UA, init: tvService(0), routes: filmRoutes(env),
+    media: (u) => (u.startsWith(RELAY) ? (relay ? { text: SRT } : null) : u === file ? null : 'clip')
+  });
+  await page.waitForFunction(() => window.Sozo.App.relabel.ready());
+  await openTitle(page);
+  await page.waitForSelector('.pl-subs-text');
+  assert.ok(log.external.indexOf(file) >= 0, 'asked directly first');
+  assert.equal(await visible(page, '.pl-toast'), false);
+  await back(page);
+  relay = false;
+  await waitFocus(page, /Play|Resume/);
+  await press(page, 'Enter');
+  await page.waitForFunction(() => document.querySelector('.pl-toast').style.display === '');
+  noErrors(log);
+  await context.close();
+});
+
 test('Back closes a panel first, and only then leaves', async () => {
   const { page, log, context } = await openApp({ routes: filmRoutes({ videoSources: [SRC('a'), SRC('b')] }), media: () => 'clip' });
   await openTitle(page);
@@ -672,6 +779,35 @@ test('HLS in a desktop browser: hls.js loads only when needed, and plays with a 
   assert.equal(await page.evaluate(() => document.querySelectorAll('script[src*="hls.min.js"]').length), 1);
   await back(page);
   assert.equal(await page.evaluate(() => document.querySelectorAll('video').length), 0);
+  noErrors(log);
+  await context.close();
+});
+
+test('the sound chosen with hls.js stays chosen in the next episode', async () => {
+  const track = (name, lang, rest) => `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="${name}",LANGUAGE="${lang}"${rest || ''}\n`;
+  const master = '#EXTM3U\n' + track('Original', 'ja', ',DEFAULT=YES') + track('Studio One', 'ru') + track('Studio Two', 'ru') +
+    '#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=320x180,AUDIO="a"\nhttps://hls.test/hls/index.m3u8\n';
+  const { page, log, context } = await openApp({
+    routes: seriesRoutes((q) => ({ body: { videoSources: [{ quality: 'auto', videoUrl: 'https://hls.test/' + q.get('ref') + '/master.m3u8', type: 'hls' }] } })),
+    media: (u) => (u.endsWith('master.m3u8') ? { text: master } : hlsMedia(u))
+  });
+  const openAudio = async () => {
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('.pl-buttons .btn')).some((b) => b._fid === 'audio'));
+    await page.evaluate(() => Array.from(document.querySelectorAll('.pl-buttons .btn')).find((b) => b._fid === 'audio')._onOk());
+    await page.waitForSelector('.pl-panel');
+    return page.evaluate(() => Array.from(document.querySelectorAll('.pl-item')).map((e) => (e.classList.contains('is-selected') ? '*' : '') + e.textContent));
+  };
+  await openTitle(page);
+  await waitPlaying(page);
+  assert.deepEqual(await openAudio(), ['*Original', 'Studio One', 'Studio Two']);
+  await pressCode(page, KEY.down);
+  await pressCode(page, KEY.down);
+  await waitFocus(page, /Studio Two/);
+  await pressCode(page, KEY.ok);
+  await page.evaluate(() => Array.from(document.querySelectorAll('.pl-buttons .btn')).find((b) => b._fid === 'next')._onOk());
+  await page.waitForFunction(() => /2/.test(document.querySelector('.pl-subtitle').textContent));
+  await waitPlaying(page);
+  assert.deepEqual(await openAudio(), ['Original', 'Studio One', '*Studio Two']);
   noErrors(log);
   await context.close();
 });

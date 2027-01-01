@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Não foi possível buscar — verifique a conexão</string>
     <string name="subtitle_delay">Atraso da legenda</string>
     <string name="subtitle_load_failed">Não foi possível carregar a legenda “%1$s” — tente outra</string>
+    <string name="subtitle_load_failed_unnamed">Não foi possível carregar a legenda — tente outra</string>
     <string name="player_hint_back">Voltar</string>
     <string name="player_hint_episodes">Episódios</string>
     <string name="player_hint_prev_episode">Episódio anterior</string>
@@ -212,7 +213,7 @@
     <string name="subtitle_outline">Contorno</string>
     <string name="subtitle_font_default">Padrão</string>
     <string name="subtitle_font_mono">Monoespaçada</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Fundo: %4$s · Contorno: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Fundo: %4$s · Contorno: %5$s</string>
     <string name="subtitle_color_white">Branco</string>
     <string name="subtitle_color_orange">Laranja</string>
     <string name="subtitle_color_gray">Cinza</string>

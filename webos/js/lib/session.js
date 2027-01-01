@@ -7,6 +7,16 @@
   var FRESH = 60000;
   var LAST_TRY = 8000;
 
+  // A storage that ends with the app.
+  function scratch() {
+    var kept = {};
+    return {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(kept, k) ? kept[k] : null; },
+      setItem: function (k, v) { kept[k] = v; },
+      removeItem: function (k) { delete kept[k]; }
+    };
+  }
+
   // Puts the open profile's lists behind Sozo.Store and keeps them in step with the account.
   // options: store, onChange(why), why being 'signedIn', 'signedOut', 'expired', 'profile' or 'library', and
   // whatever Sozo.Account takes
@@ -31,6 +41,12 @@
       }
     });
 
+    // With no profile open it may be the household's child, who would otherwise get past the filter with Back.
+    Sozo.Filter.kidsWhen(function () {
+      var profile = account.profile();
+      return profile ? profile.isKids : account.profiles().some(function (p) { return p.isKids; });
+    });
+
     // Drops the lists of everyone but keepUser from this TV.
     function forget(keepUser) {
       var kept = store.getBlob('libraries', []).filter(function (name) {
@@ -49,8 +65,10 @@
       sync = null;
       library = null;
       store.attach(null);
-      if (account.state() !== 'ready') return;
       var profile = account.profile();
+      // What is watched before somebody says who they are belongs to nobody, and goes when somebody does.
+      if (account.state() === 'choose') store.attach(Sozo.Store.create(scratch()));
+      if (account.state() !== 'ready') return;
       var name = 'library.' + account.user().id + '.' + profile.id;
       var names = store.getBlob('libraries', []);
       if (names.indexOf(name) < 0) store.setBlob('libraries', names.concat(name));

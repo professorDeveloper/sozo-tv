@@ -45,6 +45,10 @@
     if (el.parentNode) el.parentNode.removeChild(el);
   }
 
+  // The address to try after a picture failed, or null. The app gives the relay's: an old TV may not know
+  // the certificates picture hosts have now, and the relay does.
+  var otherWay = function () { return null; };
+
   // The src is set after a short delay so fast scrolling does not fetch what it passes by.
   // A placeholder sits under every image, so a failure just removes the image.
   function lazyImage(url, cls, delay) {
@@ -52,10 +56,17 @@
     var img = doc.createElement('img');
     img.className = (cls || '') + ' is-loading';
     img.alt = '';
+    var tried = false;
     var timer = root.setTimeout(function () {
       timer = null;
       img.onload = function () { img.className = cls || ''; };
-      img.onerror = function () { if (img._cancel) img._cancel(); if (img.parentNode) img.parentNode.removeChild(img); };
+      img.onerror = function () {
+        var other = tried ? null : otherWay(url);
+        tried = true;
+        if (other) { img.src = other; return; }
+        if (img._cancel) img._cancel();
+        if (img.parentNode) img.parentNode.removeChild(img);
+      };
       img.src = url;
     }, delay === undefined ? 90 : delay);
     img._cancel = function () {
@@ -109,5 +120,5 @@
     el._ty = y || 0;
   }
 
-  Sozo.Dom = { h: h, add: add, clear: clear, replace: replace, remove: remove, disposeTree: disposeTree, lazyImage: lazyImage, drawing: drawing, icon: icon, setTransform: setTransform };
+  Sozo.Dom = { h: h, add: add, clear: clear, replace: replace, remove: remove, disposeTree: disposeTree, lazyImage: lazyImage, retryImages: function (fn) { otherWay = fn; }, drawing: drawing, icon: icon, setTransform: setTransform };
 }(window));

@@ -38,6 +38,8 @@
   // "Who is watching?" was the first thing the viewer saw. Answering it is not yet touching Home.
   var askedFirst = false;
   var movesBefore = 0;
+  // Whether the saved screens were filtered for a child.
+  var forKids = false;
 
   function isTabScreen(name) {
     return name === 'home' || name === 'search' || name === 'categories' || name === 'mylist' || name === 'settings';
@@ -153,6 +155,9 @@
       app.router.back();
     }
     app.push('profiles', {});
+    // The screen under the question was just saved as it was filtered before.
+    if (forKids || Sozo.Filter.isKids()) app.router.forgetStates();
+    forKids = Sozo.Filter.isKids();
   }
 
   // What the account did to this TV while something was playing waits for the player to close.
@@ -174,8 +179,15 @@
     if (app.screen.onLibrary) app.screen.onLibrary();
   }
 
+  function checkKids() {
+    if (Sozo.Filter.isKids() === forKids) return;
+    forKids = !forKids;
+    app.router.forgetStates();
+  }
+
   function onAccount(why) {
     refreshWho();
+    checkKids();
     if (why === 'expired') notice = true;
     if (why === 'signedIn') {
       if (app.screen && app.screen.onAccepted) app.screen.onAccepted();
@@ -416,6 +428,7 @@
       isWebOS: Sozo.Platform.isWebOS(root.navigator && root.navigator.userAgent),
       onChange: function () { app.device.relayChanged(); }
     });
+    Dom.retryImages(function (url) { return app.relabel.ready() ? app.relabel.wrap(url) : null; });
     app.device = Sozo.Device.create({
       relay: app.relabel,
       onChange: refreshProviders
@@ -426,8 +439,13 @@
     app.topbar = Sozo.Topbar.create(app);
     app.session = Sozo.Session.create({ store: app.store, onChange: onAccount });
     app.session.start();
+    forKids = Sozo.Filter.isKids();
     refreshWho();
-    doc.addEventListener('visibilitychange', function () { if (!doc.hidden) app.session.wake(); }, false);
+    doc.addEventListener('visibilitychange', function () {
+      if (doc.hidden) return;
+      app.session.wake();
+      if (app.screen && app.screen.onWake) app.screen.onWake();
+    }, false);
     Nav.init(doc.getElementById('app'));
     Nav.onBack(function () { app.back(); });
     root.addEventListener('online', function () { setOffline(false); }, false);

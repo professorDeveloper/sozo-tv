@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Qidirib bo‘lmadi — aloqani tekshiring</string>
     <string name="subtitle_delay">Subtitr kechikishi</string>
     <string name="subtitle_load_failed">%1$s subtitrini yuklab bo‘lmadi — boshqasini sinang</string>
+    <string name="subtitle_load_failed_unnamed">Subtitrni yuklab bo‘lmadi — boshqasini sinang</string>
     <string name="player_hint_back">Orqaga</string>
     <string name="player_hint_episodes">Qismlar</string>
     <string name="player_hint_prev_episode">Oldingi qism</string>
@@ -212,7 +213,7 @@
     <string name="subtitle_outline">Chegara</string>
     <string name="subtitle_font_default">Standart</string>
     <string name="subtitle_font_mono">Monoshrift</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Fon: %4$s · Chegara: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Fon: %4$s · Chegara: %5$s</string>
     <string name="subtitle_color_white">Oq</string>
     <string name="subtitle_color_orange">To‘q sariq</string>
     <string name="subtitle_color_gray">Kulrang</string>

@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Tidak bisa mencari — periksa koneksinya</string>
     <string name="subtitle_delay">Jeda subtitle</string>
     <string name="subtitle_load_failed">Subtitle “%1$s” tidak bisa dimuat — coba yang lain</string>
+    <string name="subtitle_load_failed_unnamed">Subtitle tidak bisa dimuat — coba yang lain</string>
     <string name="player_hint_back">Kembali</string>
     <string name="player_hint_episodes">Episode</string>
     <string name="player_hint_prev_episode">Episode sebelumnya</string>
@@ -212,7 +213,7 @@
     <string name="subtitle_outline">Garis luar</string>
     <string name="subtitle_font_default">Bawaan</string>
     <string name="subtitle_font_mono">Monospasi</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Latar: %4$s · Garis luar: %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Latar: %4$s · Garis luar: %5$s</string>
     <string name="subtitle_color_white">Putih</string>
     <string name="subtitle_color_orange">Oranye</string>
     <string name="subtitle_color_gray">Abu-abu</string>

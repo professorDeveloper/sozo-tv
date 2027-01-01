@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Recherche impossible — vérifie la connexion</string>
     <string name="subtitle_delay">Décalage des sous-titres</string>
     <string name="subtitle_load_failed">Impossible de charger les sous-titres « %1$s » — essaie-en d’autres</string>
+    <string name="subtitle_load_failed_unnamed">Impossible de charger les sous-titres — essaie-en d’autres</string>
     <string name="player_hint_back">Retour</string>
     <string name="player_hint_episodes">Épisodes</string>
     <string name="player_hint_prev_episode">Épisode précédent</string>
@@ -212,7 +213,7 @@
     <string name="subtitle_outline">Contour</string>
     <string name="subtitle_font_default">Par défaut</string>
     <string name="subtitle_font_mono">Monospace</string>
-    <string name="subtitle_style_summary">%1$s · %2$d sp · %3$s · Fond : %4$s · Contour : %5$s</string>
+    <string name="subtitle_style_summary">%1$s · %2$d%% · %3$s · Fond : %4$s · Contour : %5$s</string>
     <string name="subtitle_color_white">Blanc</string>
     <string name="subtitle_color_orange">Orange</string>
     <string name="subtitle_color_gray">Gris</string>

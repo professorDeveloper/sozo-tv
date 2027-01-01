@@ -40,6 +40,8 @@
     var reqs = View.requests();
     var saved = state || {};
     var data = saved.data || null;
+    var loadedAt = saved.loadedAt || 0;
+    var updating = false;
     var indices = saved.indices || {};
     var cols = {};
     var page = null;
@@ -49,6 +51,10 @@
     var isLive = provider && provider.kind === 'live';
 
     function open(card) { app.openDetail(card, provider.id); }
+
+    function sameCard(a, b) {
+      return a.provider === b.provider && a.url === b.url && a.contentUrl === b.contentUrl && a.__viewAll === b.__viewAll;
+    }
 
     function continueCard(entry) {
       var card = { provider: entry.provider, contentUrl: entry.url, title: entry.title, thumbnail: entry.thumbnail, year: entry.year };
@@ -71,7 +77,8 @@
       };
     }
 
-    function addRow(key, label, items, render, layout) {
+    function addRow(key, label, items, render, layout, held) {
+      items.forEach(function (it, i) { if (held && sameCard(it, held)) indices[key] = i; });
       var col = new Sozo.Collection({
         key: key, items: items, cellW: layout.cellW, cellH: layout.cellH, index: indices[key] || 0, render: render
       });
@@ -84,8 +91,8 @@
       return app.store.continueList().filter(function (e) { return app.isVisible(e.provider); });
     }
 
-    // outside: the viewer is on the top bar, and stays there.
-    function render(outside) {
+    // outside: the viewer is on the top bar, and stays there. held: the card in focus, in the row heldIn.
+    function render(outside, heldIn, held) {
       Dom.disposeTree(el);
       Dom.clear(el);
       cols = {};
@@ -106,7 +113,7 @@
       var history = continueEntries();
       shownHistory = JSON.stringify(history);
       if (history.length) {
-        addRow('continue', View.t('home.continue'), history, continueCard, View.POSTER);
+        addRow('continue', View.t('home.continue'), history, continueCard, View.POSTER, heldIn === 'continue' && held);
       }
 
       var sections = Filter.sections(data.sections, provider.id);
@@ -115,7 +122,7 @@
         var items = s.items.slice();
         var path = s.viewAll && provider.viewAll ? Model.listPath(s.viewAll.type, s.viewAll.slug) : null;
         if (path) items.push({ __viewAll: true });
-        addRow('s' + s.key, Model.cleanText(s.label), items, renderCard(s, isLive), isLive ? View.WIDE : View.POSTER);
+        addRow('s' + s.key, Model.cleanText(s.label), items, renderCard(s, isLive), isLive ? View.WIDE : View.POSTER, heldIn === 's' + s.key && held);
       }
 
       if (!banner.length && !sections.length && !history.length) {
@@ -135,22 +142,35 @@
       app.focusWhenIdle(startedAt, first ? first.restore() : null);
     }
 
-    // The account brought something new. The card in focus stays in focus, also when its place changed.
-    function refreshHistory() {
-      if (!data || JSON.stringify(continueEntries()) === shownHistory) return;
+    // Something new to show. The card in focus stays in focus, also when its place changed.
+    function renderAgain() {
       var cur = Nav.current();
       var inside = !!cur && el.contains(cur);
-      var row = cols['continue'];
-      var held = row && row.items[row.index];
+      var group = inside ? Nav.groupOf(cur) : null;
+      var held = group && group.key ? group.items[group.index] : null;
       Object.keys(cols).forEach(function (k) { indices[k] = cols[k].index; });
-      indices['continue'] = 0;
-      if (held && inside && Nav.groupOf(cur) === row) {
-        continueEntries().forEach(function (e, i) { if (e.provider === held.provider && e.url === held.url) indices['continue'] = i; });
-      }
+      if (!group || group.key !== 'continue') indices['continue'] = 0;
       saved.focus = inside ? View.describeFocus() : null;
       saved.lastKey = page ? page.lastKey : null;
       startedAt = Nav.moves();
-      View.withoutAnimation(el, function () { render(!inside); });
+      View.withoutAnimation(el, function () { render(!inside, held && group.key, held); });
+    }
+
+    function refreshHistory() {
+      if (data && JSON.stringify(continueEntries()) !== shownHistory) renderAgain();
+    }
+
+    // A TV may not close the app for weeks. What is on screen stays until the new titles are here.
+    function update() {
+      if (!data || updating || !Model.isStale(loadedAt, Date.now())) return;
+      updating = true;
+      reqs.add(app.api.home(provider.id, function (err, body) {
+        updating = false;
+        if (err) return;
+        loadedAt = Date.now();
+        data = body;
+        renderAgain();
+      }));
     }
 
     function load() {
@@ -168,6 +188,7 @@
           return;
         }
         data = body;
+        loadedAt = Date.now();
         render();
       }));
     }
@@ -176,15 +197,17 @@
       el: el,
       start: function () {
         startedAt = Nav.moves();
-        if (data) render();
-        else load();
+        if (!data) { load(); return; }
+        render();
+        update();
       },
       capture: function () {
         var idx = {};
         for (var k in cols) if (Object.prototype.hasOwnProperty.call(cols, k)) idx[k] = cols[k].index;
-        return { data: data, indices: idx, lastKey: page ? page.lastKey : null };
+        return { data: data, loadedAt: loadedAt, indices: idx, lastKey: page ? page.lastKey : null };
       },
-      onOnline: function () { if (!data) load(); },
+      onOnline: function () { if (data) update(); else load(); },
+      onWake: update,
       onLibrary: refreshHistory,
       destroy: function () { reqs.abortAll(); }
     };

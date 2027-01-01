@@ -1,5 +1,5 @@
 'use strict';
-// The account by remote alone, in the three languages: layout audit, then screenshots for looking at by eye.
+// The account by remote alone, in the app's languages: layout audit, then screenshots for looking at by eye.
 const test = require('node:test');
 const assert = require('node:assert');
 const { openApp, closeBrowser, card, shot } = require('../browser/harness.js');
@@ -20,14 +20,13 @@ async function toTab(page, name) {
   await key(page, K.ok, 250);
 }
 
-for (const locale of ['en-US', 'uz-UZ', 'ru-RU']) {
-  const lang = locale.slice(0, 2);
+for (const lang of require('../helper.js').I18n.LANGS) {
   test('sign in, choose who watches, PIN, sign out by remote: ' + lang, { timeout: 120000 }, async () => {
     const account = createAccount({ interval: 1, profiles: HOUSE });
     for (let i = 0; i < 3; i++) account.phone.watch({ provider: 'uzbeklar', contentUrl: card(41 + i).contentUrl, title: 'Phone title ' + (41 + i), positionMs: 1500000, durationMs: 6000000 }, 'p2');
     account.phone.add({ provider: 'uzbeklar', contentUrl: card(50).contentUrl, title: 'Kept title' }, 'p2');
     account.phone.add({ provider: 'asilmedia', contentUrl: 'https://asilmedia.test/1', title: 'Phone only' }, 'p2');
-    const { page, log, context } = await openApp({ account, locale, media: () => 'clip' });
+    const { page, log, context } = await openApp({ account, locale: lang, media: () => 'clip' });
     async function check(name) {
       await sleep(350);
       assert.deepEqual(await invariants(page), [], name + ' invariants');

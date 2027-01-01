@@ -15,8 +15,12 @@
   }
 
   // Index of the audio track to enable: saved language, then UI language, then English; -1 to leave it.
-  function pickAudio(langs, saved, ui) {
+  // Of several in the saved language, the one of the saved name.
+  function pickAudio(langs, saved, ui, names, savedName) {
     var wants = [langCode(saved), langCode(ui), 'en'];
+    for (var n = 0; savedName && n < langs.length; n++) {
+      if (names[n] === savedName && langCode(langs[n]) === wants[0]) return n;
+    }
     for (var w = 0; w < wants.length; w++) {
       if (!wants[w]) continue;
       for (var i = 0; i < langs.length; i++) if (langCode(langs[i]) === wants[w]) return i;

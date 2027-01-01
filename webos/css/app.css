@@ -160,7 +160,8 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .detail-inline .status-reason { margin: -4px 0 20px; }
 
 /* Settings */
-.settings-section { padding-bottom: 28px; }
+.settings-section { padding-bottom: 12px; }
+.settings-section .btn { margin-bottom: 16px; }
 .settings-body { padding: 0 80px; }
 .settings-text { font-size: 28px; color: #b3b3b3; margin-bottom: 6px; }
 
@@ -226,6 +227,9 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .pl-subs { position: absolute; left: 160px; right: 160px; bottom: 96px; text-align: center; z-index: 2; }
 .player.controls-on .pl-subs { bottom: 320px; }
 .pl-subs-text { display: inline-block; background: rgba(0,0,0,0.72); color: #fff; font-size: 54px; line-height: 70px; font-weight: 600; padding: 4px 24px; border-radius: 8px; white-space: pre-line; }
+.pl-subs.size-small .pl-subs-text { font-size: 42px; line-height: 56px; }
+.pl-subs.size-large .pl-subs-text { font-size: 68px; line-height: 88px; }
+.pl-subs.size-huge .pl-subs-text { font-size: 84px; line-height: 108px; }
 .pl-busy { position: absolute; left: 0; right: 0; top: 440px; text-align: center; z-index: 3; }
 .pl-busy .spinner { width: 96px; height: 96px; border-width: 8px; margin-bottom: 28px; }
 .pl-busy-text { font-size: 36px; color: #e6e6e6; text-shadow: 0 2px 8px #000; }
@@ -267,6 +271,13 @@ body { color: #fff; font-family: "LG Smart UI", "Museo Sans", Roboto, "Helvetica
 .pl-item.is-selected { color: #fe4545; font-weight: 700; }
 .pl-item.is-focus { background: #fff; color: #141414; }
 .pl-timing { display: flex; flex-wrap: wrap; align-items: center; margin: 18px 0 0; }
-.pl-timing-label { font-size: 28px; color: #c8c8c8; min-width: 180px; text-align: center; margin: 0 12px 10px 0; white-space: nowrap; }
+.pl-timing-label, .pl-size-label { font-size: 28px; color: #c8c8c8; min-width: 180px; text-align: center; margin: 0 12px 10px 0; white-space: nowrap; }
 .pl-chip { height: 56px; line-height: 56px; padding: 0 20px; font-size: 28px; border-radius: 28px; background: rgba(255, 255, 255, 0.14); color: #e6e6e6; white-space: nowrap; margin: 0 12px 10px 0; }
+.pl-chip.is-on { color: #fe4545; }
 .pl-chip.is-focus { background: #fff; color: #141414; }
+.pl-chip.is-on.is-focus { color: #fe4545; }
+.pl-chip span { display: inline-block; min-width: 32px; text-align: center; font-weight: 700; }
+.pl-chip .size-small { font-size: 24px; }
+.pl-chip .size-normal { font-size: 32px; }
+.pl-chip .size-large { font-size: 40px; }
+.pl-chip .size-huge { font-size: 48px; }

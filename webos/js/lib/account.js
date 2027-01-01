@@ -125,7 +125,8 @@
         if (mine === session) {
           waiting = null;
           if (!err) hold(data);
-          else if (err.kind === 'http' && (err.status === 401 || err.status === 403)) drop('expired');
+          // A firewall on the way answers 403 as well, and has none of our codes.
+          else if (err.kind === 'http' && (err.status === 401 || (err.status === 403 && err.code))) drop('expired');
         }
         list.forEach(function (fn) { fn(err || null); });
       });

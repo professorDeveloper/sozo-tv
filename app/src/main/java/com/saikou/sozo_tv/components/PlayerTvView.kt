@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.engine.player.EpisodeKeysPlayer
 import com.saikou.sozo_tv.presentation.screens.play.TrailerPlayerScreen
 
 class PlayerTvView @JvmOverloads constructor(
@@ -43,6 +44,9 @@ class PlayerTvView @JvmOverloads constructor(
         if (player.isCommandAvailable(Player.COMMAND_GET_CURRENT_MEDIA_ITEM) && player.isPlayingAd) {
             return super.dispatchKeyEvent(event)
         }
+
+        // Before anything else: with the controls up, media3 takes these keys to restart the episode.
+        if (openNeighbour(event)) return true
 
         if (controller.isVisible) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -134,18 +138,15 @@ class PlayerTvView @JvmOverloads constructor(
                 true
             }
 
-            KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                onNextEpisode?.invoke() ?: return super.dispatchKeyEvent(event)
-                true
-            }
-
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                onPreviousEpisode?.invoke() ?: return super.dispatchKeyEvent(event)
-                true
-            }
-
             else -> super.dispatchKeyEvent(event)
         }
+    }
+
+    private fun openNeighbour(event: KeyEvent): Boolean {
+        val step = EpisodeKeysPlayer.stepOfKey(event.keyCode) ?: return false
+        val open = (if (step > 0) onNextEpisode else onPreviousEpisode) ?: return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) open()
+        return true
     }
 
     /**

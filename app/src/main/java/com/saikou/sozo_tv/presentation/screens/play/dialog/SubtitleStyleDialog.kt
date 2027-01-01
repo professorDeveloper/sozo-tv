@@ -1,18 +1,16 @@
 package com.saikou.sozo_tv.presentation.screens.play.dialog
 
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.core.content.res.ResourcesCompat
+import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.local.pref.PreferenceManager
 import com.saikou.sozo_tv.databinding.DialogSubtitleStyleBinding
+import com.saikou.sozo_tv.presentation.screens.play.SubtitleLook
 import com.saikou.sozo_tv.utils.applyTvFocusScale
 
 class SubtitleStyleDialog : DialogFragment() {
@@ -23,7 +21,11 @@ class SubtitleStyleDialog : DialogFragment() {
     private var onStyleChanged: (() -> Unit)? = null
 
     companion object {
-        fun newInstance(): SubtitleStyleDialog = SubtitleStyleDialog()
+        /** [frameHeight]: how tall the film on screen is, which is what the subtitles are sized by. */
+        fun newInstance(frameHeight: Int): SubtitleStyleDialog =
+            SubtitleStyleDialog().apply { arguments = bundleOf(FRAME_HEIGHT to frameHeight) }
+
+        private const val FRAME_HEIGHT = "frame_height"
     }
 
     fun setOnStyleChangedListener(listener: () -> Unit) {
@@ -66,8 +68,8 @@ class SubtitleStyleDialog : DialogFragment() {
     ) {
         var state = prefs.getSubtitleStyle()
         val preview = binding.subtitlePreviewText
-
-        fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+        val frameHeight = arguments?.getInt(FRAME_HEIGHT)?.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
 
         fun fontName(font: PreferenceManager.Font): String = getString(
             when (font) {
@@ -99,46 +101,14 @@ class SubtitleStyleDialog : DialogFragment() {
             binding.styleSummary.text = getString(
                 R.string.subtitle_style_summary,
                 fontName(state.font),
-                state.sizeSp,
+                SubtitleLook.percent(preview.context, state),
                 colorName(state.color),
                 onOff(state.background),
                 onOff(state.outline),
             )
         }
 
-        fun resolveTypeface(): Typeface {
-            return when (state.font) {
-                PreferenceManager.Font.DEFAULT -> Typeface.SANS_SERIF
-                PreferenceManager.Font.MONO -> Typeface.MONOSPACE
-                PreferenceManager.Font.POPPINS -> ResourcesCompat.getFont(
-                    preview.context,
-                    R.font.poppins
-                )
-                    ?: Typeface.SANS_SERIF
-
-                PreferenceManager.Font.DAYS -> ResourcesCompat.getFont(preview.context, R.font.days)
-                    ?: Typeface.SANS_SERIF
-            }
-        }
-
-        fun applyPreview() {
-            preview.setTextColor(state.color)
-            preview.setTextSize(TypedValue.COMPLEX_UNIT_SP, state.sizeSp.toFloat())
-            preview.typeface = resolveTypeface()
-
-            if (state.background) {
-                preview.setBackgroundColor(
-                    ContextCompat.getColor(preview.context, R.color.netflix_focus_overlay)
-                )
-                preview.setPadding(dp(12), dp(6), dp(12), dp(6))
-            } else {
-                preview.background = null
-                preview.setPadding(0, 0, 0, 0)
-            }
-
-            if (state.outline) preview.setShadowLayer(6f, 0f, 0f, Color.BLACK)
-            else preview.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-        }
+        fun applyPreview() = preview.show(state, frameHeight)
 
         fun commit() {
             prefs.saveSubtitleStyle(state)
@@ -166,10 +136,12 @@ class SubtitleStyleDialog : DialogFragment() {
             }
         }
 
-        binding.subtitleSizeStepper.setValue(state.sizeSp)
+        binding.subtitleSizeStepper.setValue(SubtitleLook.percent(preview.context, state))
         binding.subtitleSizeStepper.setOnValueChangedListener {
-            state = state.copy(sizeSp = it)
+            if (it == SubtitleLook.percent(preview.context, state)) return@setOnValueChangedListener
+            state = state.copy(scale = it, oldSizeSp = null)
             commit()
+            preview.keepInReach(binding.subtitleSizeStepper)
         }
 
         val ctx = preview.context

@@ -344,3 +344,12 @@ test('skip times: only marked parts of a sane length, and not in their last seco
     assert.deepEqual(Playback.skips(bad), []);
   }
 });
+
+test('the voices of an episode, without the qualities some sources list there', () => {
+  assert.deepEqual(Playback.dubs({ availableLangs: ['sub', 'dub', 'sub', '', null, 'Studio'] }), ['sub', 'dub', 'Studio']);
+  assert.deepEqual(Playback.dubs({ availableLangs: ['720p', '1080', 'FHD', 'auto'] }), []);
+  assert.deepEqual(Playback.dubs(null), []);
+  assert.equal(Playback.pickDub(['sub', 'dub'], 'dub'), 'dub');
+  assert.equal(Playback.pickDub(['Studio'], 'dub'), 'Studio');
+  assert.equal(Playback.pickDub([], 'dub'), 'sub');
+});
