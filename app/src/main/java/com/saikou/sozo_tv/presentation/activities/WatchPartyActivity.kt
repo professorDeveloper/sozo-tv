@@ -4,9 +4,11 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
@@ -39,6 +41,12 @@ class WatchPartyActivity : AppCompatActivity() {
     private lateinit var lobby: LinearLayout
     private lateinit var roomControls: LinearLayout
     private lateinit var playerView: PlayerView
+    private lateinit var rows: LinearLayout
+    private lateinit var passingWords: TextView
+    private var lastFocus: View? = null
+    private var wakingKey: Int? = null
+    private val hideRows = Runnable { if (hasWindowFocus()) letPictureAlone() else hideRowsSoon() }
+    private val hidePassingWords = Runnable { passingWords.isVisible = false }
     private lateinit var client: WatchPartyClient
     private lateinit var player: ExoPlayer
     private val streamHttp by lazy { StreamHttp(this) }
@@ -66,19 +74,16 @@ class WatchPartyActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val initialContent = runCatching { contentFromIntent() }
         incomingContent = initialContent.getOrNull()
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(36, 22, 36, 20); setBackgroundColor(Color.rgb(16, 18, 24))
-        }
-        roomTitle = label(getString(R.string.tv_watch_party_title), 26f); root.addView(roomTitle)
-        status = label(initialContent.exceptionOrNull()?.let { humanError(it) } ?: getString(R.string.party_intro), 17f); root.addView(status)
+        val top = band(); val bottom = band()
+        roomTitle = label(getString(R.string.tv_watch_party_title), 26f); top.addView(roomTitle)
+        status = label(initialContent.exceptionOrNull()?.let { humanError(it) } ?: getString(R.string.party_intro), 17f); top.addView(status)
         lobby = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val code = EditText(this).apply { hint = getString(R.string.party_code_hint); setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); filters = arrayOf(android.text.InputFilter.LengthFilter(12)); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
         lobby.addView(code, LinearLayout.LayoutParams(420, -2))
         lobby.addView(button(getString(R.string.party_join)) { guarded { client.join(code.text.toString()) } })
         lobby.addView(button(getString(R.string.party_create)) { guarded { incomingContent?.let { ensureAllowed(it); client.create(it) } } }.apply { isEnabled = incomingContent != null })
-        root.addView(lobby)
-        playerView = PlayerView(this).apply { useController = false; isFocusable = false }
-        root.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
+        top.addView(lobby)
+        playerView = PlayerView(this).apply { useController = false; isFocusable = false; subtitleView?.setBottomPaddingFraction(SUBTITLES_ABOVE_ROWS) }
         roomControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE }
         listOf("−10s" to "back", getString(R.string.party_play_pause) to "toggle", "+10s" to "forward").forEach { (text, action) ->
             val b = button(text) {
@@ -92,7 +97,7 @@ class WatchPartyActivity : AppCompatActivity() {
         roomControls.addView(button(getString(R.string.source)) { if (sources.isNotEmpty()) { sourceIndex = (sourceIndex + 1) % sources.size; prepareSource() } })
         roomControls.addView(button(getString(R.string.party_leave)) { leaveRoom() })
         roomControls.addView(button(getString(R.string.party_close)) { guarded { if (!isHost) throw AppFailure(R.string.party_error_forbidden, "not the host"); client.closeRoom(); leaveRoom() } })
-        root.addView(roomControls)
+        bottom.addView(roomControls)
         val social = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         social.addView(button(getString(R.string.party_tracks)) { showTracks() })
         social.addView(button(getString(R.string.party_message)) {
@@ -104,9 +109,20 @@ class WatchPartyActivity : AppCompatActivity() {
             }
         })
         social.addView(button("♥") { client.emit("party:reaction", JSONObject().put("emoji", "❤️")) })
-        chatLine = label("", 16f); social.addView(chatLine, LinearLayout.LayoutParams(0, -2, 1f)); root.addView(social)
-        setContentView(root)
+        chatLine = label("", 16f); social.addView(chatLine, LinearLayout.LayoutParams(0, -2, 1f)); bottom.addView(social)
+        rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(top); addView(Space(context), LinearLayout.LayoutParams(-1, 0, 1f)); addView(bottom)
+        }
+        passingWords = label("", 18f).apply { setPadding(24, 12, 24, 12); setBackgroundColor(BAND_COLOR); isVisible = false }
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(playerView, FrameLayout.LayoutParams(-1, -1))
+            addView(rows, FrameLayout.LayoutParams(-1, -1))
+            addView(passingWords, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(48, 48, 48, 0) })
+        })
         player = ExoPlayer.Builder(this).setLoadControl(PlayerMemory.loadControl(this).build()).build(); playerView.player = player
+        player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         player.addListener(ScreenAwake(window))
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -114,9 +130,14 @@ class WatchPartyActivity : AppCompatActivity() {
                 else status.setText(R.string.party_playback_failed)
             }
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) applyPlayback() }
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (!events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) return
+                // A short stall is not worth covering the picture for; a pause, an error or the end is.
+                if (ScreenAwake.needed(player.playWhenReady, player.playbackState)) hideRowsSoon() else showRows()
+            }
         })
         val auth = get<DeviceAuthRepository>()
-        client = WatchPartyClient({ force -> if (force) auth.refreshNow() else auth.accessToken() }, get<OkHttpClient>(named("authOkHttp")), lifecycleScope, ::onEvent, onStatus = { status.setText(it) })
+        client = WatchPartyClient({ force -> if (force) auth.refreshNow() else auth.accessToken() }, get<OkHttpClient>(named("authOkHttp")), lifecycleScope, ::onEvent, onStatus = { status.setText(it); showRows() })
         val originalUser = userId
         val originalProfile = get<ActiveProfileStore>().profileId()
         lifecycleScope.launch {
@@ -156,9 +177,38 @@ class WatchPartyActivity : AppCompatActivity() {
                 val name = payload.optJSONObject("user")?.optString("username").orEmpty().ifBlank { getString(R.string.party_viewer) }
                 val said = payload.optString("text").ifEmpty { payload.optString("emoji") }
                 chatLine.text = "$name: $said"
+                if (!rows.isVisible) {
+                    passingWords.text = chatLine.text; passingWords.isVisible = true
+                    passingWords.removeCallbacks(hidePassingWords); passingWords.postDelayed(hidePassingWords, ROWS_MS)
+                }
             }
-            "party:error" -> status.setText(PartyErrors.words(payload.optString("code")))
+            "party:error" -> { status.setText(PartyErrors.words(payload.optString("code"))); showRows() }
         }
+    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (down && event.repeatCount == 0) wakingKey = null
+        // The press that brings the buttons back must not also press one of them, or leave the room.
+        if (down && !rows.isVisible && wakesRows(event.keyCode)) { wakingKey = event.keyCode; showRows(); return true }
+        if (event.keyCode == wakingKey) { if (!down) wakingKey = null; return true }
+        if (down) hideRowsSoon()
+        return super.dispatchKeyEvent(event)
+    }
+    private fun showRows() {
+        if (!rows.isVisible) {
+            rows.isVisible = true; passingWords.isVisible = false
+            playerView.subtitleView?.setBottomPaddingFraction(SUBTITLES_ABOVE_ROWS)
+            (lastFocus?.takeIf { it.isShown && it.isEnabled } ?: controlButtons.firstOrNull { it.isEnabled })?.requestFocus()
+        }
+        hideRowsSoon()
+    }
+    private fun hideRowsSoon() {
+        rows.removeCallbacks(hideRows)
+        if (player.isPlaying && !lobby.isVisible) rows.postDelayed(hideRows, ROWS_MS)
+    }
+    private fun letPictureAlone() {
+        lastFocus = rows.findFocus(); rows.isVisible = false
+        playerView.subtitleView?.setBottomPaddingFraction(androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
     }
     private fun updateMembers() {
         val members = room.optJSONArray("members")
@@ -255,7 +305,7 @@ class WatchPartyActivity : AppCompatActivity() {
             } catch (c: CancellationException) { throw c }
             catch (e: Exception) {
                 if (sourceIndex + 1 < sources.size) { sourceIndex++; prepareSource() }
-                else status.text = humanError(e)
+                else { status.text = humanError(e); showRows() }
             }
         }
     }
@@ -286,7 +336,7 @@ class WatchPartyActivity : AppCompatActivity() {
         client.leave(); generation++; resolveJob?.cancel(); player.stop(); contentKey = ""; room = JSONObject(); sentIncoming = false
         torrentHash?.let { hash -> lifecycleScope.launch { torrent.drop(hash) } }; torrentHash = null
         proxy.stop(); lobby.visibility = View.VISIBLE; roomControls.visibility = View.GONE; roomTitle.setText(R.string.tv_watch_party_title); status.setText(R.string.party_left)
-        lobby.getChildAt(0)?.requestFocus()
+        showRows(); lobby.getChildAt(0)?.requestFocus()
     }
     private suspend fun ensureAllowed(content: JSONObject) {
         val id = content.optString("provider").let { if (it.startsWith("cs:") || it.startsWith("an:") || it.startsWith("sv:")) it else "sv:$it" }
@@ -302,10 +352,22 @@ class WatchPartyActivity : AppCompatActivity() {
             listOf("episode", "season").forEach { key -> if (intent.hasExtra(key)) put(key, intent.getIntExtra(key, 1)) }
         }
     }
+    private fun band() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 20, 36, 20); setBackgroundColor(BAND_COLOR) }
     private fun label(text: String, size: Float) = TextView(this).apply { this.text = text; textSize = size; setTextColor(Color.WHITE); setPadding(8, 8, 8, 8) }
     private fun button(text: String, action: () -> Unit) = Button(this).apply { this.text = text; isAllCaps = false; textSize = 16f; minimumHeight = 60; setPadding(18, 8, 18, 8); setOnClickListener { action() } }
     private fun guarded(block: suspend () -> Unit) { lifecycleScope.launch { try { block() } catch (c: CancellationException) { throw c } catch (e: Exception) { status.text = humanError(e) } } }
     override fun onStop() { stopped = true; if (isHost && player.playWhenReady) client.emit("party:control", JSONObject().put("action", "pause").put("positionSec", player.currentPosition / 1000.0)); player.pause(); super.onStop() }
     override fun onStart() { super.onStart(); stopped = false; if (::player.isInitialized) applyPlayback() }
     override fun onDestroy() { client.leave(); heartbeat?.cancel(); resolveJob?.cancel(); playerView.player = null; player.release(); proxy.stop(); torrentHash?.let { hash -> CoroutineScope(Dispatchers.IO).launch { torrent.drop(hash) } }; super.onDestroy() }
+
+    companion object {
+        private const val ROWS_MS = 5_000L
+        private const val BAND_COLOR = 0xB3101218.toInt()
+        private const val SUBTITLES_ABOVE_ROWS = 0.28f
+
+        /** The volume is the TV's own business. */
+        internal fun wakesRows(keyCode: Int): Boolean =
+            keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN &&
+                keyCode != KeyEvent.KEYCODE_VOLUME_MUTE
+    }
 }
