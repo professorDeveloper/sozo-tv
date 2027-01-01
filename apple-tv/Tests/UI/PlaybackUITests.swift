@@ -216,6 +216,36 @@ final class PlaybackUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [resumed], timeout: 10), .completed, "It must not start from the beginning: \(position.exists ? position.label : "-")")
     }
 
+    private func openFilm() {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--film-fixture"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("media.fixture|https://fixture.invalid/title/2")
+        XCTAssertTrue(app.buttons["detail.episode.0"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+    /// Opened from a shelf, which says nothing about where it was left.
+    func testFilmFromAShelfGoesOnAndStartsOverOnceFinished() throws {
+        openFilm()
+        picture("Film left at 25 seconds")
+        XCTAssertEqual(app.buttons["detail.episode.0"].label, "Resume film")
+        focusAndSelectButton("detail.episode.0")
+        waitForPosition(25...45, timeout: 15, "It must go on from the saved place")
+        let page = app.buttons["detail.episode.0"]
+        let left = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in page.exists && page.isHittable }, object: page)
+        XCTAssertEqual(XCTWaiter.wait(for: [left], timeout: 60), .completed, "The end of a film must lead back to its page: \(app.debugDescription)")
+        XCTAssertEqual(page.label, "Play film", "A finished film starts over")
+        XCTAssertFalse(app.buttons["detail.restart"].exists)
+    }
+    func testFilmCanBePlayedFromTheBeginning() throws {
+        openFilm()
+        focusAndSelectButton("detail.restart")
+        waitForPosition(1...12, timeout: 15, "It must start from the beginning")
+        openPlayerMenu("Playback options"); choosePlayerAction("Forward 10 seconds")
+        waitForPosition(12...40, timeout: 10, "Forward")
+        openPlayerMenu("Playback options"); choosePlayerAction("Play from the beginning")
+        waitForPosition(0...8, timeout: 10, "The player offers it too")
+    }
+
     private func openFirstEpisode(_ arguments: String...) {
         continueAfterFailure = false
         app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback"] + arguments

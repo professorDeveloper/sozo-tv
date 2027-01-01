@@ -10,7 +10,8 @@ struct PlaybackItem: Identifiable {
     let headers: [String: String]
     var history: PlaybackHistoryContext? = nil
     var subtitles: [SubtitleTrack] = []
-    var watched: WatchedPlaces? = nil
+    /// The history had been read when this play began, so no saved place means there is none.
+    var knewPlace = true
     /// nil follows the profile's setting.
     var autoPlay: Bool? = nil
     var notice: String? = nil
@@ -180,13 +181,15 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private var didResume = false
         private var startupState = PlaybackStartupState(autoPlay: false)
         private var interruptedByBackground = false
-        private var pending: [String: Any]?
+        private struct Snapshot { let body: [String: Any]; let position: Double; let duration: Double; let at: Date }
+        private var pending: Snapshot?
+        private var knowsPlace: Bool
         private var saving = false
 
         init(session: SessionStore, history: PlaybackHistoryContext?, close: @escaping () -> Void, changeSource: ((Double?) -> Void)?, nextEpisode: (() async -> PlaybackRecovery)?, retry: ((Double?) -> Void)?, recover: ((PlaybackTrouble) async -> PlaybackRecovery)?, replace: ((PlaybackItem) -> Void)?, item: PlaybackItem) {
             self.close = close; self.changeSource = changeSource
             self.nextEpisode = nextEpisode; self.retry = retry; self.item = item
-            self.recover = recover; self.replace = replace
+            self.recover = recover; self.replace = replace; knowsPlace = item.knewPlace
             self.session = session; self.history = history
             scope = session.profileScopeIdentity; revision = session.revision
             settings = HouseholdProfileSettings(scope: scope)
@@ -355,7 +358,8 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private func showMenus() {
             var actions: [UIMenuElement] = [
                 UIAction(title: localized("Back 10 seconds"), image: UIImage(systemName: "gobackward.10")) { [weak self] _ in self?.seek(by: -10) },
-                UIAction(title: localized("Forward 10 seconds"), image: UIImage(systemName: "goforward.10")) { [weak self] _ in self?.seek(by: 10) }
+                UIAction(title: localized("Forward 10 seconds"), image: UIImage(systemName: "goforward.10")) { [weak self] _ in self?.seek(by: 10) },
+                UIAction(title: localized("Play from the beginning"), image: UIImage(systemName: "backward.end")) { [weak self] _ in self?.playFromStart() }
             ]
             if changeSource != nil {
                 actions.append(UIAction(title: localized("Source & quality"), image: UIImage(systemName: "rectangle.stack")) { [weak self] _ in
@@ -637,6 +641,12 @@ struct TVPlayerView: UIViewControllerRepresentable {
             let position = min(max(0, player.currentTime().seconds + seconds), max(0, item.duration.seconds - 0.1))
             player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         }
+        private func playFromStart() {
+            guard sameScope, let player, player.currentItem?.status == .readyToPlay else { return }
+            knowsPlace = true
+            player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+            player.play()
+        }
         private func ready() {
             #if DEBUG
             defer { reportProbe() }
@@ -716,25 +726,43 @@ struct TVPlayerView: UIViewControllerRepresentable {
             guard sameScope, playedSeconds >= 1, let player, let history,
                   player.currentItem?.status == .readyToPlay else { return }
             let position = player.currentTime().seconds, duration = player.currentItem?.duration.seconds ?? 0
-            guard let body = history.payload(positionSeconds: position, durationSeconds: duration) else { return }
+            let at = Date()
+            guard let body = history.payload(positionSeconds: position, durationSeconds: duration, at: at) else { return }
+            let snapshot = Snapshot(body: body, position: position, duration: duration, at: at)
             // This also runs while SwiftUI takes the player down, when nothing may be published.
-            Task { [item, scope] in item.watched?.keep(history, positionSeconds: position, durationSeconds: duration, scope: scope) }
-            pending = body
+            if knowsPlace { Task { self.keep(snapshot) } }
+            pending = snapshot
             guard !saving else { return }
             saving = true
             Task { [self] in
                 defer { saving = false }
-                while let body = pending, sameScope {
+                while let next = pending, sameScope {
                     pending = nil
+                    guard await mayReplace(next) else { continue }
                     do {
-                        let _: MessageResponse = try await session.request("auth/history", method: "POST", body: body)
+                        let _: MessageResponse = try await session.request("auth/history", method: "POST", body: next.body)
+                        WatchHistory.shared.saved(at: next.at)
                     } catch {
                         // Retain newest progress for the next periodic save; never retry into another scope.
-                        if pending == nil, sameScope { pending = body }
+                        if pending == nil, sameScope { pending = next }
                         break
                     }
                 }
             }
+        }
+        private func keep(_ snapshot: Snapshot) {
+            guard let history else { return }
+            WatchHistory.shared.keep(history, positionSeconds: snapshot.position, durationSeconds: snapshot.duration, scope: scope, at: snapshot.at)
+        }
+        /// The page could not read the history, so this play may have begun at the start of a
+        /// title that was left further on. That place stays until the play has passed it.
+        private func mayReplace(_ snapshot: Snapshot) async -> Bool {
+            if knowsPlace { return true }
+            await WatchHistory.shared.load(from: session)
+            guard let history, sameScope, WatchHistory.shared.allows(history, positionSeconds: snapshot.position, scope: scope) else { return false }
+            knowsPlace = true
+            keep(snapshot)
+            return true
         }
         #if DEBUG
         private func reportProbe() {

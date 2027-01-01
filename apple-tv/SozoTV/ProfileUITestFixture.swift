@@ -46,6 +46,8 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
     static var supportAttempts: [Int:Int] = [:]
     static var notificationAttempts: [Int:Int] = [:]
     static var lists: [String: [[String: Any]]] = [:]
+    static var filmPlace: [String: Any] = [:]
+    static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
     static var rich: Bool { ProcessInfo.processInfo.arguments.contains("--browse-ui-fixture") }
     static var brokenAtSavedPlace: String? { ["refused", "silent"].first { ProcessInfo.processInfo.arguments.contains("--\($0)-at-saved-place") } }
     static func reset() {
@@ -55,6 +57,7 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             ["id": "locked", "name": "Private", "avatar": "owl", "color": "#2563eb", "isKids": false, "isDefault": false, "hasPin": true],
             ["id": "kids", "name": "Kids", "avatar": "panda", "color": "#22c55e", "isKids": true, "isDefault": false, "hasPin": false]
         ]
+        filmPlace = ["provider":"fixture","contentUrl":"https://fixture.invalid/title/2","contentId":"https://fixture.invalid/title/2","title":"Discovery 2","isSerial":false,"positionMs":25000,"durationMs":60000]
         lists = [:]
         pins = ["locked": "1234"]; nextID = 4; notificationRead = false; displayName = "Sozo Tester"; accountAttempts = 0; friendsSearchAttempts = 0; notificationAttempts = [:]; supportAttempts = [:]
     }
@@ -165,6 +168,12 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
                 return (200,["items":page <= 2 ? [mediaCard(1),mediaCard(2)] : [mediaCard(3)],"totalPages":3])
             }
             return (200,["items":page == 1 ? [mediaCard(1),mediaCard(2)] : [mediaCard(2),mediaCard(3)],"totalPages":2])
+        }
+        if has("--film-fixture") {
+            if path == "contents/detail" { return (200,["title":"Discovery 2","description":"Two sisters restore an old lighthouse and find the letters their grandfather never sent.","isSerial":false,"year":2026,"genres":["Drama"]]) }
+            if path == "contents/episodes" { return (200,["isSerial":false,"totalPages":1,"episodes":[["label":"Film","mediaRef":"fixture:film"]]]) }
+            if path == "auth/history", method == "POST" { filmPlace.merge(input) { $1 }; return (200,["items":[]]) }
+            if path == "auth/history", method == "GET" { return (200,["items":[filmPlace]]) }
         }
         if path == "contents/detail", rich { return (200,["title":"The Glass Horizon","description":"A journey beyond the familiar. Explore a complete title page, episodes and available video sources using your remote.","isSerial":true,"year":2026,"genres":["Adventure","Drama"]]) }
         if path == "contents/episodes", rich {

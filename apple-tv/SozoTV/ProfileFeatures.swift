@@ -148,7 +148,7 @@ struct ProfileLibraryView: View {
                             Text(item["provider"].string).foregroundStyle(.secondary)
                             if history && item["durationMs"].number > 0 { ProgressView(value: item.progress).frame(width: 380).accessibilityLabel("Watched") }
                             if canOpen(item) {
-                                NavigationLink(history && item["positionMs"].number > 0 ? "Resume" : "Watch") { DetailView(card: MediaCard(provider: item["provider"].string, title: item["title"].string, contentUrl: item["contentUrl"].string, slug: nil, thumbnail: item["thumbnail"].string, type: nil), provider: item["provider"].string, resume: history ? resumeContext(item) : nil) }
+                                NavigationLink(history && resumeContext(item).positionMs > 0 ? "Resume" : "Watch") { DetailView(card: MediaCard(provider: item["provider"].string, title: item["title"].string, contentUrl: item["contentUrl"].string, slug: nil, thumbnail: item["thumbnail"].string, type: nil), provider: item["provider"].string, resume: history ? resumeContext(item) : nil) }
                             } else { Text("This item needs its original source on your other device.").font(.callout).foregroundStyle(.secondary) }
                         }
                         Spacer()
@@ -170,7 +170,10 @@ struct ProfileLibraryView: View {
     }
     private func resumeContext(_ item: ProfileJSON) -> PlaybackHistoryContext {
         func optionalInt(_ value: ProfileJSON) -> Int? { if case .number(let number) = value { return Int(exactly: number.rounded(.towardZero)) }; return nil }
-        return PlaybackHistoryContext(provider: item["provider"].string, contentUrl: item["contentUrl"].string, title: item["title"].string, thumbnail: item["thumbnail"].string, isSerial: item["isSerial"].bool, episodeIndex: optionalInt(item["episodeIndex"]), episodeNumber: optionalInt(item["episodeNumber"]), positionMs: max(0, Int64(exactly: item["positionMs"].number.rounded(.towardZero)) ?? 0))
+        func milliseconds(_ name: String) -> Int64 { max(0, Int64(exactly: item[name].number.rounded(.towardZero)) ?? 0) }
+        let position = milliseconds("positionMs"), isSerial = item["isSerial"].bool
+        let isOver = PlaybackHistoryContext.isOver(positionMs: position, durationMs: milliseconds("durationMs"), isSerial: isSerial)
+        return PlaybackHistoryContext(provider: item["provider"].string, contentUrl: item["contentUrl"].string, title: item["title"].string, thumbnail: item["thumbnail"].string, isSerial: isSerial, episodeIndex: optionalInt(item["episodeIndex"]), episodeNumber: optionalInt(item["episodeNumber"]), positionMs: isOver ? 0 : position)
     }
     private func load() async {
         let target = path
@@ -191,7 +194,8 @@ struct ProfileLibraryView: View {
         await request.run {
             let _: ProfileJSON = try await session.request(history ? "auth/history/item" : pending.path, method: "DELETE", body: body)
         } apply: { _ in
-            if !history { SavedTitles.shared.removed(item["contentUrl"].string, from: pending.path) }
+            if history { WatchHistory.shared.removed(resumeContext(item), scope: pending.scope) }
+            else { SavedTitles.shared.removed(item["contentUrl"].string, from: pending.path) }
             if path == pending.path { items.removeAll { $0.libraryKey == item.libraryKey } }
             request.notice = localized("Removed from this profile")
         }

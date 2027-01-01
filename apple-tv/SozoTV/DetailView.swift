@@ -2,7 +2,7 @@ import SwiftUI
 
 struct DetailView: View {
     @EnvironmentObject private var session: SessionStore
-    @StateObject private var watched = WatchedPlaces()
+    @ObservedObject private var watched = WatchHistory.shared
     @ObservedObject private var saved = SavedTitles.shared
     let card: MediaCard
     let provider: String
@@ -10,6 +10,8 @@ struct DetailView: View {
     @State private var detail: MediaDetail?
     @State private var episodeList: [Episode] = []
     @State private var selectedSeason: Int?
+    /// The episode the page opens on.
+    @State private var standing: Episode.ID?
     private var seasons: [Int] { EpisodeCatalog.seasons(in: episodeList) }
     private var visibleEpisodes: [Episode] { seasons.isEmpty ? episodeList : EpisodeCatalog.episodes(in: episodeList, season: selectedSeason) }
     @State private var movieSources: [VideoSource] = []
@@ -43,6 +45,8 @@ struct DetailView: View {
     /// The tile that shows it is being opened.
     @State private var opening: Episode.ID?
     @State private var selectedEpisode: Episode?
+    /// The history was there when this play was chosen.
+    @State private var knewPlace = true
     @State private var showingSources = false
     @State private var visible = true
     /// The episode the player was closed on.
@@ -106,7 +110,11 @@ struct DetailView: View {
                             }
                             if hasMore { Button { run { await loadPage() } } label: { SozoActionLabel(title: loadingPage ? "Loading episodes…" : "Load more episodes", symbol: "plus") }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.episodes.more") }
                         } else {
-                            episodeButton(Episode(episode: nil, label: resumePosition(for: nil) > 0 ? localized("Resume film") : localized("Play film"), mediaRef: episodeList.first?.mediaRef ?? url, image: card.thumbnail), index: 0, primary: true)
+                            episodeButton(film, index: 0, primary: true)
+                            if resumePosition(for: nil) > 0 {
+                                Button { run { await resolve(film, fromStart: true) } } label: { SozoActionLabel(title: "Play from the beginning", symbol: "backward.end") }
+                                    .buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.restart")
+                            }
                         }
                     }
                 }.padding(70)
@@ -222,7 +230,7 @@ struct DetailView: View {
             guard let source = found.playable.first(where: { $0.quality == playing?.quality && $0.type == playing?.type })
                     ?? found.playable.first(where: { $0.quality == playing?.quality }) ?? found.playable.first else { return .failed(reason: nil) }
             adopt(found, for: next)
-            selectedSeason = EpisodeCatalog.season(of: next); sourceSwitchPositionMs = nil
+            selectedSeason = EpisodeCatalog.season(of: next); sourceSwitchPositionMs = nil; knewPlace = watched.isKnown(scope)
             guard var following = playbackItem(source) else { return .failed(reason: nil) }
             following.id = item.id; following.attempt = item.attempt + 1; following.autoPlay = true
             playingSource = source; ladder = PlaybackLadder(links: found.playable)
@@ -230,9 +238,11 @@ struct DetailView: View {
         } catch { return .failed(reason: error.localizedDescription) }
     }
     private var primaryEpisodeID: Episode.ID? {
-        let resumed = EpisodeCatalog.resumedEpisode(in: episodeList, number: resume?.episodeNumber, index: resume?.episodeIndex)
-        if let resumed, visibleEpisodes.contains(where: { $0.id == resumed.id }) { return resumed.id }
+        if let standing, visibleEpisodes.contains(where: { $0.id == standing }) { return standing }
         return visibleEpisodes.first?.id
+    }
+    private var film: Episode {
+        Episode(episode: nil, label: resumePosition(for: nil) > 0 ? localized("Resume film") : localized("Play film"), mediaRef: episodeList.first?.mediaRef ?? url, image: card.thumbnail)
     }
     private func episodeButton(_ episode: Episode, index: Int, primary: Bool = false) -> some View {
         // Never disabled: a disabled button loses the focus, and the remote with it.
@@ -246,6 +256,11 @@ struct DetailView: View {
                 if opening == episode.id { ProgressView() }
             }.frame(maxWidth: .infinity, minHeight: 70, alignment: .leading).padding(20)
         }.buttonStyle(SozoProfileButtonStyle()).focused($focus, equals: primary ? .primary : .episode(index)).accessibilityIdentifier("detail.episode.\(index)")
+            .contextMenu {
+                if isSerial && resumePosition(for: episode) > 0 {
+                    Button { run { opening = episode.id; await resolve(episode, fromStart: true); opening = nil } } label: { Label("Play from the beginning", systemImage: "backward.end") }
+                }
+            }
     }
     private func name(of episode: Episode, index: Int) -> String {
         episode.label ?? localized("Episode \(String(episode.episode ?? index + 1))")
@@ -281,13 +296,10 @@ struct DetailView: View {
                                episodeIndex: episode.flatMap { selected in episodeList.firstIndex(where: { $0.id == selected.id }) },
                                episodeNumber: episode?.episode, positionMs: positionMs)
     }
-    private func resumePosition(for episode: Episode?) -> Int64 {
-        if let place = watched.positionMs(history(for: episode), scope: session.profileScopeIdentity) { return place }
-        guard let resume else { return 0 }
-        if !resume.isSerial { return resume.positionMs }
-        guard let episode else { return 0 }
-        return EpisodeCatalog.resumedEpisode(in: episodeList, number: resume.episodeNumber, index: resume.episodeIndex)?.id == episode.id ? resume.positionMs : 0
+    private var progress: TitleProgress {
+        TitleProgress(rows: watched.rows(provider: provider, contentUrl: url, scope: session.profileScopeIdentity), opened: resume)
     }
+    private func resumePosition(for episode: Episode?) -> Int64 { progress.startMs(of: isSerial ? episode : nil, in: episodeList) }
     private var savedBody: [String: Any] { ["provider": provider, "contentUrl": url, "title": title, "thumbnail": detail?.thumbnail ?? card.thumbnail ?? ""] }
     private func save(_ path: String, _ method: String, notice message: String, apply: () -> Void) async {
         let scope = session.profileScopeIdentity
@@ -318,20 +330,26 @@ struct DetailView: View {
     }
     private func load() async {
         let scope = session.profileScopeIdentity
-        loading = true; error = nil; notice = nil; primaryFocused = false; loadComplete = false; episodeList = []; selectedSeason = nil; page = 0; hasMore = false; detail = nil; movieSources = []; movieSubtitles = []; movieHeaders = [:]; movieSkip = nil; episodeSerial = nil; hasExternalSubtitles = false
+        loading = true; error = nil; notice = nil; primaryFocused = false; loadComplete = false; episodeList = []; selectedSeason = nil; page = 0; hasMore = false; standing = nil; detail = nil; movieSources = []; movieSubtitles = []; movieHeaders = [:]; movieSkip = nil; episodeSerial = nil; hasExternalSubtitles = false
         defer { loading = false }
         do {
+            async let history: Void = watched.load(from: session)
             let value = try await content().detail(url)
             guard current(scope) else { return }
             detail = value
             await loadPage()
+            await history
             // A history index is across all pages, not just the first page's seasons.
             // Fetch only until the saved episode is present; leave ordinary browsing paginated.
             while current(scope), hasMore, error == nil,
-                  let target = resume?.episodeIndex, target >= episodeList.count, page < 50 {
+                  let target = progress.index, target >= episodeList.count, page < 50 {
                 await loadPage()
             }
-            if current(scope) { loadComplete = page > 0 }
+            guard current(scope) else { return }
+            let episode = progress.episode(in: episodeList)
+            standing = episode?.id
+            selectedSeason = episode.flatMap(EpisodeCatalog.season) ?? seasons.first
+            loadComplete = page > 0
         } catch { if current(scope) { self.error = error.localizedDescription } }
     }
     private func loadPage() async {
@@ -346,11 +364,6 @@ struct DetailView: View {
             var ids = Set(episodeList.map(\.id))
             let fresh = incoming.filter { ids.insert($0.id).inserted }
             episodeList += fresh; page = next
-            let resumed = EpisodeCatalog.resumedEpisode(in: episodeList, number: resume?.episodeNumber, index: resume?.episodeIndex)
-            if next == 1 { selectedSeason = resumed.flatMap { EpisodeCatalog.season(of: $0) } ?? seasons.first }
-            else if let resumed, fresh.contains(where: { $0.id == resumed.id }) {
-                selectedSeason = EpisodeCatalog.season(of: resumed)
-            }
             hasMore = CatalogPagination.hasMore(page: next, newCount: fresh.count, incomingCount: incoming.count, explicit: value.hasMore, totalPages: value.totalPages, pageSize: SourceContent.episodePageSize)
             if next == 1 {
                 let movie = value.movieEnvelope
@@ -359,14 +372,18 @@ struct DetailView: View {
             }
         } catch { if current(scope) { self.error = error.localizedDescription } }
     }
-    private func resolve(_ episode: Episode, retrying failed: VideoSource? = nil, positionMs: Int64? = nil, choosingSource: Bool = false) async {
+    private func resolve(_ episode: Episode, retrying failed: VideoSource? = nil, positionMs: Int64? = nil, choosingSource: Bool = false, fromStart: Bool = false) async {
         let scope = session.profileScopeIdentity
         resolving = true; error = nil
-        if failed != nil { sourceSwitchPositionMs = positionMs } else if !choosingSource { sourceSwitchPositionMs = nil }
+        let goesOn = failed != nil || choosingSource
+        if failed != nil { sourceSwitchPositionMs = positionMs } else if !choosingSource { sourceSwitchPositionMs = fromStart ? 0 : nil }
         defer { resolving = false }
         do {
-            let found = try await links(for: episode, fresh: failed != nil || choosingSource)
+            async let history: Void = watched.load(from: session)
+            let found = try await links(for: episode, fresh: goesOn)
+            await history
             guard current(scope) else { return }
+            if !goesOn { knewPlace = fromStart || watched.isKnown(scope) }
             adopt(found, for: episode)
             let playable = found.playable
             let same = failed.flatMap { failed in
@@ -445,11 +462,22 @@ struct DetailView: View {
         let place = isSerial ? selectedEpisode.map { EpisodeCatalog.place(of: $0, in: episodeList) } : nil
         var item = PlaybackItem(url: stream, title: playbackTitle, headers: PlaybackSourcePolicy.headers(base: candidateHeaders, source: source.headers ?? [:]))
         item.history = history(for: selectedEpisode, positionMs: sourceSwitchPositionMs ?? resumePosition(for: selectedEpisode))
-        item.subtitles = candidateSubtitles; item.watched = watched
+        item.subtitles = candidateSubtitles; item.knewPlace = knewPlace
         item.skip = candidateSkip; item.hasNext = hasNextEpisode
+        item.history?.isFinale = isSerial && episodeList.count > 1 && !item.hasNext
         item.subject = SubtitleSubject(title: SubtitleSubject.searchable(title), isSerial: isSerial, season: place?.season, episode: place?.episode,
                                        imdbID: SubtitleSubject.imdbID(in: selectedEpisode?.mediaRef) ?? SubtitleSubject.imdbID(in: url),
                                        year: (detail?.year?.text).flatMap { Int($0.prefix(4)) })
         return item
+    }
+}
+
+extension WatchHistory {
+    func load(from session: SessionStore, always: Bool = false) async {
+        await load(scope: session.profileScopeIdentity, always: always) {
+            // A title's page waits for this, so not for long.
+            let answer: ContinueWatchingEnvelope = try await session.request("auth/history", timeout: 6)
+            return answer.items
+        }
     }
 }

@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 struct PlaybackHistoryContext {
@@ -12,6 +11,15 @@ struct PlaybackHistoryContext {
     let episodeIndex: Int?
     let episodeNumber: Int?
     var positionMs: Int64 = 0
+    /// The last episode there is: once it is over, nothing of the series is left to go on with.
+    var isFinale = false
+
+    /// Whether only the credits are left, by the same rule as the phone app.
+    static func isOver(positionMs: Int64, durationMs: Int64, isSerial: Bool) -> Bool {
+        guard durationMs > 0 else { return false }
+        return Double(positionMs) / Double(durationMs) >= finishedShare
+            || isSerial && durationMs >= 600_000 && durationMs - positionMs <= 100_000
+    }
 
     /// Positions are progress only. No duration watched or achievement counters are invented.
     func payload(positionSeconds: Double, durationSeconds: Double, at date: Date = Date()) -> [String: Any]? {
@@ -31,25 +39,8 @@ struct PlaybackHistoryContext {
         if isSerial {
             if let episodeIndex { body["episodeIndex"] = episodeIndex }
             if let episodeNumber { body["episodeNumber"] = episodeNumber }
+            if isFinale { body["extra"] = ["finale": true] }
         }
         return body
-    }
-}
-
-/// Where the viewer stopped while a title's page is open. The page keeps the history it was
-/// opened with, so without this a second Play would go back to the older place and then save it.
-@MainActor
-final class WatchedPlaces: ObservableObject {
-    @Published private var places: [String: Int64] = [:]
-
-    func keep(_ context: PlaybackHistoryContext, positionSeconds: Double, durationSeconds: Double, scope: String) {
-        guard positionSeconds.isFinite, positionSeconds > 0, durationSeconds.isFinite, durationSeconds > 0 else { return }
-        places[Self.key(context, scope)] = positionSeconds / durationSeconds < PlaybackHistoryContext.finishedShare ? Int64(positionSeconds * 1000) : 0
-    }
-    func positionMs(_ context: PlaybackHistoryContext, scope: String) -> Int64? { places[Self.key(context, scope)] }
-
-    /// The index in the list, because every season has its own episode 1.
-    private static func key(_ context: PlaybackHistoryContext, _ scope: String) -> String {
-        "\(scope)|\(context.isSerial ? context.episodeIndex ?? -1 : -1)"
     }
 }
