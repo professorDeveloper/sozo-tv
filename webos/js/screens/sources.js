@@ -10,6 +10,7 @@
   Sozo.Screens.sources = function (app) {
     var el = h('div', 'sources');
     var reqs = View.requests();
+    var cards = {};
 
     function langLabel(lang) {
       var key = 'lang.' + lang;
@@ -37,11 +38,23 @@
       row._onOk = function () {
         app.setProvider(p.id);
       };
+      cards[p.id] = row;
       return row;
+    }
+
+    // In place: the order is for the next time, a card must not run from under the viewer.
+    function updateHealth() {
+      app.providers.forEach(function (p) {
+        var c = cards[p.id];
+        if (!c) return;
+        c.replaceChild(healthLine(p), c.lastChild);
+        c.classList[p.health === 'down' ? 'add' : 'remove']('is-down');
+      });
     }
 
     function render() {
       Dom.clear(el);
+      cards = {};
       var list = app.providers;
       var body = h('div', 'source-grid');
       if (!list.length) {
@@ -78,11 +91,14 @@
         var items = data && data.items;
         app.liveProviders = items;
         app.device.offer(items);
+        app.setProviders(items, app.health);
+        render();
         // Health is optional: without it the status simply reads as unknown.
         reqs.add(app.api.health(function (herr, health) {
-          if (!herr) app.health = health;
-          app.setProviders(items, herr ? app.health : health);
-          render();
+          if (herr) return;
+          app.health = health;
+          app.setProviders(items, health);
+          updateHealth();
         }));
       }));
     }

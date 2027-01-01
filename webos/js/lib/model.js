@@ -320,13 +320,16 @@
     return d > 0 ? Math.max(0, Math.min(1, p / d)) : 0;
   }
 
+  // A clock behind the time it was loaded at has been set since, so it proves nothing.
+  function isStale(loadedAt, now) { return now - loadedAt > 60 * 60 * 1000 || now < loadedAt; }
+
   var api = {
     str: str, cleanText: cleanText, cardUrl: cardUrl, cardKey: cardKey, year: year, rating: rating,
     parseUrl: parseUrl, isPrivateHost: isPrivateHost, isPublicUrl: isPublicUrl,
     safeImage: safeImage, posterUrl: posterUrl, bannerUrl: bannerUrl, toggleSlash: toggleSlash,
     listPath: listPath, nameList: nameList, seasonOf: seasonOf, groupSeasons: groupSeasons, inOrder: inOrder,
     episodeNumber: episodeNumber, isFilmEnvelope: isFilmEnvelope, hasMore: hasMore, mergeCards: mergeCards,
-    sameEpisode: sameEpisode, episodePlaces: episodePlaces, findEpisode: findEpisode, resumeTarget: resumeTarget, seriesDone: seriesDone, clock: clock, progressRatio: progressRatio
+    sameEpisode: sameEpisode, episodePlaces: episodePlaces, findEpisode: findEpisode, resumeTarget: resumeTarget, seriesDone: seriesDone, clock: clock, progressRatio: progressRatio, isStale: isStale
   };
   Sozo.Model = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -178,6 +178,13 @@ test('clock and ratio', () => {
   assert.equal(Model.progressRatio(500, 100), 1);
 });
 
+test('a list is old after an hour, or when the clock was set back', () => {
+  const at = Date.UTC(2027, 0, 1);
+  assert.equal(Model.isStale(at, at + 59 * 60000), false);
+  assert.equal(Model.isStale(at, at + 61 * 60000), true);
+  assert.equal(Model.isStale(at, at - 1000), true);
+});
+
 test('every language has every key and the same placeholders', () => {
   const en = I18n.STRINGS.en;
   for (const lang of I18n.LANGS) {
@@ -194,6 +201,10 @@ test('language comes from the TV with an override, and unknown falls back to Eng
   assert.equal(I18n.detect('uz-UZ'), 'uz');
   assert.equal(I18n.detect('ru'), 'ru');
   assert.equal(I18n.detect('ko-KR'), 'en');
+  assert.equal(I18n.detect('pt-BR'), 'pt');
+  assert.equal(I18n.detect('de_AT'), 'de');
+  assert.equal(I18n.detect('est'), 'en');
+  assert.deepEqual(I18n.LANGS.filter((l) => !I18n.NATIVE_NAMES[l]), []);
   assert.equal(I18n.detect(undefined), 'en');
   assert.equal(I18n.resolve('ru', 'en-US'), 'ru');
   assert.equal(I18n.resolve('auto', 'uz'), 'uz');

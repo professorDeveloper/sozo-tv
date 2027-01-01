@@ -76,7 +76,8 @@ test('the viewer language sorts first', () => {
 test('off by default, unless a default track matches the UI language or the viewer chose before', () => {
   const tracks = Subtitles.eligible({ subtitles: [sub('French', { default: true }), sub('English')] }, 'en');
   assert.equal(Subtitles.pickDefault(tracks, 'en', null), null);
-  assert.equal(Subtitles.pickDefault(tracks, 'fr', null), null);
+  assert.equal(Subtitles.pickDefault(tracks, 'ko', null), null);
+  assert.equal(Subtitles.pickDefault(tracks, 'fr', null).label, 'French');
   const def = Subtitles.eligible({ subtitles: [sub('English', { default: true })] }, 'en');
   assert.equal(Subtitles.pickDefault(def, 'en', null).label, 'English');
   assert.equal(Subtitles.pickDefault(def, 'en', 'off'), null);
@@ -84,7 +85,7 @@ test('off by default, unless a default track matches the UI language or the view
   assert.equal(Subtitles.pickDefault(tracks, 'en', 'Klingon'), null);
 });
 
-test('the three UI languages name their stubless player strings', () => {
+test('the UI languages name their stubless player strings', () => {
   for (const lang of I18n.LANGS) {
     assert.ok(I18n.STRINGS[lang]['player.noSource.t']);
     assert.equal(I18n.STRINGS[lang]['player.stubTitle'], undefined);
@@ -147,6 +148,12 @@ test('what the search found is listed by the languages the viewer reads, in thei
   assert.equal(Subtitles.shownLabel('Russian 2', 'ru'), 'Русский 2');
   assert.equal(Subtitles.shownLabel('Russian 2', 'en'), 'Russian 2');
   assert.equal(Subtitles.trackName('hin', 'uz'), 'Hindcha');
+  for (const [lang, german, burmese] of [['tr', 'Almanca', 'Birmanca'], ['de', 'Deutsch', 'Birmanisch'], ['es', 'Alem\u00e1n', 'Birmano'], ['fr', 'Allemand', 'Birman'], ['pt', 'Alem\u00e3o', 'Birman\u00eas'], ['nl', 'Duits', 'Birmaans'], ['id', 'Jerman', 'Burma']]) {
+    assert.equal(Subtitles.shownLabel('German', lang), german);
+    assert.equal(Subtitles.shownLabel('Burmese 2', lang), burmese + ' 2', 'the last of the list, so none is missing');
+    assert.equal(Subtitles.matchesLanguage(Subtitles.trackName(lang, 'en'), lang), true, lang);
+  }
+  assert.deepEqual(Subtitles.online(body, 'fr').map((t) => t.label)[0], 'French');
   assert.equal(Subtitles.trackName('Director\'s cut', 'uz'), 'Director\'s cut');
   assert.equal(Subtitles.trackName(undefined, 'uz'), '');
   assert.deepEqual(Subtitles.online(null, 'en'), []);

@@ -21,6 +21,11 @@ test('pickAudio: saved language, then UI language, then English, else leave it',
   assert.equal(MediaTracks.pickAudio(['hin', 'eng'], '', 'uz'), 1);
   assert.equal(MediaTracks.pickAudio(['hi', 'ta'], null, 'uz'), -1);
   assert.equal(MediaTracks.pickAudio([], 'en', 'en'), -1);
+  const dubs = ['ru', 'ru', undefined, undefined];
+  const names = ['Studio One', 'Studio Two', 'Dub', 'Original'];
+  assert.equal(MediaTracks.pickAudio(dubs, 'ru', 'en', names, 'Studio Two'), 1, 'the same dub, not just the same language');
+  assert.equal(MediaTracks.pickAudio(dubs, 'ru', 'en', names, 'Studio Three'), 0);
+  assert.equal(MediaTracks.pickAudio(dubs, '', 'en', names, 'Original'), 3, 'tracks that say no language');
 });
 
 test('subtitleChoices labels by language and name, numbers repeats and skips junk', () => {

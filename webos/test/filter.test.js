@@ -2,6 +2,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { Filter, fixture } = require('./helper.js');
+const { HARMLESS, ADULT, KIDS_TOO, FAMILY } = require('./fixtures/adult-table.js');
+
+const hidden = ([title, description]) => Filter.isAdultCard({ title, description, contentUrl: 'u' });
+const asKid = (fn) => { Filter.kidsWhen(() => true); try { fn(); } finally { Filter.kidsWhen(() => false); } };
 
 test('blocks the adult titles measured on production', () => {
   for (const t of ['MILF Juggs 2 (2021) +18 XXX', 'Mommy XXX', 'X.X.X: Uncensored', 'Erotic Ghost Story 1990', 'Monica Sex', 'Music Box Sexy (CZ)', 'Хентай', 'эротика', 'секс', 'kattalar uchun', '18+ only']) {
@@ -77,4 +81,46 @@ test('real fixtures survive the filter', () => {
   assert.ok(Filter.sections(home.sections, 'vidapi').length > 0);
   assert.ok(Filter.cards(fixture('latest_uzbeklar').items, 'uzbeklar').length > 0);
   assert.equal(Filter.isAdultDetail(fixture('detail_anilibria')), false);
+});
+
+test('the table: ordinary titles and stories stay, adult ones go, in English, Russian and Uzbek', () => {
+  assert.ok(HARMLESS.length >= 100 && ADULT.length >= 100);
+  assert.deepEqual(HARMLESS.filter(hidden), [], 'hidden for nothing');
+  assert.deepEqual(ADULT.filter((r) => !hidden(r)), [], 'adult and shown');
+  assert.deepEqual(KIDS_TOO.filter(hidden), [], 'only a child does not get these');
+});
+
+test('the table for a child: stricter, and family films stay', () => asKid(() => {
+  assert.deepEqual(ADULT.concat(KIDS_TOO).filter((r) => !hidden(r)), [], 'shown to a child');
+  assert.deepEqual(FAMILY.filter(hidden), [], 'hidden from a child for nothing');
+}));
+
+test('a genre names its titles, so the bare word counts there', () => {
+  for (const g of ['Adult', 'Sex', '18+', 'Эротика', 'Секс', 'Для взрослых', 'Kattalar uchun', { name: 'Erotic' }]) {
+    assert.equal(Filter.isAdultCard({ title: 'x', genres: [g], contentUrl: 'u' }), true, JSON.stringify(g));
+  }
+  for (const g of ['Young Adult', 'Adult Animation', 'Мультфильмы для взрослых', 'Ecchi', 'Этти', 'Drama']) {
+    assert.equal(Filter.isAdultCard({ title: 'x', genres: [g], contentUrl: 'u' }), false, g);
+  }
+  asKid(() => assert.equal(Filter.isAdultCard({ title: 'x', genres: ['Этти'], contentUrl: 'u' }), true));
+});
+
+test('an address is read as the title it holds', () => {
+  for (const u of ['https://x.test/123-sex-education.html', 'https://x.test/film/the-naked-gun/', 'https://x.test/18-let-spustya', 'https://x.test/a?ref=xxx']) {
+    assert.equal(Filter.isAdultTitle('x', u), false, u);
+  }
+  for (const u of ['https://x.test/erotika/123-film.html', 'https://x.test/12-mommy-xxx.html', 'https://x.test/watch/monica-sex', 'https://x.test/%D1%8D%D1%80%D0%BE%D1%82%D0%B8%D0%BA%D0%B0/1']) {
+    assert.equal(Filter.isAdultTitle('x', u), true, u);
+  }
+  assert.equal(Filter.isAdultTitle('xXx', 'https://x.test/77-xxx.html'), false);
+});
+
+test('what the server marked as adult by its certificate goes too', () => {
+  assert.equal(Filter.isAdultCard({ title: 'Quiet Night', contentUrl: 'u', adultRated: true }), true);
+});
+
+test('a long text is judged at once', () => {
+  const at = Date.now();
+  for (const piece of ['18 yoshga to\'lma ', 'для детей и ', 'bolalar va ', 'porn- ', 'до 18 лет ']) Filter.isAdultCard({ title: 'x', contentUrl: 'u', description: piece.repeat(5000) });
+  assert.ok(Date.now() - at < 1000, (Date.now() - at) + ' ms');
 });

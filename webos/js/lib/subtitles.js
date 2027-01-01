@@ -16,7 +16,7 @@
     pl: 'Polish', pol: 'Polish', uk: 'Ukrainian', ukr: 'Ukrainian', nl: 'Dutch', dut: 'Dutch', nld: 'Dutch'
   };
 
-  // Code, then the name in English, Uzbek and Russian.
+  // Code, then the name in English, Uzbek and Russian. ALSO has the same languages in the same order.
   var LANGUAGES = [
     ['eng', 'English', 'Inglizcha', 'Английский'], ['rus', 'Russian', 'Ruscha', 'Русский'], ['uzb', 'Uzbek', "O'zbekcha", 'Узбекский'],
     ['spa', 'Spanish', 'Ispancha', 'Испанский'], ['fra', 'French', 'Fransuzcha', 'Французский'], ['deu', 'German', 'Nemischa', 'Немецкий'],
@@ -41,18 +41,39 @@
     ['tgl', 'Filipino', 'Filippincha', 'Филиппинский'], ['tel', 'Telugu', 'Telugucha', 'Телугу'], ['kur', 'Kurdish', 'Kurdcha', 'Курдский'], ['mya', 'Burmese', 'Birmancha', 'Бирманский']
   ];
 
-  var READS = { en: ['en'], uz: ['uz', 'ru', 'en'], ru: ['ru', 'en'] };
+  var ALSO = {
+    tr: 'İngilizce|Rusça|Özbekçe|İspanyolca|Fransızca|Almanca|İtalyanca|Portekizce|Portekizce (Brezilya)|Türkçe|Arapça|Hintçe|Japonca|Korece|Çince|Çince (geleneksel)|Çince (iki dilli)|Lehçe|Ukraynaca|Felemenkçe|Kazakça|Azerice|Farsça|Belarusça|Bengalce|Boşnakça|Bulgarca|Katalanca|Çekçe|Danca|Yunanca|Estonca|Fince|İbranice|Hırvatça|Macarca|Endonezce|İzlandaca|Gürcüce|Letonca|Litvanca|Malayalam|Makedonca|Malayca|Norveççe|Rumence|Seylanca|Slovakça|Slovence|Arnavutça|Sırpça|İsveççe|Tamilce|Tayca|Urduca|Vietnamca|Filipince|Telugu|Kürtçe|Birmanca',
+    de: 'Englisch|Russisch|Usbekisch|Spanisch|Französisch|Deutsch|Italienisch|Portugiesisch|Portugiesisch (Brasilien)|Türkisch|Arabisch|Hindi|Japanisch|Koreanisch|Chinesisch|Chinesisch (traditionell)|Chinesisch (zweisprachig)|Polnisch|Ukrainisch|Niederländisch|Kasachisch|Aserbaidschanisch|Persisch|Belarussisch|Bengalisch|Bosnisch|Bulgarisch|Katalanisch|Tschechisch|Dänisch|Griechisch|Estnisch|Finnisch|Hebräisch|Kroatisch|Ungarisch|Indonesisch|Isländisch|Georgisch|Lettisch|Litauisch|Malayalam|Mazedonisch|Malaiisch|Norwegisch|Rumänisch|Singhalesisch|Slowakisch|Slowenisch|Albanisch|Serbisch|Schwedisch|Tamil|Thailändisch|Urdu|Vietnamesisch|Filipino|Telugu|Kurdisch|Birmanisch',
+    es: 'Inglés|Ruso|Uzbeko|Español|Francés|Alemán|Italiano|Portugués|Portugués (Brasil)|Turco|Árabe|Hindi|Japonés|Coreano|Chino|Chino (tradicional)|Chino (bilingüe)|Polaco|Ucraniano|Neerlandés|Kazajo|Azerbaiyano|Persa|Bielorruso|Bengalí|Bosnio|Búlgaro|Catalán|Checo|Danés|Griego|Estonio|Finés|Hebreo|Croata|Húngaro|Indonesio|Islandés|Georgiano|Letón|Lituano|Malayálam|Macedonio|Malayo|Noruego|Rumano|Cingalés|Eslovaco|Esloveno|Albanés|Serbio|Sueco|Tamil|Tailandés|Urdu|Vietnamita|Filipino|Telugu|Kurdo|Birmano',
+    fr: 'Anglais|Russe|Ouzbek|Espagnol|Français|Allemand|Italien|Portugais|Portugais (Brésil)|Turc|Arabe|Hindi|Japonais|Coréen|Chinois|Chinois (traditionnel)|Chinois (bilingue)|Polonais|Ukrainien|Néerlandais|Kazakh|Azerbaïdjanais|Persan|Biélorusse|Bengali|Bosniaque|Bulgare|Catalan|Tchèque|Danois|Grec|Estonien|Finnois|Hébreu|Croate|Hongrois|Indonésien|Islandais|Géorgien|Letton|Lituanien|Malayalam|Macédonien|Malais|Norvégien|Roumain|Cingalais|Slovaque|Slovène|Albanais|Serbe|Suédois|Tamoul|Thaï|Ourdou|Vietnamien|Filipino|Télougou|Kurde|Birman',
+    pt: 'Inglês|Russo|Uzbeque|Espanhol|Francês|Alemão|Italiano|Português|Português (Brasil)|Turco|Árabe|Hindi|Japonês|Coreano|Chinês|Chinês (tradicional)|Chinês (bilíngue)|Polonês|Ucraniano|Holandês|Cazaque|Azerbaijano|Persa|Bielorrusso|Bengali|Bósnio|Búlgaro|Catalão|Tcheco|Dinamarquês|Grego|Estoniano|Finlandês|Hebraico|Croata|Húngaro|Indonésio|Islandês|Georgiano|Letão|Lituano|Malaiala|Macedônio|Malaio|Norueguês|Romeno|Cingalês|Eslovaco|Esloveno|Albanês|Sérvio|Sueco|Tâmil|Tailandês|Urdu|Vietnamita|Filipino|Télugo|Curdo|Birmanês',
+    nl: 'Engels|Russisch|Oezbeeks|Spaans|Frans|Duits|Italiaans|Portugees|Portugees (Brazilië)|Turks|Arabisch|Hindi|Japans|Koreaans|Chinees|Chinees (traditioneel)|Chinees (tweetalig)|Pools|Oekraïens|Nederlands|Kazachs|Azerbeidzjaans|Perzisch|Belarussisch|Bengaals|Bosnisch|Bulgaars|Catalaans|Tsjechisch|Deens|Grieks|Estisch|Fins|Hebreeuws|Kroatisch|Hongaars|Indonesisch|IJslands|Georgisch|Lets|Litouws|Malayalam|Macedonisch|Maleis|Noors|Roemeens|Singalees|Slowaaks|Sloveens|Albanees|Servisch|Zweeds|Tamil|Thai|Urdu|Vietnamees|Filipijns|Telugu|Koerdisch|Birmaans',
+    id: 'Inggris|Rusia|Uzbek|Spanyol|Prancis|Jerman|Italia|Portugis|Portugis (Brasil)|Turki|Arab|Hindi|Jepang|Korea|Tionghoa|Tionghoa (tradisional)|Tionghoa (dwibahasa)|Polski|Ukraina|Belanda|Kazakh|Azerbaijani|Persia|Belarusia|Bengali|Bosnia|Bulgaria|Katalan|Ceko|Dansk|Yunani|Estonia|Suomi|Ibrani|Kroasia|Hungaria|Indonesia|Islandia|Georgia|Latvia|Lituania|Malayalam|Makedonia|Melayu|Norwegia|Rumania|Sinhala|Slovak|Slovenia|Albania|Serbia|Swedia|Tamil|Thai|Urdu|Vietnam|Filipino|Telugu|Kurdi|Burma'
+  };
+
+  // What a viewer reads besides their own language, which comes first.
+  var READS = { uz: ['ru', 'en'] };
   var YEAR_GAP = 1;
+  var SIZES = ['small', 'normal', 'large', 'huge'];
 
   var LANGUAGE_WORDS = {
     en: /^(en|eng|english)\b/i,
     ru: /^(ru|rus|russian|русский)/i,
-    uz: /^(uz|uzb|uzbek|o['ʻ’`]?zbek)/i
+    uz: /^(uz|uzb|uzbek|o['ʻ’`]?zbek)/i,
+    tr: /^(tr|tur|turkish|türkçe)\b/i,
+    de: /^(de|ger|deu|german|deutsch)\b/i,
+    es: /^(es|spa|spanish|español|castellano)\b/i,
+    fr: /^(fr|fre|fra|french|français)\b/i,
+    pt: /^(pt|por|pob|portuguese|português)\b/i,
+    nl: /^(nl|dut|nld|dutch|nederlands)\b/i,
+    id: /^(id|ind|indonesian|(bahasa )?indonesia)\b/i
   };
 
   function str(v) {
     return typeof v === 'string' ? v.trim() : '';
   }
+
+  function size(saved) { return SIZES.indexOf(saved) >= 0 ? saved : 'normal'; }
 
   function prettyLabel(raw) {
     var clean = Sozo.Model.cleanText(raw);
@@ -64,8 +85,10 @@
   function shownLabel(label, uiLang) {
     var at = { uz: 2, ru: 3 }[uiLang];
     var m = /^(.*?)( \d+)?$/.exec(label);
-    if (!at || !m) return label;
-    for (var i = 0; i < LANGUAGES.length; i++) if (LANGUAGES[i][1] === m[1]) return LANGUAGES[i][at] + (m[2] || '');
+    if (!m || (!at && !ALSO[uiLang])) return label;
+    for (var i = 0; i < LANGUAGES.length; i++) {
+      if (LANGUAGES[i][1] === m[1]) return (at ? LANGUAGES[i][at] : ALSO[uiLang].split('|')[i]) + (m[2] || '');
+    }
     return label;
   }
 
@@ -172,7 +195,7 @@
         return { file: s.file || s.url, cipher: s.cipher, headers: s.headers, label: NAMES[code.toLowerCase()] || (str(s.label) || str(s.display) || code).replace(/ · \d+$/, '') };
       })
     }, uiLang);
-    var reads = READS[uiLang] || READS.en;
+    var reads = [uiLang].concat(READS[uiLang] || ['en']);
     function rank(t) {
       for (var i = 0; i < reads.length; i++) if (matchesLanguage(t.base, reads[i])) return i;
       return reads.length;
@@ -242,7 +265,7 @@
 
   LANGUAGES.forEach(function (l) { if (!NAMES[l[0]]) NAMES[l[0]] = l[1]; });
 
-  var api = { MAX_BYTES: MAX_BYTES, eligible: eligible, shownLabel: shownLabel, trackName: trackName, question: question, match: match, online: online, pickDefault: pickDefault, parse: parse, textAt: textAt, matchesLanguage: matchesLanguage };
+  var api = { MAX_BYTES: MAX_BYTES, SIZES: SIZES, size: size, eligible: eligible, shownLabel: shownLabel, trackName: trackName, question: question, match: match, online: online, pickDefault: pickDefault, parse: parse, textAt: textAt, matchesLanguage: matchesLanguage };
   Sozo.Subtitles = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : global));

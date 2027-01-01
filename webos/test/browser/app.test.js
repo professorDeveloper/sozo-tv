@@ -2,7 +2,7 @@
 // Runs the real page in current Chromium with a mocked API. This is not Chromium 53 and not a TV.
 const test = require('node:test');
 const assert = require('node:assert');
-const { TV_UA, RELAY, tvService, savedSource, scripts, openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, range, card, pagedSeries, savedEpisode, sleep, keyEvent, cursorState } = require('./harness.js');
+const { TV_UA, RELAY, tvService, savedSource, scripts, openApp, closeBrowser, focusText, press, pressCode, back, waitFocus, shot, range, card, pagedSeries, savedEpisode, sleep, setHidden, keyEvent, cursorState } = require('./harness.js');
 
 test.after(closeBrowser);
 
@@ -340,6 +340,44 @@ test('blocked localStorage does not stop the app', async () => {
   await context.close();
 });
 
+test('Home left open for hours takes in the new titles, and the viewer stays on the same card', async () => {
+  let asked = 0;
+  let list = [1, 2, 3, 4].map((n) => card(n));
+  let down = false;
+  const { page, log, context } = await openApp({
+    init: 'var now = Date.now; window.__later = 0; Date.now = function () { return now.call(Date) + window.__later; };',
+    routes: { home: () => { asked++; return down ? { status: 502, body: {} } : { body: { banner: [], sections: [{ key: 'a', label: 'New', items: list }] } }; } }
+  });
+  await waitFocus(page, /Title 1/);
+  await press(page, 'ArrowRight', 2);
+  await waitFocus(page, /Title 3/);
+  list = [9, 1, 2, 3, 4].map((n) => card(n));
+  const nextDay = async () => { await setHidden(page, true); await page.evaluate(() => { window.__later += 5 * 3600000; }); await setHidden(page, false); };
+  await setHidden(page, true);
+  await setHidden(page, false);
+  await sleep(200);
+  assert.equal(asked, 1, 'a short look at another app asks for nothing');
+  down = true;
+  await nextDay();
+  await sleep(300);
+  assert.equal(asked, 2);
+  await waitFocus(page, /Title 3/);
+  down = false;
+  await nextDay();
+  await page.waitForFunction(() => /Title 9/.test(document.body.textContent));
+  await waitFocus(page, /Title 3/);
+  // Also when the hours went by on a film's own screen.
+  await press(page, 'Enter');
+  await page.waitForSelector('.detail');
+  list = [10, 9, 1, 2, 3, 4].map((n) => card(n));
+  await page.evaluate(() => { window.__later += 5 * 3600000; });
+  await back(page);
+  await page.waitForFunction(() => /Title 10/.test(document.body.textContent));
+  await waitFocus(page, /Title 3/);
+  noErrors(log);
+  await context.close();
+});
+
 test('source picker lists only allowed sources, marks health, remembers the choice', async () => {
   const { page, context } = await openApp();
   await onHome(page);
@@ -362,6 +400,55 @@ test('source picker lists only allowed sources, marks health, remembers the choi
   await page.waitForFunction(() => window.Sozo.App.provider.id === 'idub');
   await page.reload();
   await page.waitForFunction(() => window.Sozo.App && window.Sozo.App.provider && window.Sozo.App.provider.id === 'idub');
+  await context.close();
+});
+
+test('the list of sources does not wait for the health check, which marks it in place', async () => {
+  let slow = null;
+  const wait = () => new Promise((r) => { slow = r; });
+  const answer = { body: { sources: { uzbeklar: { ok: true }, idub: { ok: false } } } };
+  const { page, log, context } = await openApp({ routes: { 'providers/health': async () => { await wait(); return answer; } } });
+  await onHome(page);
+  await page.evaluate(() => window.Sozo.App.push('sources', {}));
+  await page.waitForSelector('.source-card', { timeout: 3000 });
+  assert.equal(await count(page, '.source-card .health-unknown'), await count(page, '.source-card'));
+  await shot(page, '06b-sources-unchecked');
+  await press(page, 'ArrowRight');
+  await waitFocus(page, /IDUB/);
+  const order = () => page.evaluate(() => Array.from(document.querySelectorAll('.source-card')).map((n) => n.querySelector('.source-name').textContent));
+  const before = await order();
+  slow();
+  await page.waitForSelector('.source-card.is-down');
+  assert.match(await focusText(page), /IDUB.*May be unavailable/);
+  assert.equal(await count(page, '.source-card .health-ok'), 1);
+  assert.deepEqual(await order(), before);
+  noErrors(log);
+  await context.close();
+});
+
+test('webOS: a poster the TV cannot load itself comes through its relay, and only then', async () => {
+  const { page, log, context } = await openApp({ userAgent: TV_UA, init: tvService(0), brokenImages: (u) => u.startsWith('https://img.test/1') });
+  await onHome(page);
+  await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.id = 'box';
+    document.body.appendChild(box);
+    ['1.jpg', '2.jpg'].forEach((n) => box.appendChild(window.Sozo.Dom.lazyImage('https://img.test/' + n, 'x', 0)));
+  });
+  await page.waitForFunction(() => document.querySelectorAll('#box img.x:not(.is-loading)').length === 2);
+  assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#box img')).map((i) => i.src)), [RELAY + 'p?u=' + encodeURIComponent('https://img.test/1.jpg'), 'https://img.test/2.jpg']);
+  noErrors(log);
+  await context.close();
+});
+
+test('a poster that fails everywhere leaves its placeholder, with no end of tries', async () => {
+  const { page, log, context } = await openApp({ userAgent: TV_UA, init: tvService(0), brokenImages: true });
+  await onHome(page);
+  await page.waitForFunction(() => window.Sozo.App.relabel.ready());
+  await page.evaluate(() => { document.body.appendChild(Object.assign(document.createElement('div'), { id: 'box' })).appendChild(window.Sozo.Dom.lazyImage('https://img.test/zz.jpg', 'x', 0)); });
+  await page.waitForFunction(() => !document.querySelector('#box img'));
+  assert.equal(log.external.filter((u) => u.includes('zz.jpg')).length, 2);
+  noErrors(log);
   await context.close();
 });
 

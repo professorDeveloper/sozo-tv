@@ -336,11 +336,22 @@
     return null;
   }
 
+  // The voices an episode comes in, as its source names them: 'sub', 'dub' or a studio. Some sources list
+  // their servers' qualities there instead.
+  function dubs(episode) {
+    var list = episode && Array.isArray(episode.availableLangs) ? episode.availableLangs : [];
+    return list.filter(function (l, i) {
+      return typeof l === 'string' && !!l && !/^(\d{3,4}p?|4k|f?hd|sd|auto)$/i.test(l) && list.indexOf(l) === i;
+    });
+  }
+
+  function pickDub(list, saved) { return list.indexOf(saved) >= 0 ? saved : list[0] || 'sub'; }
+
   var api = {
     TIMES: TIMES, MAX_SOURCES: MAX_SOURCES, MIN_RESUME: MIN_RESUME,
     eligible: eligible, pickStart: pickStart, engine: engine, hlsConfig: hlsConfig,
     createLadder: createLadder, resumeAt: resumeAt, shouldWrite: shouldWrite,
-    seekStep: seekStep, seekTarget: seekTarget, skips: skips, skipAt: skipAt, nextEpisode: nextEpisode
+    seekStep: seekStep, seekTarget: seekTarget, dubs: dubs, pickDub: pickDub, skips: skips, skipAt: skipAt, nextEpisode: nextEpisode
   };
   Sozo.Playback = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

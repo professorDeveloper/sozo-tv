@@ -81,10 +81,13 @@
         page.add(section(View.t('account.title'), accountSection()));
         page.add(section(View.t('settings.language'), langs));
         page.add(section(View.t('settings.source'), source));
-        page.add(section(View.t(app.session.account.state() === 'ready' ? 'settings.dataAccount' : 'settings.data'), [history, mine]));
-        page.add(section(View.t('settings.about'), [
-          h('div', 'settings-text', View.t('settings.version', { v: app.VERSION })),
-          h('div', 'settings-text', View.t('settings.safety'))
+        // Nothing in About takes the focus, so it comes into view with the last buttons.
+        page.add(h('div', 'reveal-unit', [
+          section(View.t(app.session.account.state() === 'ready' ? 'settings.dataAccount' : 'settings.data'), [history, mine]),
+          section(View.t('settings.about'), [
+            h('div', 'settings-text', View.t('settings.version', { v: app.VERSION })),
+            h('div', 'settings-text', View.t('settings.safety'))
+          ])
         ]));
         el.appendChild(page.root);
         // From the top bar into the first row, though the tab above it is far to the right.

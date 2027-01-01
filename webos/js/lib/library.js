@@ -30,7 +30,7 @@
   function usable(provider, url, title) {
     if (typeof provider !== 'string' || typeof url !== 'string' || !url || url.indexOf('\u0001') >= 0) return false;
     if (Sozo.Providers && !Sozo.Providers.byId(provider)) return false;
-    return !(Sozo.Filter && (Sozo.Filter.isAdultText(title) || Sozo.Filter.isAdultText(url)));
+    return !(Sozo.Filter && Sozo.Filter.isAdultTitle(title, url));
   }
 
   function fromWire(r, old) {
