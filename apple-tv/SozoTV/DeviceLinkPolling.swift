@@ -7,13 +7,16 @@ enum DeviceLinkPolling {
     static func isTransient(_ error: Error) -> Bool {
         if let error = error as? APIError {
             if case .invalidResponse = error { return true }
+            if case .connection(let code) = error { return isTransient(code) }
             guard let status = error.statusCode else { return false }
             return status < 0 || status == 408 || status == 429 || status >= 500
         }
-        guard let error = error as? URLError else { return false }
-        return [.timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost,
+        return (error as? URLError).map { isTransient($0.code) } ?? false
+    }
+    private static func isTransient(_ code: URLError.Code) -> Bool {
+        [.timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost,
                 .dnsLookupFailed, .badServerResponse, .resourceUnavailable, .dataNotAllowed, .internationalRoamingOff,
-                .secureConnectionFailed].contains(error.code)
+                .secureConnectionFailed].contains(code)
     }
 
     /// The server's interval while healthy, doubling per consecutive failure; Retry-After is a floor.

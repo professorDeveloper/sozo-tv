@@ -59,8 +59,14 @@ actor APIClient {
         }
     }
 
+    /// The system words its own errors in the language of the Apple TV, not of the app.
+    private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
+        do { return try await session.data(for: request) }
+        catch let failure as URLError where failure.code != .cancelled { throw APIError.connection(failure.code) }
+    }
+
     private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await answer(to: request)
         guard let http = response as? HTTPURLResponse else { throw APIError.http(-1) }
         guard 200..<300 ~= http.statusCode else {
             let payload = try? decoder.decode(ErrorPayload.self, from: data)
@@ -78,7 +84,7 @@ actor APIClient {
               name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"#, options: .regularExpression) != nil else { throw APIError.invalidRequest }
         var request = URLRequest(url: base.appendingPathComponent("extractors/\(name)"), timeoutInterval: APIClient.defaultTimeout)
         request.setValue("SozoTV/tvOS", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await answer(to: request)
         guard let http = response as? HTTPURLResponse else { throw APIError.http(-1) }
         guard http.statusCode == 200 else { throw APIError.http(http.statusCode) }
         // A hotel or office sign-in page also answers 200.
@@ -131,7 +137,7 @@ private final class SameOriginRedirects: NSObject, URLSessionTaskDelegate, @unch
 enum APIError: LocalizedError {
     case http(Int), server(status: Int, code: String?, message: String?, retryAfter: TimeInterval? = nil)
     case noPlayableSource, invalidRequest, invalidResponse, unauthenticated, staleSession, pinRequired, incompleteDeviceSession
-    case keychain(Int32)
+    case keychain(Int32), connection(URLError.Code)
     var statusCode: Int? {
         switch self { case .http(let code): code; case .server(let code, _, _, _): code; default: nil }
     }
@@ -152,6 +158,10 @@ enum APIError: LocalizedError {
     // Backend messages are Uzbek and mostly uncoded, so only the code and status choose the text.
     var errorDescription: String? {
         switch self {
+        case .connection(.notConnectedToInternet), .connection(.dataNotAllowed), .connection(.internationalRoamingOff):
+            localized("Apple TV lost its internet connection. Check the network, then retry.")
+        case .connection(.timedOut): Self.describe(status: 504, retryAfter: nil)
+        case .connection: localized("Sozo could not be reached. Please try again.")
         case .http(let code) where code < 0: localized("Sozo could not be reached. Please try again.")
         case .http(let code): localized("Sozo could not be reached (\(code)). Please try again.")
         case .server(let status, let code, _, let wait):

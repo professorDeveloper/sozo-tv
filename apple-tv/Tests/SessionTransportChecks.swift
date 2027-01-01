@@ -26,6 +26,13 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
     override func stopLoading() { stateLock.lock(); stopped = true; stateLock.unlock() }
 }
+private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
+    static var code = URLError.Code.notConnectedToInternet
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(Self.code)) }
+    override func stopLoading() {}
+}
 private final class MemoryCredentials: CredentialStorage {
     var value: DeviceCredentials? = .init(accessToken: "old", refreshToken: "refresh-old", sessionId: "device-A")
     func load() throws -> DeviceCredentials? { value }
@@ -56,7 +63,8 @@ private func require(_ condition: @autoclosure () -> Bool, _ label: String) {
         try await staleProfileSelection()
         try await removedProfile()
         try await errorPresentation()
-        print("PASS: refresh coalescing and atomic persistence; profile response isolation; logout rotation revocation; PIN and draft contracts; stale profile selection protection; removed profile recovery; error presentation and Retry-After")
+        try await lostConnection()
+        print("PASS: refresh coalescing and atomic persistence; profile response isolation; logout rotation revocation; PIN and draft contracts; stale profile selection protection; removed profile recovery; error presentation and Retry-After; connection errors in the app's words")
     }
     @MainActor static func concurrentRefresh() async throws {
         let memory = MemoryCredentials(); let session = make(memory)
@@ -210,6 +218,21 @@ private func require(_ condition: @autoclosure () -> Bool, _ label: String) {
         require(APIError.server(status: 403, code: nil, message: "Hisobingiz bloklangan").localizedDescription == "This account is not allowed to do this.", "uncoded 403 is English")
         require(APIError.retryAfter("Wed, 21 Oct 2015 07:28:00 GMT") == 0, "past HTTP date clamps to zero")
         require(!APIError.http(-1).localizedDescription.contains("-1"), "internal sentinel status is not shown")
+    }
+
+    @MainActor static func lostConnection() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OfflineProtocol.self]
+        let api = APIClient(base: URL(string: "https://fixture.test/api")!, session: URLSession(configuration: config))
+        func text(_ code: URLError.Code) async -> String {
+            OfflineProtocol.code = code
+            do { let _: Value = try await api.request("x"); return "no error" } catch { return error is APIError ? error.localizedDescription : "system text" }
+        }
+        let offline = await text(.notConnectedToInternet), slow = await text(.timedOut), refused = await text(.cannotConnectToHost)
+        require(offline.hasPrefix("Apple TV lost its internet connection"), offline)
+        require(slow == "Sozo took too long to respond. Please try again." && refused == "Sozo could not be reached. Please try again.", slow + refused)
+        let left = await text(.cancelled)
+        require(left == "system text", "leaving a page is still told from a failure")
     }
 
     @MainActor static func pinAndDraft() async throws {
