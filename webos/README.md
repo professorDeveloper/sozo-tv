@@ -127,8 +127,13 @@ cinestream is marked `mkv: true`, so the app accepts Matroska from it and plays 
 relay, which names it `video/x-matroska`. The TV's own media pipeline decodes it. Other providers still
 reject mkv.
 
-Many of these files carry several audio tracks, Hindi first. The player enables the viewer's last chosen
-language, then the UI language, then English, over the file's default, and the Audio panel saves a new choice.
+Many of these files carry several audio tracks, Hindi first. The player enables the track the viewer chose last,
+by its language and name, then the UI language, then English, over the file's default. The Audio panel saves a new
+choice. HLS streams with several tracks follow the same rule, with the native player and with hls.js.
+
+Where a source gives an episode in several voices (`availableLangs`, such as `sub` and `dub`), the Audio panel lists
+them, a choice goes on from the same place, and the next episode keeps it. No source on this list did so on
+2027-01-01: the two that do, anikai and hianimes, cannot play here.
 
 Their subtitles are inside the file. The TV does not expose them as `textTracks`, and its media service sends
 the track list only to the web engine. So the relay reads the Matroska header (`/t`, the first 512 KB, or
@@ -273,7 +278,8 @@ runs from `file://`, and the API answers any origin: a browser test signs in and
 answers preflights as the backend's `cors()` does. A real preflight to production was not tried.
 
 - **Profiles.** With more than one, "Who is watching?" asks. A profile without a PIN opens by itself the next time,
-  and one with a PIN asks each time the app starts. Profiles are made and changed on the phone.
+  and one with a PIN asks each time the app starts. Profiles are made and changed on the phone. Back leaves the
+  question open and the TV usable, but what is watched then belongs to nobody and goes when a profile is opened.
 - **Continue watching and My List** are the account's while a profile is open, both ways. The TV sends a change
   about two seconds after it is made, a playing position every three minutes and on leaving the player, and reads
   the account at the start, after each change and when the app comes back to the front. Changes made without the
@@ -299,26 +305,34 @@ well, except that a later season may carry its own year. In a sample of 48 title
 found subtitles for 29: most from vidapi, cinestream and the anime sources, but 2 of 12 from uzbeklar and idub, whose
 titles are in Uzbek.
 
+A file whose host lets no web page read it is fetched once more through the relay. The text has four sizes, and the
+choice is kept. Subtitles inside an mkv are drawn by the TV, in its own size.
+
 **Skip intro**, recap and credits appear where the source marks those parts. Today that is anilibria.
 
 ## Limits
 
 - **18+ filtering is not a guarantee.** The app excludes sources, turns off search and related titles on
-  vidapi, and filters text on every card and detail page. An adult film with an innocent title can still
-  slip through, and a real fix needs a filter on the server by certification. The text filter also
-  removes some harmless titles.
-- **Old certificates.** Several sources and image hosts use Let's Encrypt chains. A webOS 4 TV may not
-  trust that root. The relay brings newer roots of its own, but images and streams that do not go through it
-  depend on the TV.
+  vidapi, and filters text on every card and detail page (`js/lib/filter.js`). A title, a genre and a description
+  are judged differently: "Sex Education" and "18 years ago" stay, "18+" and "erotic drama" go. In a child's profile,
+  and while nobody has said who is watching in a household that has one, the subject is enough. An adult film with an
+  innocent title and no genre can still slip through. `test/fixtures/adult-table.js` holds the examples; add one
+  there when something is hidden or shown wrongly.
+- **Old certificates.** Several sources and image hosts use Let's Encrypt chains, whose root a webOS 4 TV may not
+  trust. A picture that fails is asked for once more through the relay, which brings newer roots of its own. Streams that
+  do not go through it depend on the TV, and so does the Sozo API: it is trusted through GlobalSign Root CA, which
+  old TVs know, until that signature on GTS Root R4 ends on 2028-01-28.
 - **Network.** Sources were measured from one connection in Tashkent, and may behave differently elsewhere.
-- **Playback.** No DASH, DRM, torrents, downloads or dub switching, and mkv only from cinestream. With native
+- **Playback.** No DASH, DRM, torrents or downloads, and mkv only from cinestream. With native
   HLS the TV picks the variant, so the only quality choice is the source list.
 - **Accounts.** Other lists of the phone app, such as Watch later, comments and notifications are not on this TV.
   The account keeps at most 100 history rows and 200 My List titles.
 - **Images.** Some posters do not load, such as animevost's, whose host has an expired certificate. Each
   card keeps a titled placeholder.
-- **Languages.** English, Uzbek and Russian. Reasons the sources are known to give are translated, and others are
-  quoted as the source wrote them.
+- **Languages.** The ten of the other Sozo TV apps: English, Uzbek, Russian, Turkish, German, Spanish, French,
+  Portuguese, Dutch and Indonesian. Seven of them were translated without a native reader. Reasons the sources are known
+  to give are translated, and others are quoted as the source wrote them. The on-screen keyboard has plain Latin
+  and Cyrillic letters only.
 
 ## Tests
 
@@ -356,5 +370,7 @@ not a TV: it says nothing about LG's media pipeline, its speed or its certificat
 - On webOS 4, check that vidapi is not listed and that the eleven others open.
 - Play sportstv and the six relayed sources on webOS older than 10.3, cinestream's mkv especially.
 - Sign in with a phone, watch something on each side, and check that it appears on the other. Sign out.
+- On webOS 4, check that uzbeklar's posters appear: their host uses a Let's Encrypt certificate.
+- Leave Home open overnight with the TV in standby, and check that new titles arrive.
 - Use the Magic Remote pointer, the arrows, OK and Back, including held keys.
 - Check that the screensaver stays off during playback and how `ended` behaves.
