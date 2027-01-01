@@ -69,7 +69,7 @@ watch history, recent activity, notifications, friends, linked-device management
 selection, support tickets and appearance/playback settings. Requests carry the selected
 profile; credentials use Keychain with refresh-token rotation. Profile/account changes
 invalidate in-flight requests. Source and playback preferences are isolated by account and
-profile. Playback records actual progress and can resume supported history entries.
+profile; they outlast a sign-in that ended and go when the viewer signs out.
 
 Liquid Glass uses the native SwiftUI API on tvOS 26 and later. Older versions and Reduce
 Transparency use solid surfaces; Reduce Motion disables focus scaling. Focus decoration
@@ -132,12 +132,22 @@ replies arrive from the server as they are.
 
 ## Catalog and native playback
 
-Home includes source selection, featured titles and supported Continue Watching entries.
+Home includes source selection, featured titles and Continue watching: one card for each title,
+with the next episode once one is over. Coming back to Home reloads it only for another profile,
+another source or after half an hour; Continue watching is read each time.
 Search debounces remote text entry, discards stale requests and paginates without duplicate
 cards. Detail pages paginate episodes, preserve fractional episode labels and filter out
 iframe pages, DASH manifests and other formats AVKit cannot open. Direct movie source
 headers survive the episode endpoint. Remembered source choices and maximum quality are
 scoped to the active profile; HLS adapts within the configured cap.
+
+**Going on from the saved place.** `WatchHistory` keeps the profile's history for Home, the title
+pages and the player. A title goes on from its saved place wherever it was opened, a finished one
+starts over, and Play from the beginning is on a film's page, in the long-press menu of an episode
+and in the player. A play that began before the history could be read never replaces a place further on.
+
+**Voices.** When an episode lists more than one language, each is asked for at once and the source
+list names it. The chosen one is remembered for the source and comes first next time.
 
 When a link does not play, the player goes on by itself: up to three links, then one fresh
 resolve and up to two more, keeping the position. A link counts as not playing when it has not
@@ -163,7 +173,8 @@ a translation is offered. The service looks titles up by IMDb number. When a sou
 app asks Cinemeta (`v3-cinemeta.strem.io`), which is told the title and nothing else. The year
 has to match as well, because Cinemeta answers a name it does not know with other titles. The next
 episode is searched in the same language. Files in the older Cyrillic, Turkish and Western code pages are read by their
-language, and one broken line no longer spoils a file.
+language, and one broken line no longer spoils a file. These subtitles use the caption style of the
+Apple TV's Accessibility settings; their size can also be chosen under Appearance & playback.
 
 **Lists.** Add to list on a title page and My library use the lists of the phone app: Watching,
 Watch later, Watched and Dropped, next to Favorites.
@@ -197,7 +208,7 @@ Search, category and language filters run locally. Duplicate/empty source IDs ar
 sources that cannot work here are listed below the cards with the reason. Refresh reloads metadata. Selecting a source
 checks its Home endpoint before saving the profile preference; an error keeps the previous
 choice and explains how to retry. A successful catalog check is not a guarantee that every
-external video is playable. Source changes are synchronized again when Home appears. New profiles prefer VidAPI when available; an explicitly saved source keeps priority.
+external video is playable. New profiles prefer VidAPI when available; an explicitly saved source keeps priority.
 
 Featured banners rotate every eight seconds while Home is active. Rotation pauses under
 remote focus, in the background, and when Reduce Motion is enabled. Navigating away cancels
@@ -206,19 +217,18 @@ the rotation task. A changed provider/catalog resets the banner position.
 ### Seasons and shelf navigation
 Episodes are grouped by explicit season metadata or the provider's season reference/label; specials and unclassified episodes remain accessible. Grouping preserves original media references and history numbering. Each Home shelf remembers its focused column while navigating vertically. Artwork loads within a bounded viewport margin.
 
-Select reveals AVKit's timeline, audio and embedded subtitle controls. The Playback options menu adds ten-second seeking, returns to the source/quality picker, and offers the next episode for serials. History on a later episode page loads that page and selects its season before resuming. Appearance toggles use dark text on the native white focus surface.
+Select reveals AVKit's timeline, audio and embedded subtitle controls. The Playback options menu adds ten-second seeking, starts from the beginning, returns to the source/quality picker, and offers the next episode for serials. History on a later episode page loads that page and selects its season before resuming. Appearance toggles use dark text on the native white focus surface.
 
 ### Recovery and profile isolation
 Library and activity reset when the selected account/profile changes. A failed account-name save retries the typed draft; notification pagination retries the same failed page. Foundation and remote-driven UI regressions cover these paths.
 
 ### Additional recovery and presentation checks
-Source changes preserve the current playback position rather than the initial resume point. Playing
-a title again from its page goes on from where the viewer stopped there.
+Source changes preserve the current playback position rather than the initial resume point.
 Explicit pagination metadata keeps overlapping search/episode pages traversable; Next episode
 can continue across an overlapping page. Support and Friends retries repeat the failed read
 operation and preserve drafts. Missing saved sources fall back to a currently available TV source.
-Initial avatars select a readable foreground on light or dark profile colors. Poster state is
-retained on shelf return and keyed by URL/thumbnail size. Editor native rows keep readable text
+Initial avatars select a readable foreground on light or dark profile colors. Posters away
+from the screen are let go and come back from the cache, keyed by URL/thumbnail size. Editor native rows keep readable text
 under white focus; avatar shelves reserve space for focus effects.
 
 External subtitle failures restore the previous embedded subtitle and disabled captions stop
