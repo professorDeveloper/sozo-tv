@@ -656,7 +656,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
         }
         private func playFromStart() {
             guard sameScope, let player, player.currentItem?.status == .readyToPlay else { return }
-            knowsPlace = true
+            knowsPlace = true; resumeTarget = nil
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             player.play()
         }
