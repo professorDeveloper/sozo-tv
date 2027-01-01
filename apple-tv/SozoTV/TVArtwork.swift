@@ -25,10 +25,12 @@ struct TVArtwork: View {
                 geometry.frame(in: .global).intersects(UIScreen.main.bounds.insetBy(dx: -300, dy: -250))
             } action: { inViewport = $0 }
             .task(id: loadIdentity) {
-                guard inViewport, displayedIdentity != resourceIdentity else { return }
+                guard !inViewport || displayedIdentity != resourceIdentity else { return }
                 let requestedIdentity = resourceIdentity
+                // Away from the screen only the cache holds a poster, and the cache has a limit.
                 image = nil
                 displayedIdentity = nil
+                guard inViewport else { return }
                 guard let url, let address = URL(string: url), ["http", "https"].contains(address.scheme?.lowercased() ?? "") else { return }
                 do {
                     let next = try await TVArtworkCache.shared.load(address, pixels: pixels)
