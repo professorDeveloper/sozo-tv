@@ -60,6 +60,7 @@ class EpisodeScreen : Fragment() {
     private val args: EpisodeScreenArgs by navArgs()
     private val adapter = SeriesPageAdapter()
     private val categoriesAdapter = EpisodeTabAdapter()
+    private var parts: List<Part> = emptyList()
     private val voicesAdapter = EpisodeTabAdapter()
     private var voices: List<Pair<String, Int>> = emptyList()
     private var currentMedia: ShowResponse? = null
@@ -363,7 +364,8 @@ class EpisodeScreen : Fragment() {
             partList.add(Part("$first-$last", i))
         }
         binding.tabRv.visible()
-        if (categoriesAdapter.itemCount != partList.size) {
+        if (parts != partList) {
+            parts = partList
             categoriesAdapter.submitList(partList)
         }
         categoriesAdapter.setSelectedPosition(viewModel.part)
