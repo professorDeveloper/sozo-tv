@@ -25,6 +25,9 @@ swiftc SozoTV/Models.swift SozoTV/PlaybackHistoryContext.swift SozoTV/ContinueWa
 swiftc SozoTV/Models.swift SozoTV/PlaybackSourcePolicy.swift SozoTV/EpisodeCatalog.swift SozoTV/PlaybackHistoryContext.swift SozoTV/ContinueWatching.swift SozoTV/WatchHistory.swift SozoTV/AppLanguage.swift Tests/WatchHistory/main.swift -o "$check_dir/watched"
 "$check_dir/watched"
 
+swiftc SozoTV/HomeVisit.swift Tests/HomeVisit/main.swift -o "$check_dir/home"
+"$check_dir/home"
+
 swiftc SozoTV/Models.swift SozoTV/SourceRouting.swift SozoTV/SourceCatalog.swift SozoTV/AppLanguage.swift Tests/SourceCatalog/main.swift -o "$check_dir/sourceCatalog"
 "$check_dir/sourceCatalog"
 
