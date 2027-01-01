@@ -332,7 +332,10 @@
           return {
             label: audioName(t.name, t.lang, i),
             selected: hls.audioTrack === i,
-            pick: function () { hls.audioTrack = i; }
+            pick: function () {
+              rememberAudio(t.lang, t.name);
+              hls.audioTrack = i;
+            }
           };
         });
       }
@@ -345,6 +348,11 @@
       return [];
     }
 
+    function rememberAudio(language, name) {
+      store.setSetting('audioLang', language || '');
+      store.setSetting('audioName', name || '');
+    }
+
     function audioName(name, language, i) {
       return Subtitles.trackName(name, Sozo.I18n.get()) || Subtitles.trackName(language, Sozo.I18n.get()) || View.t('player.audioN', { n: i + 1 });
     }
@@ -354,7 +362,7 @@
         label: audioName(tracks[i].label, tracks[i].language, i),
         selected: !!tracks[i].enabled,
         pick: function () {
-          store.setSetting('audioLang', tracks[i].language || '');
+          rememberAudio(tracks[i].language, tracks[i].label);
           for (var j = 0; j < tracks.length; j++) tracks[j].enabled = j === i;
         }
       };
@@ -507,20 +515,28 @@
     // A positive offset shows each line later. It lasts while this track is on.
     function timingRow() {
       var label = h('div', 'pl-timing-label', View.t('player.subOffset', { s: offsetLabel(subOffset) }));
-      function chip(text, delta) {
-        var c = h('div', 'pl-chip fc', text);
-        c._onOk = function () {
+      function shift(text, delta) {
+        return chip(text, function () {
           subOffset = delta === null ? 0 : Math.max(-60, Math.min(60, subOffset + delta));
           label.textContent = View.t('player.subOffset', { s: offsetLabel(subOffset) });
           cueText = null;
           renderCue(position);
-        };
-        return c;
+        });
       }
-      var chips = [chip(offsetLabel(-0.5), -0.5), chip(offsetLabel(0.5), 0.5), chip(View.t('player.subReset'), null)];
-      var row = h('div', 'pl-timing', [chips[0], label, chips[1], chips[2]]);
+      var chips = [shift(offsetLabel(-0.5), -0.5), shift(offsetLabel(0.5), 0.5), shift(View.t('player.subReset'), null)];
+      return chipRow([chips[0], label, chips[1], chips[2]], chips, chips[1]);
+    }
+
+    function chip(content, onOk) {
+      var c = h('div', 'pl-chip fc', content);
+      c._onOk = onOk;
+      return c;
+    }
+
+    // Entering the row lands on the first choice, or on the chip used last.
+    function chipRow(content, chips, first) {
+      var row = h('div', 'pl-timing', content);
       var last = null;
-      // Entering the row lands on +0.5, or on the chip used last.
       row._group = {
         move: function (dir, cur) {
           var i = chips.indexOf(cur);
@@ -528,10 +544,30 @@
           if (dir === 'right') return chips[i + 1] || null;
           return null;
         },
-        restore: function () { return last || chips[1]; },
+        restore: function () { return last || first; },
         onFocus: function (cur) { last = cur; }
       };
       return row;
+    }
+
+    function showSubtitleSize() {
+      subsEl.className = 'pl-subs size-' + Subtitles.size(store.getSetting('subtitleSize', null));
+    }
+
+    function sizeRow() {
+      var chips = Subtitles.SIZES.map(function (name) {
+        return chip(h('span', 'size-' + name, 'A'), function () {
+          store.setSetting('subtitleSize', name);
+          showSubtitleSize();
+          mark();
+        });
+      });
+      function mark() {
+        var on = Subtitles.SIZES.indexOf(Subtitles.size(store.getSetting('subtitleSize', null)));
+        chips.forEach(function (c, i) { c.classList[i === on ? 'add' : 'remove']('is-on'); });
+        return chips[on];
+      }
+      return chipRow([h('div', 'pl-size-label', View.t('player.subSize'))].concat(chips), chips, mark());
     }
 
     function openSubtitlePanel() {
@@ -554,7 +590,7 @@
         });
       });
       if (question()) items.push({ label: View.t('player.subOnline'), onOk: openOnlinePanel });
-      openPanel(View.t('player.subtitles'), '', items, false, subtitleOn && !subtitleOn.embedded ? timingRow() : null);
+      openPanel(View.t('player.subtitles'), '', items, false, subtitleOn && !subtitleOn.embedded ? h('div', '', [sizeRow(), timingRow()]) : null);
     }
 
     function chooseSubtitle(t) {
@@ -789,14 +825,23 @@
       subtitleTracks = subtitleTracks.filter(function (t) { return !t.embedded; });
     }
 
-    // Native audio: the viewer's saved language, then the UI language, then English, over the file's default.
+    // The viewer's saved choice, then the UI language, then English, over the file's default.
     function preferAudio() {
-      var native = !hls && video.audioTracks;
+      var native = hls ? hls.audioTracks : video.audioTracks;
       if (!native || native.length < 2 || !Sozo.MediaTracks) return;
       var langs = [];
-      for (var i = 0; i < native.length; i++) langs.push(native[i].language);
-      var pick = Sozo.MediaTracks.pickAudio(langs, store.getSetting('audioLang', null), Sozo.I18n.get());
-      if (pick < 0 || native[pick].enabled) return;
+      var names = [];
+      for (var i = 0; i < native.length; i++) {
+        langs.push(hls ? native[i].lang : native[i].language);
+        names.push(hls ? native[i].name : native[i].label);
+      }
+      var pick = Sozo.MediaTracks.pickAudio(langs, store.getSetting('audioLang', null), Sozo.I18n.get(), names, store.getSetting('audioName', null));
+      if (pick < 0) return;
+      if (hls) {
+        if (hls.audioTrack !== pick) hls.audioTrack = pick;
+        return;
+      }
+      if (native[pick].enabled) return;
       for (var j = 0; j < native.length; j++) native[j].enabled = j === pick;
     }
 
@@ -827,13 +872,25 @@
       renderCue(0);
       if (!track) return;
       if (track.embedded) { if (mediaTracks) mediaTracks.selectText(track.index); return; }
+      var r = app && app.relabel;
+      readSubtitle(track.file, function () {
+        // A host that lets no web page read its files. The relay does the reading then.
+        if (r && r.ready()) readSubtitle(r.wrap(track.file), giveUp);
+        else giveUp();
+      });
+      function giveUp() {
+        subtitleOn = null;
+        toast(View.t('player.subError'));
+      }
+    }
+
+    function readSubtitle(url, onFail) {
       var x = new root.XMLHttpRequest();
       subReq = x;
       function failed() {
         if (subReq !== x) return;
         dropSubtitleRequest();
-        subtitleOn = null;
-        toast(View.t('player.subError'));
+        onFail();
       }
       x.onload = function () {
         if (subReq !== x) return;
@@ -847,7 +904,7 @@
       x.ontimeout = failed;
       x.onprogress = function (e) { if (e.loaded > Subtitles.MAX_BYTES) failed(); };
       try {
-        x.open('GET', track.file, true);
+        x.open('GET', url, true);
         x.timeout = TIMES.subtitle;
         x.send();
       } catch (e) {
@@ -914,7 +971,7 @@
           fail({ status: data.response && data.response.code });
         });
         hls.on(Hls.Events.MANIFEST_PARSED, function () { if (id === token) { refreshButtons(); doPlay(); } });
-        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { if (id === token) refreshButtons(); });
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { if (id === token) { preferAudio(); refreshButtons(); } });
         hls.attachMedia(video);
         hls.loadSource(relabelled(source));
       });
@@ -1458,6 +1515,7 @@
       Nav.pushScope(el);
       Nav.capture(capture);
       setTitles();
+      showSubtitleSize();
       refreshButtons();
       setBusy(true, View.t('player.opening'));
       startAt = request.startPosition > 0 ? request.startPosition : 0;
