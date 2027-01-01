@@ -1553,11 +1553,12 @@ class SeriesPlayerScreen : Fragment() {
         val episode = seasonLabel(model.currentEpIndex)
             ?: currentEpisodeNumber().takeIf { it > 0 }?.toString()
         val title = if (model.contentIsSeries == true && episode != null) "${args.name} · $episode" else args.name
+        val row = historyRow(0L)
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val signed = if (vod.signerJson == null) vod
                     else vod.copy(urlobj = withContext(Dispatchers.IO) { signedUrl(vod) })
-                com.saikou.sozo_tv.engine.download.TvDownloads.enqueue(requireContext(), title, signed)
+                com.saikou.sozo_tv.engine.download.TvDownloads.enqueue(requireContext(), title, signed, row)
                 showToast(getString(R.string.player_download_started))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -2170,6 +2171,11 @@ class SeriesPlayerScreen : Fragment() {
         // Between two links the player is empty, but the viewer has not moved.
         val position = p.currentPosition.takeIf { it > 0 }
             ?: mark.positionMs.takeIf { it > 0 && mark.durationMs > 0 } ?: return null
+        return historyRow(position)
+    }
+
+    private fun historyRow(position: Long): WatchHistoryEntity? {
+        val p = player ?: return null
         val session = currentReference()
         val existing = model.getWatchedHistoryEntity?.takeIf { it.session == session }
         val duration = p.duration.takeIf { it > 0 } ?: mark.durationMs.takeIf { it > 0 }
