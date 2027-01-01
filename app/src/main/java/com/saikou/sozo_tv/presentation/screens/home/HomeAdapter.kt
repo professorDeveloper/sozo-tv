@@ -20,12 +20,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.bumptech.glide.Glide
-import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.load.model.GlideUrl
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.adapters.metaText
 import com.saikou.sozo_tv.adapters.scrollWhen
-import com.saikou.sozo_tv.app.MyApp
 import com.saikou.sozo_tv.data.model.ViewAllData
 import com.saikou.sozo_tv.databinding.BannerItemBinding
 import com.saikou.sozo_tv.databinding.ContentBannerBinding
@@ -275,13 +272,7 @@ class HomeAdapter :
             }
             bindGenres(item)
 
-            val imageUrl = if (item.contentItem.isMovie) {
-                "${LocalData.IMDB_BACKDROP_PATH}${item.contentItem.image}"
-            } else {
-                item.contentItem.image
-            }
-            Glide.with(MyApp.context).load(GlideUrl(imageUrl))
-                .diskCacheStrategy(DiskCacheStrategy.ALL).into(binding.bannerImg)
+            binding.bannerImg.loadImage(bannerAddress(item.contentItem.image))
 
             binding.title.text = item.contentItem.title
             binding.description.text = item.contentItem.description
