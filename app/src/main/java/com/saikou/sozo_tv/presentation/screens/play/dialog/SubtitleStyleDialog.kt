@@ -141,6 +141,7 @@ class SubtitleStyleDialog : DialogFragment() {
             if (it == SubtitleLook.percent(preview.context, state)) return@setOnValueChangedListener
             state = state.copy(scale = it, oldSizeSp = null)
             commit()
+            preview.keepInReach(binding.subtitleSizeStepper)
         }
 
         val ctx = preview.context

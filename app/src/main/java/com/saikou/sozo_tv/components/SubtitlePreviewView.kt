@@ -1,10 +1,12 @@
 package com.saikou.sozo_tv.components
 
 import android.content.Context
+import android.graphics.Rect
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.AttributeSet
+import android.view.View
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.media3.common.text.Cue
@@ -38,6 +40,11 @@ class SubtitlePreviewView @JvmOverloads constructor(
         paint.textSize = SubtitleLook.textPx(context, style, frameHeight)
         paint.typeface = SubtitleLook.typeface(context, style)
         requestLayout()
+    }
+
+    /** A larger text pushes what is below it down, and [control] is what the viewer is holding. */
+    fun keepInReach(control: View) {
+        control.post { control.requestRectangleOnScreen(Rect(0, 0, control.width, control.height)) }
     }
 
     /** The subtitle view fills whatever it is given, so the height of the text is measured for it. */
