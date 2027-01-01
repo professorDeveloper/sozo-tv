@@ -185,6 +185,11 @@ struct HouseholdProfileEditor: View {
         _avatar = State(initialValue: profile?.avatar ?? "lorelei-1")
         _color = State(initialValue: profile?.color ?? "#e50914")
         _kids = State(initialValue: profile?.isKids ?? false)
+        #if DEBUG
+        if profile == nil, let seed = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--profile-draft=") }) {
+            _name = State(initialValue: String(seed.dropFirst("--profile-draft=".count)))
+        }
+        #endif
     }
     var body: some View {
         ScrollView {

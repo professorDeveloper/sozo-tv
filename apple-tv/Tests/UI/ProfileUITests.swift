@@ -130,4 +130,12 @@ final class ProfileUITests: XCTestCase {
         remote.press(.playPause)
         XCTAssertTrue(app.buttons["home.profile"].waitForExistence(timeout: 10))
     }
+    func testSecondProfileDoesNotSendTheViewerToThePicker() {
+        app.launchArguments = ["--profile-ui-fixture", "--one-profile", "--profile-draft=Guest"]
+        app.launch()
+        select("home.profile"); select("profile.manage"); select("profile.create", direction: .down)
+        select("profile.editor.save", direction: .down, limit: 30)
+        XCTAssertTrue(app.staticTexts["2 / 4 profiles"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["profile.pick.adult"].exists)
+    }
 }

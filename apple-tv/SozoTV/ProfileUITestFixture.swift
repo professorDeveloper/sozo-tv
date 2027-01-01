@@ -57,6 +57,7 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             ["id": "locked", "name": "Private", "avatar": "owl", "color": "#2563eb", "isKids": false, "isDefault": false, "hasPin": true],
             ["id": "kids", "name": "Kids", "avatar": "panda", "color": "#22c55e", "isKids": true, "isDefault": false, "hasPin": false]
         ]
+        if has("--one-profile") { profiles.removeLast(2) }
         filmPlace = ["provider":"fixture","contentUrl":"https://fixture.invalid/title/2","contentId":"https://fixture.invalid/title/2","title":"Discovery 2","isSerial":false,"positionMs":25000,"durationMs":60000]
         lists = [:]
         pins = ["locked": "1234"]; nextID = 4; notificationRead = false; displayName = "Sozo Tester"; accountAttempts = 0; friendsSearchAttempts = 0; notificationAttempts = [:]; supportAttempts = [:]

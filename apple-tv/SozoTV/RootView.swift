@@ -12,7 +12,8 @@ struct RootView: View {
             } else if session.activeProfile == nil || session.profiles.count > 1 && !chosenThisRun {
                 ProfilePickerView { chosenThisRun = true }
             } else {
-                HomeView().id("\(session.activeProfile?.id ?? "")|\(language)")
+                // A household of one was never asked; a second profile made from here is no reason to ask now.
+                HomeView().id("\(session.activeProfile?.id ?? "")|\(language)").onAppear { chosenThisRun = true }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
