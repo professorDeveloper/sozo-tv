@@ -6,6 +6,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AnimationUtils
+import androidx.annotation.DrawableRes
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -74,7 +76,7 @@ class ViewAllScreen : Fragment() {
                 is Resource.Loading -> {
                     binding.progressBar.visibility = View.VISIBLE
                     binding.viewAllRv.visibility = View.INVISIBLE
-                    binding.errorTv.visibility = View.GONE
+                    binding.placeHolder.root.visibility = View.GONE
                 }
 
                 is Resource.Success -> {
@@ -85,12 +87,11 @@ class ViewAllScreen : Fragment() {
                     // A source that returns nothing used to hide the spinner and
                     // leave the screen blank — indistinguishable from still loading.
                     if (resource.data.isEmpty()) {
-                        binding.errorTv.visibility = View.VISIBLE
-                        binding.errorTv.text = getString(R.string.empty_no_results)
+                        showPlaceHolder(getString(R.string.empty_no_results), R.drawable.ic_place_holder_search, false)
                         binding.viewAllRv.visibility = View.GONE
                         return@observe
                     }
-                    binding.errorTv.visibility = View.GONE
+                    binding.placeHolder.root.visibility = View.GONE
 
                     if (binding.viewAllRv.visibility != View.VISIBLE) {
                         binding.viewAllRv.visibility = View.VISIBLE
@@ -102,8 +103,7 @@ class ViewAllScreen : Fragment() {
 
                 is Resource.Error -> {
                     binding.progressBar.visibility = View.GONE
-                    binding.errorTv.visibility = View.VISIBLE
-                    binding.errorTv.text = requireContext().humanError(resource.throwable)
+                    showPlaceHolder(requireContext().humanError(resource.throwable), R.drawable.ic_network_error, true)
                 }
             }
         }
@@ -120,6 +120,17 @@ class ViewAllScreen : Fragment() {
                 else -> {}
             }
         }
+    }
+
+    private fun showPlaceHolder(text: String, @DrawableRes image: Int, canRetry: Boolean) {
+        val placeHolder = binding.placeHolder
+        placeHolder.placeholderTxt.text = text
+        placeHolder.placeHolderImg.setImageResource(image)
+        placeHolder.placeHolderBtn.isVisible = canRetry
+        placeHolder.customButton.text = getString(R.string.retry)
+        placeHolder.placeHolderBtn.setOnClickListener { viewModel.loadNextPage() }
+        placeHolder.root.visibility = View.VISIBLE
+        if (canRetry) placeHolder.placeHolderBtn.requestFocus()
     }
 
     override fun onDestroyView() {
