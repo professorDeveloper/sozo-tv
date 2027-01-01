@@ -327,6 +327,7 @@
     <string name="login_not_connected">Die Anmeldeseite ist noch nicht angebunden</string>
     <string name="update_available">Update verfügbar</string>
     <string name="update_downloading">Wird geladen …</string>
+    <string name="update_waiting">Warten auf die Verbindung …</string>
     <string name="update_download_complete">Download abgeschlossen!</string>
     <string name="update_install_now">Jetzt installieren</string>
     <string name="update_download_failed">Download fehlgeschlagen</string>

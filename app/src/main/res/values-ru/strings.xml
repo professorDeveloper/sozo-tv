@@ -327,6 +327,7 @@
     <string name="login_not_connected">Страница входа ещё не подключена</string>
     <string name="update_available">Доступно обновление</string>
     <string name="update_downloading">Загрузка…</string>
+    <string name="update_waiting">Ожидание сети…</string>
     <string name="update_download_complete">Загрузка завершена!</string>
     <string name="update_install_now">Установить</string>
     <string name="update_download_failed">Загрузка не удалась</string>

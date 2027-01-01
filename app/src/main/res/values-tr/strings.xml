@@ -327,6 +327,7 @@
     <string name="login_not_connected">Giriş sayfası henüz bağlanmadı</string>
     <string name="update_available">Güncelleme var</string>
     <string name="update_downloading">İndiriliyor…</string>
+    <string name="update_waiting">Ağ bekleniyor…</string>
     <string name="update_download_complete">İndirme tamamlandı!</string>
     <string name="update_install_now">Şimdi kur</string>
     <string name="update_download_failed">İndirme başarısız</string>

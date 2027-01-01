@@ -327,6 +327,7 @@
     <string name="login_not_connected">La página de inicio de sesión aún no está conectada</string>
     <string name="update_available">Actualización disponible</string>
     <string name="update_downloading">Descargando…</string>
+    <string name="update_waiting">Esperando la conexión…</string>
     <string name="update_download_complete">¡Descarga completa!</string>
     <string name="update_install_now">Instalar ahora</string>
     <string name="update_download_failed">La descarga falló</string>

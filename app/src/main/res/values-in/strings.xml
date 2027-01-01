@@ -327,6 +327,7 @@
     <string name="login_not_connected">Halaman masuk belum tersambung</string>
     <string name="update_available">Pembaruan tersedia</string>
     <string name="update_downloading">Mengunduh…</string>
+    <string name="update_waiting">Menunggu jaringan…</string>
     <string name="update_download_complete">Unduhan selesai!</string>
     <string name="update_install_now">Pasang sekarang</string>
     <string name="update_download_failed">Unduhan gagal</string>

@@ -327,6 +327,7 @@
     <string name="login_not_connected">De inlogpagina is nog niet aangesloten</string>
     <string name="update_available">Update beschikbaar</string>
     <string name="update_downloading">Downloaden…</string>
+    <string name="update_waiting">Wachten op het netwerk…</string>
     <string name="update_download_complete">Download voltooid!</string>
     <string name="update_install_now">Nu installeren</string>
     <string name="update_download_failed">Download mislukt</string>

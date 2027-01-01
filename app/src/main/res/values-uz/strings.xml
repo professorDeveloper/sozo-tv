@@ -327,6 +327,7 @@
     <string name="login_not_connected">Kirish sahifasi hali ulanmagan</string>
     <string name="update_available">Yangilanish mavjud</string>
     <string name="update_downloading">Yuklab olinmoqda…</string>
+    <string name="update_waiting">Tarmoq kutilmoqda…</string>
     <string name="update_download_complete">Yuklab olindi!</string>
     <string name="update_install_now">Hozir o‘rnatish</string>
     <string name="update_download_failed">Yuklab olinmadi</string>

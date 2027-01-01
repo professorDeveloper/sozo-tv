@@ -327,6 +327,7 @@
     <string name="login_not_connected">La page de connexion n’est pas encore branchée</string>
     <string name="update_available">Mise à jour disponible</string>
     <string name="update_downloading">Téléchargement…</string>
+    <string name="update_waiting">En attente du réseau…</string>
     <string name="update_download_complete">Téléchargement terminé !</string>
     <string name="update_install_now">Installer</string>
     <string name="update_download_failed">Le téléchargement a échoué</string>
