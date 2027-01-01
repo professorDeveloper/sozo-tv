@@ -403,6 +403,29 @@ test('source picker lists only allowed sources, marks health, remembers the choi
   await context.close();
 });
 
+test('the list of sources does not wait for the health check, which marks it in place', async () => {
+  let slow = null;
+  const wait = () => new Promise((r) => { slow = r; });
+  const answer = { body: { sources: { uzbeklar: { ok: true }, idub: { ok: false } } } };
+  const { page, log, context } = await openApp({ routes: { 'providers/health': async () => { await wait(); return answer; } } });
+  await onHome(page);
+  await page.evaluate(() => window.Sozo.App.push('sources', {}));
+  await page.waitForSelector('.source-card', { timeout: 3000 });
+  assert.equal(await count(page, '.source-card .health-unknown'), await count(page, '.source-card'));
+  await shot(page, '06b-sources-unchecked');
+  await press(page, 'ArrowRight');
+  await waitFocus(page, /IDUB/);
+  const order = () => page.evaluate(() => Array.from(document.querySelectorAll('.source-card')).map((n) => n.querySelector('.source-name').textContent));
+  const before = await order();
+  slow();
+  await page.waitForSelector('.source-card.is-down');
+  assert.match(await focusText(page), /IDUB.*May be unavailable/);
+  assert.equal(await count(page, '.source-card .health-ok'), 1);
+  assert.deepEqual(await order(), before);
+  noErrors(log);
+  await context.close();
+});
+
 test('a provider the API no longer offers falls back to the default', async () => {
   const { page, context } = await openApp({
     init: () => { localStorage.setItem('sozo.v1.settings', JSON.stringify({ provider: 'thenkiri' })); }
