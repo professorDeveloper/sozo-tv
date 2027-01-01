@@ -5,6 +5,16 @@ struct DeviceCredentials: Codable, Equatable {
     let accessToken: String
     let refreshToken: String
     var sessionId: String?
+    /// The account the access token was made for.
+    var userId: String? {
+        let parts = accessToken.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var text = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        struct Claims: Decodable { let id: String }
+        guard let data = Data(base64Encoded: text), let id = try? JSONDecoder().decode(Claims.self, from: data).id, !id.isEmpty else { return nil }
+        return id
+    }
 }
 
 struct ProfileDraft {

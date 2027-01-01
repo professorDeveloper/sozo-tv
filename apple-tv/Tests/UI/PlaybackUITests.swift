@@ -195,8 +195,9 @@ final class PlaybackUITests: XCTestCase {
         focusAndSelectButton("detail.source.0")
         XCTAssertTrue(app.alerts["Playback unavailable"].waitForExistence(timeout: 30), app.debugDescription)
         let choice = app.buttons.matching(NSPredicate(format: "label == 'Choose another source' AND hasFocus == true")).firstMatch
-        for _ in 0..<4 where !choice.exists { XCUIRemote.shared.press(.down) }
-        XCTAssertTrue(choice.exists, "The remote must reach the choices: \(app.debugDescription)")
+        // The alert shows its focus a moment after itself; a press too early goes past the choice.
+        for key in [XCUIRemote.Button.down, .up, .up] where !choice.waitForExistence(timeout: 2) { XCUIRemote.shared.press(key) }
+        XCTAssertTrue(choice.waitForExistence(timeout: 2), "The remote must reach the choices: \(app.debugDescription)")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["detail.source.1"].waitForExistence(timeout: 10), app.debugDescription)
     }
@@ -214,6 +215,48 @@ final class PlaybackUITests: XCTestCase {
         focusAndSelectButton("detail.episode.0")
         let resumed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position.exists && (Int(position.label) ?? 0) >= 20 }, object: position)
         XCTAssertEqual(XCTWaiter.wait(for: [resumed], timeout: 10), .completed, "It must not start from the beginning: \(position.exists ? position.label : "-")")
+    }
+
+    private func openFilm() {
+        continueAfterFailure = false
+        app.launchArguments = ["--browse-ui-fixture", "--native-detail-playback", "--film-fixture"]
+        app.launch()
+        focusAndSelectButton("profile.pick.adult"); focusAndSelectButton("media.fixture|https://fixture.invalid/title/2")
+        XCTAssertTrue(app.buttons["detail.episode.0"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+    /// Opened from a shelf, which says nothing about where it was left.
+    func testFilmFromAShelfGoesOnAndStartsOverOnceFinished() throws {
+        openFilm()
+        picture("Film left at 25 seconds")
+        XCTAssertEqual(app.buttons["detail.episode.0"].label, "Resume film")
+        focusAndSelectButton("detail.episode.0")
+        waitForPosition(25...45, timeout: 15, "It must go on from the saved place")
+        let page = app.buttons["detail.episode.0"]
+        let left = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in page.exists && page.isHittable }, object: page)
+        XCTAssertEqual(XCTWaiter.wait(for: [left], timeout: 60), .completed, "The end of a film must lead back to its page: \(app.debugDescription)")
+        XCTAssertEqual(page.label, "Play film", "A finished film starts over")
+        XCTAssertFalse(app.buttons["detail.restart"].exists)
+    }
+    func testFilmCanBePlayedFromTheBeginning() throws {
+        openFilm()
+        focusAndSelectButton("detail.restart")
+        waitForPosition(1...12, timeout: 15, "It must start from the beginning")
+        openPlayerMenu("Playback options"); choosePlayerAction("Forward 10 seconds")
+        waitForPosition(12...40, timeout: 10, "Forward")
+        openPlayerMenu("Playback options"); choosePlayerAction("Play from the beginning")
+        waitForPosition(0...8, timeout: 10, "The player offers it too")
+    }
+    func testVoiceIsChosenAndRemembered() throws {
+        openFirstEpisode("--two-voices")
+        XCTAssertTrue(app.buttons["detail.source.3"].waitForExistence(timeout: 10), app.debugDescription)
+        picture("Voices in the source list")
+        XCTAssertTrue(app.buttons["detail.source.0"].label.hasPrefix("Subtitled · 1080p"), app.buttons["detail.source.0"].label)
+        XCTAssertTrue(app.buttons["detail.source.3"].label.hasPrefix("Dubbed · 720p"), app.buttons["detail.source.3"].label)
+        focusAndSelectButton("detail.source.3")
+        waitForPosition(1...20, timeout: 15, "The dubbed link plays")
+        openPlayerMenu("Playback options"); choosePlayerAction("Source & quality")
+        XCTAssertTrue(app.buttons["detail.source.0"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["detail.source.0"].label.hasPrefix("Dubbed · 720p"), app.buttons["detail.source.0"].label)
     }
 
     private func openFirstEpisode(_ arguments: String...) {
@@ -294,10 +337,17 @@ final class PlaybackUITests: XCTestCase {
         forward(past: 38)
         let countdown = app.staticTexts["player.next"]
         XCTAssertTrue(countdown.waitForExistence(timeout: 12), app.debugDescription)
-        waitForControlsToHide()
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(countdown.waitForNonExistence(timeout: 3), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["player.position"].exists, "The first press must not close the player")
+        // The first presses may go to the menu that is still closing and to the controls. One of
+        // them has to reach the countdown, and none may close the player.
+        for _ in 0..<3 where countdown.exists {
+            XCUIRemote.shared.press(.menu)
+            _ = countdown.waitForNonExistence(timeout: 1)
+        }
+        XCTAssertFalse(countdown.exists, app.debugDescription)
+        let position = app.staticTexts["player.position"]
+        XCTAssertTrue(position.exists, "Taking the countdown away must not close the player")
+        XCTAssertFalse(app.staticTexts["Loading the next episode…"].exists, "The countdown ran out")
+        XCTAssertGreaterThan(Int(position.label) ?? 0, 38, "The next episode must not start")
     }
 
     func testSearchedSubtitlesPlayAndComeBackOnTheNextEpisode() throws {

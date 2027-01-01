@@ -29,17 +29,17 @@ struct NotificationsView: View {
             if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await load(reset: pagination.retryResets) } } }
             if items.isEmpty && !loading && error == nil { Text("No notifications yet.") }
             ForEach(items) { item in
-                Button { Task { await markRead(item) } } label: {
+                Button { request.press { await markRead(item) } } label: {
                     VStack(alignment: .leading, spacing: 12) {
                         Label(item.title, systemImage: item.read ? "envelope.open" : "envelope.badge").font(.headline)
                         Text(item.body).foregroundStyle(.secondary)
                         if !item.read { Text("Mark as read").font(.caption) }
                     }.padding(.vertical, 12)
-                }.disabled(loading).accessibilityIdentifier("notifications.item.\(item.id)").accessibilityHint(item.read ? "Read notification" : "Mark this notification as read")
+                }.accessibilityIdentifier("notifications.item.\(item.id)").accessibilityHint(item.read ? "Read notification" : "Mark this notification as read")
             }
-            if pagination.hasMore { Button("Load more") { Task { await load(reset: false) } }.disabled(loading) }
+            if pagination.hasMore { Button("Load more") { request.press { await load(reset: false) } } }
             if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
-            Button("Refresh") { Task { await load(reset: true) } }.disabled(loading).accessibilityIdentifier("notifications.refresh")
+            Button("Refresh") { request.press { await load(reset: true) } }.accessibilityIdentifier("notifications.refresh")
         }.navigationTitle("Notifications")
             .task(id: session.profileScopeIdentity) { items = []; pagination.reset(); request.notice = nil; await load(reset: true) }
             .onDisappear { request.cancel() }
@@ -98,7 +98,7 @@ struct FriendsView: View {
                     if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await retry() } } }
                     Section("Find friends") {
                         TextField("Username", text: $query).onChange(of: query) { _, _ in results = []; searched = false }.onSubmit { Task { await search() } }.accessibilityIdentifier("friends.search")
-                        Button("Search") { Task { await search() } }.disabled(loading || query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2).accessibilityIdentifier("friends.search.submit")
+                        Button("Search") { Task { await search() } }.disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2).accessibilityIdentifier("friends.search.submit")
                         if searched && results.isEmpty && !loading { Text("No matching users.").foregroundStyle(.secondary) }
                         ForEach(results) { user in
                             HStack {
@@ -125,8 +125,8 @@ struct FriendsView: View {
                         if outgoing.isEmpty && !loading { Text("No pending requests.").foregroundStyle(.secondary) }
                         ForEach(outgoing) { request in HStack { Text(request.user.name); Spacer(); Button("Cancel request") { Task { await mutate("social/requests/\(request.id)", method: "DELETE") } } } }
                     }
-                    Button("Refresh") { Task { await load() } }
-                }.disabled(loading)
+                    Button("Refresh") { request.press { await load() } }
+                }
             }
         }.navigationTitle("Friends")
             .task(id: session.profileScopeIdentity) { friends = []; incoming = []; outgoing = []; results = []; searched = false; removal = nil; cursor = nil; request.notice = nil; await load() }

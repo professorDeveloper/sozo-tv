@@ -16,18 +16,9 @@ let ambiguous = PlaybackHistoryContext(provider: "server", contentUrl: "show", t
 assert(ambiguous.payload(positionSeconds: 5, durationSeconds: 100) == nil)
 print("Playback payload: canonical identity, movie/episode indices, invalid/empty times, clamping and no invented watch time passed")
 
-func place(_ index: Int?, _ number: Int?) -> PlaybackHistoryContext {
-    PlaybackHistoryContext(provider: "server", contentUrl: "show", title: "Series", thumbnail: nil, isSerial: true, episodeIndex: index, episodeNumber: number)
-}
-MainActor.assumeIsolated {
-    let places = WatchedPlaces()
-    assert(places.positionMs(movie, scope: "adult") == nil)
-    places.keep(movie, positionSeconds: 2400, durationSeconds: 6000, scope: "adult")
-    places.keep(movie, positionSeconds: .nan, durationSeconds: 6000, scope: "adult")
-    assert(places.positionMs(movie, scope: "adult") == 2_400_000 && places.positionMs(movie, scope: "kids") == nil)
-    places.keep(movie, positionSeconds: 5900, durationSeconds: 6000, scope: "adult")
-    assert(places.positionMs(movie, scope: "adult") == 0, "A finished film starts again from the beginning")
-    places.keep(place(0, 1), positionSeconds: 100, durationSeconds: 1000, scope: "adult")
-    assert(places.positionMs(place(0, 1), scope: "adult") == 100_000 && places.positionMs(place(12, 1), scope: "adult") == nil, "Episode 1 of another season is another episode")
-}
-print("Watched places: newest position per profile and episode, finished titles start again")
+var finale = episode; finale.isFinale = true
+assert((finale.payload(positionSeconds: 99, durationSeconds: 100)!["extra"] as? [String: Bool]) == ["finale": true] && episode.payload(positionSeconds: 99, durationSeconds: 100)!["extra"] == nil)
+assert(PlaybackHistoryContext.isOver(positionMs: 950, durationMs: 1000, isSerial: false) && !PlaybackHistoryContext.isOver(positionMs: 949, durationMs: 1000, isSerial: false))
+assert(PlaybackHistoryContext.isOver(positionMs: 1_300_000, durationMs: 1_400_000, isSerial: true) && !PlaybackHistoryContext.isOver(positionMs: 1_300_000, durationMs: 1_400_000, isSerial: false), "An episode's credits are longer")
+assert(!PlaybackHistoryContext.isOver(positionMs: 0, durationMs: 0, isSerial: true))
+print("Finished titles: the phone app's rule, and the last episode is named as the last")

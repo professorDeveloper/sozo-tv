@@ -9,7 +9,7 @@ struct PlayerOffers {
         case nextEpisode(in: Int)
         case goOn
     }
-    enum End { case goOn, ask, leave, stay }
+    enum End { case goOn, ask, leave }
     /// Watching on for this long is an answer too.
     static let window = 10.0
     /// Credits that end this close to the end have nothing after them.
@@ -59,7 +59,7 @@ struct PlayerOffers {
 
     /// What to do once the video has played to its end.
     func atEnd(position: Double) -> End {
-        guard hasNext else { return .stay }
+        guard hasNext else { return .leave }
         if declined { return .leave }
         if let seen, seen.part == .next, position - seen.at >= Self.fairNotice { return .goOn }
         return .ask

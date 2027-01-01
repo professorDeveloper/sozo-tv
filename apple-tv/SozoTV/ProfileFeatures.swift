@@ -78,7 +78,7 @@ struct ProfileAccountView: View {
                 Text(user["email"].string).foregroundStyle(.secondary)
                 TextField("Display name", text: $name).disabled(busy || session.activeProfile?.isKids == true).accessibilityIdentifier("account.name")
                 Text("\(name.count) / 80 characters").font(.caption).foregroundStyle(name.count > 80 ? .red : .secondary)
-                Button("Save name") { Task { await save() } }.disabled(busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || name == savedName || session.activeProfile?.isKids == true)
+                Button("Save name") { Task { await save() } }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || name == savedName || session.activeProfile?.isKids == true)
                 if saved && name == savedName { Label("Saved", systemImage: "checkmark.circle") }
             }
             if let error { ProfileErrorView(message: error) { Task { if retrySave { await save() } else { await load() } } } }
@@ -134,7 +134,7 @@ struct ProfileLibraryView: View {
                     Picker("Collection", selection: $kind) {
                         Text("Favorites").tag("favorites")
                         ForEach(TitleStatus.allCases) { Text($0.title).tag($0.rawValue) }
-                    }.pickerStyle(.segmented).disabled(busy)
+                    }.pickerStyle(.segmented)
                 }
                 if busy { ProgressView(history ? "Loading watch history" : "Loading collection") }
                 if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
@@ -148,11 +148,11 @@ struct ProfileLibraryView: View {
                             Text(item["provider"].string).foregroundStyle(.secondary)
                             if history && item["durationMs"].number > 0 { ProgressView(value: item.progress).frame(width: 380).accessibilityLabel("Watched") }
                             if canOpen(item) {
-                                NavigationLink(history && item["positionMs"].number > 0 ? "Resume" : "Watch") { DetailView(card: MediaCard(provider: item["provider"].string, title: item["title"].string, contentUrl: item["contentUrl"].string, slug: nil, thumbnail: item["thumbnail"].string, type: nil), provider: item["provider"].string, resume: history ? resumeContext(item) : nil) }
+                                NavigationLink(history && resumeContext(item).positionMs > 0 ? "Resume" : "Watch") { DetailView(card: MediaCard(provider: item["provider"].string, title: item["title"].string, contentUrl: item["contentUrl"].string, slug: nil, thumbnail: item["thumbnail"].string, type: nil), provider: item["provider"].string, resume: history ? resumeContext(item) : nil) }
                             } else { Text("This item needs its original source on your other device.").font(.callout).foregroundStyle(.secondary) }
                         }
                         Spacer()
-                        Button(role: .destructive) { deleting = PendingRemoval(item: item, path: path, scope: session.profileScopeIdentity) } label: { Label("Remove", systemImage: "trash") }.disabled(busy)
+                        Button(role: .destructive) { if !busy { deleting = PendingRemoval(item: item, path: path, scope: session.profileScopeIdentity) } } label: { Label("Remove", systemImage: "trash") }
                     }.padding(24).sozoContentSurface()
                 }
             }.padding(60)
@@ -170,7 +170,10 @@ struct ProfileLibraryView: View {
     }
     private func resumeContext(_ item: ProfileJSON) -> PlaybackHistoryContext {
         func optionalInt(_ value: ProfileJSON) -> Int? { if case .number(let number) = value { return Int(exactly: number.rounded(.towardZero)) }; return nil }
-        return PlaybackHistoryContext(provider: item["provider"].string, contentUrl: item["contentUrl"].string, title: item["title"].string, thumbnail: item["thumbnail"].string, isSerial: item["isSerial"].bool, episodeIndex: optionalInt(item["episodeIndex"]), episodeNumber: optionalInt(item["episodeNumber"]), positionMs: max(0, Int64(exactly: item["positionMs"].number.rounded(.towardZero)) ?? 0))
+        func milliseconds(_ name: String) -> Int64 { max(0, Int64(exactly: item[name].number.rounded(.towardZero)) ?? 0) }
+        let position = milliseconds("positionMs"), isSerial = item["isSerial"].bool
+        let isOver = PlaybackHistoryContext.isOver(positionMs: position, durationMs: milliseconds("durationMs"), isSerial: isSerial)
+        return PlaybackHistoryContext(provider: item["provider"].string, contentUrl: item["contentUrl"].string, title: item["title"].string, thumbnail: item["thumbnail"].string, isSerial: isSerial, episodeIndex: optionalInt(item["episodeIndex"]), episodeNumber: optionalInt(item["episodeNumber"]), positionMs: isOver ? 0 : position)
     }
     private func load() async {
         let target = path
@@ -191,7 +194,8 @@ struct ProfileLibraryView: View {
         await request.run {
             let _: ProfileJSON = try await session.request(history ? "auth/history/item" : pending.path, method: "DELETE", body: body)
         } apply: { _ in
-            if !history { SavedTitles.shared.removed(item["contentUrl"].string, from: pending.path) }
+            if history { WatchHistory.shared.removed(resumeContext(item), scope: pending.scope) }
+            else { SavedTitles.shared.removed(item["contentUrl"].string, from: pending.path) }
             if path == pending.path { items.removeAll { $0.libraryKey == item.libraryKey } }
             request.notice = localized("Removed from this profile")
         }
@@ -240,7 +244,7 @@ struct ProfileConnectionsView: View {
             if isKids { Text("Choose an adult profile to manage linked devices.") }
             else {
                 Section("Linked devices") {
-                    if let error = request.error { ProfileErrorView(message: error) { Task { await load() } }.disabled(request.busy) }
+                    if let error = request.error { ProfileErrorView(message: error) { Task { await load() } } }
                     if request.busy { ProgressView("Updating linked devices") }
                     if let notice = request.notice { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.green) }
                     if devices.isEmpty && request.error == nil && !request.busy { Label("No linked devices", systemImage: "tv") }
@@ -249,15 +253,15 @@ struct ProfileConnectionsView: View {
                             Image(systemName: "tv").font(.title2).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(verbatim: device["deviceName"].string.isEmpty ? "TV" : device["deviceName"].string)
-                                if session.profileScopeIdentity.hasPrefix(device.identity + ":") { Text("This Apple TV").foregroundStyle(SozoTheme.accent) }
+                                if session.isThisDevice(device.identity) { Text("This Apple TV").foregroundStyle(SozoTheme.accent) }
                                 if !device["lastSeenAt"].string.isEmpty { Text("Last active: \(AppLanguage.day(device["lastSeenAt"].string))").foregroundStyle(.secondary) }
                             }
                             Spacer()
-                            Button("Unlink", role: .destructive) { pending = Removal(id: device.identity, scope: session.profileScopeIdentity) }
-                                .disabled(request.busy).accessibilityLabel("Unlink \(device["deviceName"].string)")
+                            Button("Unlink", role: .destructive) { if !request.busy { pending = Removal(id: device.identity, scope: session.profileScopeIdentity) } }
+                                .accessibilityLabel("Unlink \(device["deviceName"].string)")
                         }.padding(.vertical, 16)
                     }
-                    Button("Refresh devices") { Task { await load() } }.disabled(request.busy)
+                    Button("Refresh devices") { request.press { await load() } }
                 }
             }
             Section("AniList, MyAnimeList & phone") { Text("Manage tracker connections in Sozo on your phone. Your household profiles are shared, while viewing history and saved titles stay with the profile you choose.").foregroundStyle(.secondary) }
@@ -279,7 +283,7 @@ struct ProfileConnectionsView: View {
             let _: ProfileJSON = try await session.request("auth/devices/\(value.id)", method: "DELETE", profileScoped: false)
         } apply: { _ in
             devices.removeAll { $0.identity == value.id }; request.notice = localized("Device unlinked")
-            if session.profileScopeIdentity.hasPrefix(value.id + ":") { session.signOut() }
+            if session.isThisDevice(value.id) { session.signOut() }
         }
     }
 }

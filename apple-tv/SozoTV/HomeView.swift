@@ -5,45 +5,39 @@ final class HomeModel: ObservableObject {
     @Published var providers: [Provider] = []
     @Published var selected: Provider?
     @Published var payload: HomePayload?
-    @Published var continuing: [ContinueWatchingItem] = []
     @Published var loading = false
     @Published var error: String?
     private var generation: UInt64 = 0
+    private var visit: HomeVisit?
 
-    func load(session: SessionStore, refreshSources: Bool = false) async {
+    func appear(session: SessionStore) async {
+        let preferred = HouseholdProfileSettings(scope: session.profileScopeIdentity).selectedProvider
+        if payload != nil, error == nil, let visit, visit.stillHolds(scope: session.profileScopeIdentity, source: preferred) { return }
+        await load(session: session)
+    }
+    func load(session: SessionStore) async {
         generation &+= 1
-        let current = generation
+        let current = generation, scope = session.profileScopeIdentity
         loading = true; error = nil
         defer { if current == generation { loading = false } }
         do {
-            if providers.isEmpty || refreshSources {
-                let list = try await SourceDirectory.shared.load(for: session.profileScopeIdentity, from: session)
-                try Task.checkCancellation()
-                guard current == generation else { return }
-                providers = SourceCatalog.available(list)
-            }
-            let preferred = HouseholdProfileSettings(scope: session.profileScopeIdentity).selectedProvider
+            let list = try await SourceDirectory.shared.load(for: scope, from: session)
+            try Task.checkCancellation()
+            guard current == generation else { return }
+            providers = SourceCatalog.available(list)
+            let preferred = HouseholdProfileSettings(scope: scope).selectedProvider
             let provider = providers.first { $0.id == preferred } ?? providers.first { $0.id == selected?.id } ?? providers.first { $0.id == SourceCatalog.defaultID(providers) }
             guard let provider else { throw APIError.noPlayableSource }
             if selected?.id != provider.id { payload = nil }
             selected = provider
-            async let history: ContinueWatchingEnvelope? = try? session.request("auth/history")
             let next = try await SourceContent(source: provider, server: session).home()
             try Task.checkCancellation()
             guard current == generation else { return }
             payload = next
-            let progress = await history
-            try Task.checkCancellation()
-            guard current == generation else { return }
-            continuing = (progress?.items ?? []).filter(\.canResume).prefix(16).map { $0 }
+            visit = HomeVisit(scope: scope, source: preferred ?? provider.id, at: Date())
         } catch is CancellationError {} catch {
             if current == generation && !Task.isCancelled { self.error = error.localizedDescription }
         }
-    }
-    func choose(_ provider: Provider, session: SessionStore) async {
-        HouseholdProfileSettings(scope: session.profileScopeIdentity).selectedProvider = provider.id
-        selected = provider; payload = nil
-        await load(session: session)
     }
 }
 
@@ -51,9 +45,13 @@ final class HomeModel: ObservableObject {
 struct HomeView: View {
     @EnvironmentObject private var session: SessionStore
     @StateObject private var model = HomeModel()
+    @ObservedObject private var watched = WatchHistory.shared
     @State private var actionTask: Task<Void, Never>?
     @FocusState private var focusedShelfCard: String?
     @State private var shelfPositions: [String: Int] = [:]
+    /// Where a move up or down is going. The focus engine may still land on the card beside it.
+    @State private var aim: (card: String, until: Date)?
+    private var continuing: [ContinueWatchingItem] { ContinueWatchingShelf.cards(watched.rows(for: session.profileScopeIdentity)) }
     private var shelves: [HomeSection] { (model.payload?.sections ?? []).filter { !$0.items.isEmpty } }
     var body: some View {
         NavigationStack {
@@ -67,7 +65,7 @@ struct HomeView: View {
                         if let banners = model.payload?.banner, !banners.isEmpty {
                             FeaturedCarousel(cards: uniqueCards(banners), provider: model.selected?.id ?? "", width: max(400, geometry.size.width - 140))
                         }
-                        if !model.continuing.isEmpty { continueWatching }
+                        if !continuing.isEmpty { continueWatching }
                         ForEach(Array(shelves.enumerated()), id: \.element.id) { row, section in
                             if !section.items.isEmpty {
                                 VStack(alignment: .leading, spacing: 16) {
@@ -80,7 +78,11 @@ struct HomeView: View {
                                                     .id(shelfFocusID(section, card))
                                                     .focused($focusedShelfCard, equals: shelfFocusID(section, card))
                                                     .onChange(of: focusedShelfCard) { value in
-                                                        if value == shelfFocusID(section, card) { shelfPositions[section.id] = column }
+                                                        guard let value, value == shelfFocusID(section, card) else { return }
+                                                        if let aim, aim.card != value, aim.card.hasPrefix(section.id + "|"), Date() < aim.until {
+                                                            self.aim = nil
+                                                            focusedShelfCard = aim.card
+                                                        } else { shelfPositions[section.id] = column }
                                                     }
                                             }
                                         }.padding(.horizontal, 12).padding(.vertical, 18)
@@ -93,6 +95,7 @@ struct HomeView: View {
                                         }
                                     }
                                         .onMoveCommand { direction in
+                                            if direction == .left || direction == .right { aim = nil }
                                             if direction == .down { moveShelf(from: row, to: row + 1, scroller: scroller) }
                                             if direction == .up { moveShelf(from: row, to: row - 1, scroller: scroller) }
                                         }
@@ -109,16 +112,8 @@ struct HomeView: View {
                 }.scrollIndicators(.hidden)
                 }
             }.background { SozoBackdrop() }
-                .task(id: session.profileScopeIdentity) { shelfPositions = [:]; await model.load(session: session, refreshSources: true) }
-                .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
-                    let preferred = HouseholdProfileSettings(scope: session.profileScopeIdentity).selectedProvider
-                    if let preferred, preferred != model.selected?.id, !model.loading,
-                       let provider = model.providers.first(where: { $0.id == preferred }) { choose(provider) }
-                }
-                .onAppear {
-                    let preferred = HouseholdProfileSettings(scope: session.profileScopeIdentity).selectedProvider
-                    if let preferred, preferred != model.selected?.id, !model.loading { refresh() }
-                }
+                .task(id: session.profileScopeIdentity) { await model.appear(session: session) }
+                .task(id: session.profileScopeIdentity) { await watched.load(from: session, always: true) }
                 .onChange(of: model.selected?.id) { _ in shelfPositions = [:]; focusedShelfCard = nil }
                 .onDisappear { actionTask?.cancel() }
         }
@@ -130,14 +125,14 @@ struct HomeView: View {
         guard !cards.isEmpty else { return }
         let column = min(shelfPositions[section.id] ?? shelfPositions[shelves[current].id] ?? 0, cards.count - 1)
         let target = shelfFocusID(section, cards[column])
+        aim = (target, Date().addingTimeInterval(0.5))
         focusedShelfCard = target
         // Focus set from code does not scroll anything: the remembered card could be focused
         // while its shelf was below the screen, or scrolled out of its own row (see the shelf's
         // own reader).
         withAnimation(.easeOut(duration: 0.25)) { scroller.scrollTo(section.id) }
     }
-    private func refresh() { actionTask?.cancel(); actionTask = Task { await model.load(session: session, refreshSources: true) } }
-    private func choose(_ provider: Provider) { actionTask?.cancel(); actionTask = Task { await model.choose(provider, session: session) } }
+    private func refresh() { actionTask?.cancel(); actionTask = Task { await model.load(session: session) } }
     private func uniqueCards(_ cards: [MediaCard]) -> [MediaCard] { var ids = Set<String>(); return cards.filter { ids.insert($0.id).inserted } }
     private var header: some View {
         HStack(spacing: 28) {
@@ -165,13 +160,13 @@ struct HomeView: View {
             Text("Continue watching").font(.system(size: 30, weight: .bold))
             ScrollView(.horizontal) {
                 HStack(spacing: 26) {
-                    ForEach(model.continuing) { progress in
-                        NavigationLink { DetailView(card: progress.card, provider: progress.provider, resume: progress.context) } label: {
+                    ForEach(continuing) { progress in
+                        NavigationLink { DetailView(card: progress.card, provider: progress.provider, resume: progress.isUpNext ? nil : progress.context) } label: {
                             VStack(alignment: .leading, spacing: 12) {
                                 TVArtwork(url: progress.thumbnail, width: 310, height: 175)
                                 Text(verbatim: progress.title ?? localized("Untitled")).font(.system(size: 23, weight: .semibold)).lineLimit(1)
-                                ProgressView(value: Double(progress.positionMs ?? 0) / Double(progress.durationMs ?? 1)).tint(.white)
-                                Text(verbatim: progress.episodeNumber.map { localized("Episode \(String($0)) · Resume") } ?? localized("Resume")).font(.system(size: 19)).foregroundStyle(.secondary)
+                                ProgressView(value: progress.isUpNext ? 0 : Double(progress.positionMs ?? 0) / Double(progress.durationMs ?? 1)).tint(.white)
+                                Text(verbatim: progress.isUpNext ? localized("Next episode") : progress.episodeNumber.map { localized("Episode \(String($0)) · Resume") } ?? localized("Resume")).font(.system(size: 19)).foregroundStyle(.secondary)
                             }.frame(width: 310).padding(12)
                         }.buttonStyle(.card).accessibilityIdentifier("home.resume.\(progress.id)")
                     }
@@ -214,8 +209,8 @@ private struct FeaturedCarousel: View {
                         .font(.system(size: 18)).foregroundStyle(.secondary).accessibilityIdentifier("home.banner.position")
                 }
             }
+            .onChange(of: identity) { _, _ in index = 0 }
             .task(id: identity) {
-                index = 0
                 while !Task.isCancelled && cards.count > 1 {
                     do { try await Task.sleep(for: .seconds(8)) } catch { return }
                     guard !Task.isCancelled else { return }

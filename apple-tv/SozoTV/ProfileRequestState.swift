@@ -9,6 +9,11 @@ import Combine
     private var generation: UInt64 = 0
     private var cancelPending: (() -> Void)?
 
+    /// For a button: one that disables itself while it works loses the focus.
+    func press(_ action: @escaping @MainActor () async -> Void) {
+        guard !busy else { return }
+        Task { await action() }
+    }
     func cancel() {
         generation &+= 1
         cancelPending?(); cancelPending = nil; busy = false

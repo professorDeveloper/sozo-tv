@@ -9,17 +9,23 @@ final class SessionStore: ObservableObject {
     @Published private(set) var maxProfiles = 4
     @Published private(set) var busy = false
     @Published var error: String?
+    /// The account refused to go on with this Apple TV's sign-in; nobody here asked to sign out.
+    @Published private(set) var signInEnded = false
     @Published private(set) var revision: UInt64 = 0
 
     var canManage: Bool { activeProfile.map { !$0.isKids } ?? false }
     var canAdd: Bool { canManage && profiles.count < maxProfiles }
-    var profileScopeIdentity: String { "\(credentials?.sessionId ?? "signed-out"):\(activeProfile?.id ?? "default")" }
+    var profileScopeIdentity: String { scope(activeProfile?.id ?? "default") }
+    /// The account rather than the sign-in: signing in again must not lose what was set.
+    private func scope(_ profile: String) -> String { "\(account):\(profile)" }
+    func isThisDevice(_ sessionId: String) -> Bool { !sessionId.isEmpty && credentials?.sessionId == sessionId }
 
     private let api: APIClient
     private let storage: CredentialStorage
     private let defaults: UserDefaults
     private let profileKey = "sozo.appleTV.profileId"
-    private var credentials: DeviceCredentials?
+    private var credentials: DeviceCredentials? { didSet { nameAccount() } }
+    private var account = "signed-out"
     private var accountGeneration: UInt64 = 0
     private var refreshTask: Task<DeviceCredentials, Error>?
     private var profileLoadGeneration: UInt64 = 0
@@ -28,7 +34,7 @@ final class SessionStore: ObservableObject {
         self.api = api; self.storage = storage; self.defaults = defaults
         // The early prototype stored a short-lived bearer in preferences. It cannot rotate safely.
         defaults.removeObject(forKey: "sozo.appleTV.accessToken")
-        do { credentials = try storage.load(); token = credentials?.accessToken }
+        do { credentials = try storage.load(); token = credentials?.accessToken; nameAccount(); adoptSettings() }
         catch { self.error = error.localizedDescription }
     }
 
@@ -45,7 +51,7 @@ final class SessionStore: ObservableObject {
         let value = DeviceCredentials(accessToken: access, refreshToken: refresh, sessionId: result.sessionId ?? UUID().uuidString)
         try storage.save(value)
         accountGeneration &+= 1; revision &+= 1
-        credentials = value; token = value.accessToken; refreshTask = nil
+        credentials = value; token = value.accessToken; refreshTask = nil; signInEnded = false; adoptSettings()
         profiles = []; activeProfile = nil; error = nil
         defaults.removeObject(forKey: profileKey)
         // RootView loads profiles after sign-in; the pairing view task is canceled on dismissal.
@@ -109,8 +115,8 @@ final class SessionStore: ObservableObject {
                 return value
             } catch {
                 if generation == accountGeneration,
-                   let failure = error as? APIError, failure.statusCode == 401 || failure.statusCode == 403 {
-                    clearSession()
+                   let failure = error as? APIError, failure.endsSignIn {
+                    clearSession(); signInEnded = true
                 }
                 throw error
             }
@@ -195,7 +201,7 @@ final class SessionStore: ObservableObject {
         if let currentPin { body["currentPin"] = currentPin }
         let _: SuccessResponse = try await request("auth/profiles/\(id)", method: "DELETE", body: body)
         invalidateProfileLoad()
-        HouseholdProfileSettings(scope: "\(credentials?.sessionId ?? "signed-out"):\(id)", defaults: defaults).remove()
+        HouseholdProfileSettings(scope: scope(id), defaults: defaults).remove()
         profiles.removeAll { $0.id == id }
         if activeProfile?.id == id {
             activeProfile = nil; revision &+= 1; defaults.removeObject(forKey: profileKey)
@@ -208,7 +214,8 @@ final class SessionStore: ObservableObject {
 
     func signOut() {
         let refresh = credentials?.refreshToken
-        clearSession()
+        for profile in profiles { HouseholdProfileSettings(scope: scope(profile.id), defaults: defaults).remove() }
+        clearSession(); signInEnded = false
         if let refresh {
             Task { let _: MessageResponse? = try? await api.request("auth/device/logout", method: "POST", body: ["refreshToken": refresh]) }
         }
@@ -218,11 +225,16 @@ final class SessionStore: ObservableObject {
         accountGeneration &+= 1; revision &+= 1; profileLoadGeneration &+= 1
         // Leave a rotating request alive so it can revoke its result if it finishes after logout.
         refreshTask = nil
-        for profile in profiles {
-            HouseholdProfileSettings(scope: "\(credentials?.sessionId ?? "signed-out"):\(profile.id)", defaults: defaults).remove()
-        }
+        error = nil
         do { try storage.clear() } catch { self.error = error.localizedDescription }
         defaults.removeObject(forKey: profileKey)
         credentials = nil; token = nil; profiles = []; activeProfile = nil; busy = false
+    }
+
+    private func nameAccount() { account = credentials?.userId ?? credentials?.sessionId ?? "signed-out" }
+    /// Settings were once kept under the sign-in they were made in.
+    private func adoptSettings() {
+        guard let session = credentials?.sessionId, let user = credentials?.userId else { return }
+        HouseholdProfileSettings.move(from: session, to: user, defaults: defaults)
     }
 }

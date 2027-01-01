@@ -12,7 +12,8 @@ struct RootView: View {
             } else if session.activeProfile == nil || session.profiles.count > 1 && !chosenThisRun {
                 ProfilePickerView { chosenThisRun = true }
             } else {
-                HomeView().id("\(session.activeProfile?.id ?? "")|\(language)")
+                // A household of one was never asked; a second profile made from here is no reason to ask now.
+                HomeView().id("\(session.activeProfile?.id ?? "")|\(language)").onAppear { chosenThisRun = true }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,7 +39,11 @@ struct DeviceLinkView: View {
             VStack(alignment: .leading, spacing: 28) {
                 Text(verbatim: "SOZO").font(.system(size: 50, weight: .black)).foregroundStyle(SozoTheme.accent)
                 Text("Sign in with your phone").font(.system(size: 52, weight: .bold)).lineLimit(3)
-                Text("Your space, on the big screen.").font(.system(size: 27)).foregroundStyle(.secondary)
+                if session.signInEnded {
+                    Label("This Apple TV was signed out. Please sign in again.", systemImage: "exclamationmark.circle")
+                        .font(.system(size: 27, weight: .semibold)).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("signin.ended")
+                } else { Text("Your space, on the big screen.").font(.system(size: 27)).foregroundStyle(.secondary) }
+                if let error = session.error { Text(error).font(.system(size: 22)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                 VStack(alignment: .leading, spacing: 22) {
                     signInStep("1", "Scan the QR code with your phone")
                     signInStep("2", "Approve this Apple TV in Sozo")
@@ -68,9 +73,9 @@ struct DeviceLinkView: View {
                     Text(message).font(.system(size: 24)).multilineTextAlignment(.center)
                         .accessibilityIdentifier("signin.status")
                 }
-                Button { attempt += 1 } label: {
+                Button { if !loading { attempt += 1 } } label: {
                     SozoActionLabel(title: code == nil ? "Try again" : "Get a new code", symbol: "arrow.clockwise")
-                }.buttonStyle(SozoProfileButtonStyle()).disabled(loading).accessibilityIdentifier("signin.retry")
+                }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("signin.retry")
             }.frame(width: 380).frame(minHeight: 510).padding(40).sozoContentSurface(cornerRadius: 36)
         }.padding(70).task(id: attempt) { await start() }
     }

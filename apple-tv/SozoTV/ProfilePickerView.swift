@@ -27,7 +27,7 @@ struct ProfilePickerView: View {
                                 .font(.system(size: 20, weight: .medium)).foregroundStyle(.secondary)
                                 .frame(height: 28)
                         }.frame(width: 230, height: 290).padding(22)
-                    }.buttonStyle(SozoProfileButtonStyle()).disabled(choosing).accessibilityIdentifier("profile.pick.\(profile.id)")
+                    }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("profile.pick.\(profile.id)")
                         .focused($focusedProfileID, equals: profile.id)
                 }
                 }.padding(.horizontal, 26).padding(.vertical, 24).focusSection()
@@ -39,8 +39,8 @@ struct ProfilePickerView: View {
             if let text = failure ?? session.error { Text(text).foregroundStyle(.red).multilineTextAlignment(.center) }
             SozoGlassGroup {
             HStack(spacing: 24) {
-                Button { Task { await session.loadProfiles() } } label: { SozoActionLabel(title: "Refresh", symbol: "arrow.clockwise") }.buttonStyle(SozoProfileButtonStyle()).disabled(session.busy || choosing)
-                Button { confirmSignOut = true } label: { SozoActionLabel(title: "Sign out", symbol: "rectangle.portrait.and.arrow.right") }.buttonStyle(SozoProfileButtonStyle()).disabled(choosing)
+                Button { if !session.busy && !choosing { Task { await session.loadProfiles() } } } label: { SozoActionLabel(title: "Refresh", symbol: "arrow.clockwise") }.buttonStyle(SozoProfileButtonStyle())
+                Button { if !choosing { confirmSignOut = true } } label: { SozoActionLabel(title: "Sign out", symbol: "rectangle.portrait.and.arrow.right") }.buttonStyle(SozoProfileButtonStyle())
             }
             }
         }.padding(50).frame(maxWidth: .infinity, maxHeight: .infinity)

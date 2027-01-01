@@ -29,7 +29,7 @@ struct PlaybackLadder {
         failures[failed.videoUrl] = failure
         tried += 1
         if tried < (resolvedAgain ? Self.linksAfterResolving : Self.linksBeforeResolving),
-           let link = links.first(where: { failures[$0.videoUrl] == nil }) { return .play(link) }
+           let link = first(of: links.filter { failures[$0.videoUrl] == nil }, like: failed) { return .play(link) }
         // New addresses for files of the wrong kind would fail the same way.
         guard !resolvedAgain, failures.values.contains(where: { $0 != .unsupported && $0 != .insecure }) else { return .giveUp }
         resolvedAgain = true
@@ -48,8 +48,13 @@ struct PlaybackLadder {
         // The same address again is worth one try only when it may have been the network.
         failures = failures.filter { ![.timedOut, .stalled, .generic].contains($0.value) }
         let candidates = fresh.filter { failures[$0.videoUrl] == nil }
-        guard let link = candidates.first(where: { $0.quality == failed.quality && $0.type == failed.type }) ?? candidates.first else { return .giveUp }
+        guard let link = candidates.first(where: { $0.quality == failed.quality && $0.type == failed.type && $0.audio == failed.audio })
+                ?? first(of: candidates, like: failed) else { return .giveUp }
         return .play(link)
+    }
+    /// The same voice while there is one.
+    private func first(of links: [VideoSource], like failed: VideoSource) -> VideoSource? {
+        links.first { $0.audio == failed.audio } ?? links.first
     }
 }
 

@@ -26,6 +26,13 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
     override func stopLoading() { stateLock.lock(); stopped = true; stateLock.unlock() }
 }
+private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
+    static var code = URLError.Code.notConnectedToInternet
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(Self.code)) }
+    override func stopLoading() {}
+}
 private final class MemoryCredentials: CredentialStorage {
     var value: DeviceCredentials? = .init(accessToken: "old", refreshToken: "refresh-old", sessionId: "device-A")
     func load() throws -> DeviceCredentials? { value }
@@ -56,7 +63,9 @@ private func require(_ condition: @autoclosure () -> Bool, _ label: String) {
         try await staleProfileSelection()
         try await removedProfile()
         try await errorPresentation()
-        print("PASS: refresh coalescing and atomic persistence; profile response isolation; logout rotation revocation; PIN and draft contracts; stale profile selection protection; removed profile recovery; error presentation and Retry-After")
+        try await endedSignIn()
+        try await lostConnection()
+        print("PASS: refresh coalescing and atomic persistence; profile response isolation; logout rotation revocation; PIN and draft contracts; stale profile selection protection; removed profile recovery; error presentation and Retry-After; an ended sign-in is told and keeps the settings; connection errors in the app's words")
     }
     @MainActor static func concurrentRefresh() async throws {
         let memory = MemoryCredentials(); let session = make(memory)
@@ -210,6 +219,60 @@ private func require(_ condition: @autoclosure () -> Bool, _ label: String) {
         require(APIError.server(status: 403, code: nil, message: "Hisobingiz bloklangan").localizedDescription == "This account is not allowed to do this.", "uncoded 403 is English")
         require(APIError.retryAfter("Wed, 21 Oct 2015 07:28:00 GMT") == 0, "past HTTP date clamps to zero")
         require(!APIError.http(-1).localizedDescription.contains("-1"), "internal sentinel status is not shown")
+    }
+
+    private static func token(_ user: String) -> String {
+        "h." + Data("{\"id\":\"\(user)\",\"username\":\"ü?>\"}".utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "") + ".s"
+    }
+    @MainActor static func endedSignIn() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        let api = APIClient(base: URL(string: "https://fixture.test/api")!, session: URLSession(configuration: config))
+        let suite = "sozo-session-test-\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let memory = MemoryCredentials()
+        memory.value = .init(accessToken: token("user-1"), refreshToken: "refresh-old", sessionId: "device-A")
+        defaults.set(720, forKey: HouseholdProfileSettings(scope: "device-A:p1", defaults: defaults).key("maximumHeight"))
+        let session = SessionStore(api: api, storage: memory, defaults: defaults)
+        var refusal = Stub(status: 403, body: "<html>Attention Required!</html>")
+        StubProtocol.handler = { request in
+            if request.url!.path.hasSuffix("/refresh") { return refusal }
+            if request.url!.path.hasSuffix("/profiles") { return Stub(status: 200, body: profileJSON) }
+            return Stub(status: 401, body: "{}")
+        }
+        await session.loadProfiles()
+        try await session.select(session.profiles[0])
+        require(session.profileScopeIdentity == "user-1:p1" && session.isThisDevice("device-A"), "settings belong to the account: \(session.profileScopeIdentity)")
+        func height() -> Int? { HouseholdProfileSettings(scope: "user-1:p1", defaults: defaults).maximumHeight }
+        require(height() == 720, "settings made before this version are taken along")
+        do { let _: Value = try await session.request("history"); fatalError("refused") } catch {}
+        require(session.token != nil && !session.signInEnded, "a block page does not sign anybody out")
+        refusal = Stub(status: 403, body: "{\"message\":\"Hisob bloklangan\"}")
+        do { let _: Value = try await session.request("history"); fatalError("refused") } catch {}
+        require(session.token == nil && session.signInEnded, "the account's own refusal does, and it is told")
+        require(height() == 720, "the settings wait for the next sign-in")
+
+        try await session.accept(JSONDecoder().decode(DeviceToken.self, from: Data("{\"accessToken\":\"\(token("user-1"))\",\"refreshToken\":\"r\",\"sessionId\":\"device-B\"}".utf8)))
+        await session.loadProfiles()
+        try await session.select(session.profiles[0])
+        require(!session.signInEnded && session.profileScopeIdentity == "user-1:p1" && height() == 720, "and are there after it")
+        refusal = Stub(status: 401, body: "{}")
+        session.signOut()
+        require(!session.signInEnded && height() == nil, "signing out on purpose still removes them")
+    }
+    @MainActor static func lostConnection() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OfflineProtocol.self]
+        let api = APIClient(base: URL(string: "https://fixture.test/api")!, session: URLSession(configuration: config))
+        func text(_ code: URLError.Code) async -> String {
+            OfflineProtocol.code = code
+            do { let _: Value = try await api.request("x"); return "no error" } catch { return error is APIError ? error.localizedDescription : "system text" }
+        }
+        let offline = await text(.notConnectedToInternet), slow = await text(.timedOut), refused = await text(.cannotConnectToHost)
+        require(offline.hasPrefix("Apple TV lost its internet connection"), offline)
+        require(slow == "Sozo took too long to respond. Please try again." && refused == "Sozo could not be reached. Please try again.", slow + refused)
+        let left = await text(.cancelled)
+        require(left == "system text", "leaving a page is still told from a failure")
     }
 
     @MainActor static func pinAndDraft() async throws {

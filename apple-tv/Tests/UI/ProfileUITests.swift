@@ -130,4 +130,22 @@ final class ProfileUITests: XCTestCase {
         remote.press(.playPause)
         XCTAssertTrue(app.buttons["home.profile"].waitForExistence(timeout: 10))
     }
+    func testSignInThatEndedIsExplained() {
+        app.launchArguments = ["--profile-ui-fixture", "--sign-in-ended"]
+        app.launch()
+        let notice = app.descendants(matching: .any).matching(identifier: "signin.ended").firstMatch
+        let told = notice.waitForExistence(timeout: 10)
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "Sign-in that ended"; picture.lifetime = .keepAlways; add(picture)
+        XCTAssertTrue(told, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Sign in with your phone"].exists)
+    }
+    func testSecondProfileDoesNotSendTheViewerToThePicker() {
+        app.launchArguments = ["--profile-ui-fixture", "--one-profile", "--profile-draft=Guest"]
+        app.launch()
+        select("home.profile"); select("profile.manage"); select("profile.create", direction: .down)
+        select("profile.editor.save", direction: .down, limit: 30)
+        XCTAssertTrue(app.staticTexts["2 / 4 profiles"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["profile.pick.adult"].exists)
+    }
 }

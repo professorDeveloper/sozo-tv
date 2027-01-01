@@ -14,8 +14,15 @@ func require(_ condition: Bool, _ label: String) { if !condition { print("FAILED
 final class FakeDevice: SourceResolving, @unchecked Sendable {
     var asked: [String] = []
     var answer: Result<SourceAnswer, Error> = .failure(SourceFailure(reason: "unset"))
+    /// By the language asked for: the answer, and how long it takes.
+    var voices: [String: (json: String, seconds: Double)] = [:]
     func call(_ extractor: SourceExtractor, _ function: String, arguments: [Any], timeout: TimeInterval) async throws -> SourceAnswer {
         asked.append("\(extractor.name).\(function)(\(arguments.count))")
+        if !voices.isEmpty, let language = (arguments.last as? [String: String])?["lang"] {
+            guard let voice = voices[language] else { throw SourceFailure(reason: "no \(language)") }
+            try await Task.sleep(for: .seconds(voice.seconds))
+            return SourceAnswer(json: Data(voice.json.utf8), refusal: nil)
+        }
         return try answer.get()
     }
     func answers(_ json: String, refusal: String? = nil) { answer = .success(SourceAnswer(json: Data(json.utf8), refusal: refusal)) }
@@ -111,3 +118,20 @@ for (name, message, refusal, expected) in [
 }
 require(SourceReason.text(name: "Error", message: String(repeating: "long ", count: 100), refusal: nil).count == 220, "long messages are cut")
 print("PASS: reasons are sentences for the viewer, not errors for a programmer")
+
+let listed = try JSONDecoder().decode(EpisodePage.self, from: Data(#"{"episodes":[{"episode":1,"mediaRef":"e1","availableLangs":["dub","sub","720p",null,"dub"]},{"episode":2,"mediaRef":"e2","availableLangs":["1080p","auto"]},{"episode":3,"mediaRef":"e3"}]}"#.utf8)).episodes!
+require(listed.map(MediaLanguages.of) == [["sub", "dub"], [], []], "qualities are not voices: \(listed.map(MediaLanguages.of))")
+func voice(_ name: String, _ header: String) -> String { #"{"headers":{"Referer":"\#(header)"},"videoSources":[{"quality":"720p","videoUrl":"https://device.test/\#(name).m3u8","type":"hls"}],"subtitles":[{"label":"English","file":"https://device.test/en.vtt"}]}"# }
+device.voices = ["sub": (voice("sub", "a"), 0.05), "dub": (voice("dub", "b"), 0)]
+let both = try await content(kisskh).media("ref", languages: ["sub", "dub"])
+require(both.playbackSources.map(\.audio) == ["sub", "dub"] && both.playbackSources.map(\.headers) == [["Referer": "a"], ["Referer": "b"]] && both.subtitles?.count == 1, "both voices, each with its own headers")
+device.voices = ["dub": (voice("dub", "b"), 0)]
+require(try await content(kisskh).media("ref", languages: ["sub", "dub"]).playbackSources.map(\.audio) == ["dub"], "one voice that fails does not cost the other")
+device.voices = ["sub": (voice("sub", "a"), 0.05), "dub": (voice("dub", "b"), 30)]
+var hurried = content(kisskh); hurried.otherLanguagesTimeout = .milliseconds(100)
+let began = Date()
+require(try await hurried.media("ref", languages: ["sub", "dub"]).playbackSources.map(\.audio) == ["sub"] && Date().timeIntervalSince(began) < 5, "a slow second voice does not hold the episode back")
+device.voices = ["raw": (voice("raw", "c"), 0)]
+require(await reason { try await content(kisskh).media("ref", languages: ["sub", "dub"]) } == "no sub", "the first voice's reason when none answers")
+require(try await content(kisskh).media("ref", languages: ["raw"]).playbackSources.first?.audio == nil, "a single voice is asked for by its name and needs no label")
+print("PASS: every voice an episode has is offered")

@@ -46,6 +46,8 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
     static var supportAttempts: [Int:Int] = [:]
     static var notificationAttempts: [Int:Int] = [:]
     static var lists: [String: [[String: Any]]] = [:]
+    static var filmPlace: [String: Any] = [:]
+    static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
     static var rich: Bool { ProcessInfo.processInfo.arguments.contains("--browse-ui-fixture") }
     static var brokenAtSavedPlace: String? { ["refused", "silent"].first { ProcessInfo.processInfo.arguments.contains("--\($0)-at-saved-place") } }
     static func reset() {
@@ -55,6 +57,8 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             ["id": "locked", "name": "Private", "avatar": "owl", "color": "#2563eb", "isKids": false, "isDefault": false, "hasPin": true],
             ["id": "kids", "name": "Kids", "avatar": "panda", "color": "#22c55e", "isKids": true, "isDefault": false, "hasPin": false]
         ]
+        if has("--one-profile") { profiles.removeLast(2) }
+        filmPlace = ["provider":"fixture","contentUrl":"https://fixture.invalid/title/2","contentId":"https://fixture.invalid/title/2","title":"Discovery 2","isSerial":false,"positionMs":25000,"durationMs":60000]
         lists = [:]
         pins = ["locked": "1234"]; nextID = 4; notificationRead = false; displayName = "Sozo Tester"; accountAttempts = 0; friendsSearchAttempts = 0; notificationAttempts = [:]; supportAttempts = [:]
     }
@@ -93,6 +97,10 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
         let scope = request.value(forHTTPHeaderField: "X-Sozo-Profile") ?? "adult"
         let manager = profiles.first { $0["id"] as? String == scope }
         if path == "auth/device/code" { return (201, ["device_code": "fixture-code", "user_code": "TEST1234", "expires_in": 600, "interval": 1]) }
+        if has("--sign-in-ended") {
+            if path == "auth/device/token" { return (200, ["status": "pending"]) }
+            if path == "auth/device/refresh" || path == "auth/profiles" { return fail(401, "SESSION_ENDED", "Session topilmadi") }
+        }
         if path == "auth/device/token" || path == "auth/device/refresh" {
             return (200, ["status": "approved", "accessToken": "fixture-access", "refreshToken": "fixture-refresh", "sessionId": "fixture-device"])
         }
@@ -166,6 +174,12 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
             }
             return (200,["items":page == 1 ? [mediaCard(1),mediaCard(2)] : [mediaCard(2),mediaCard(3)],"totalPages":2])
         }
+        if has("--film-fixture") {
+            if path == "contents/detail" { return (200,["title":"Discovery 2","description":"Two sisters restore an old lighthouse and find the letters their grandfather never sent.","isSerial":false,"year":2026,"genres":["Drama"]]) }
+            if path == "contents/episodes" { return (200,["isSerial":false,"totalPages":1,"episodes":[["label":"Film","mediaRef":"fixture:film"]]]) }
+            if path == "auth/history", method == "POST" { filmPlace.merge(input) { $1 }; return (200,["items":[]]) }
+            if path == "auth/history", method == "GET" { return (200,["items":[filmPlace]]) }
+        }
         if path == "contents/detail", rich { return (200,["title":"The Glass Horizon","description":"A journey beyond the familiar. Explore a complete title page, episodes and available video sources using your remote.","isSerial":true,"year":2026,"genres":["Adventure","Drama"]]) }
         if path == "contents/episodes", rich {
             if ProcessInfo.processInfo.arguments.contains("--resume-pages") {
@@ -183,12 +197,19 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
                 let episodes: [[String:Any]] = page == 1 ? [["episode":1,"label":"Episode 1 · First light","mediaRef":"fixture:episode:1"],["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : page == 2 ? [["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : [["episode":3,"label":"Episode 3 · Homeward","mediaRef":"fixture:episode:3"]]
                 return (200,["episodes":episodes,"totalPages":3])
             }
+            if has("--two-voices") {
+                return (200,["episodes":[["episode":1,"label":"Episode 1 · First light","mediaRef":"fixture:episode:1","availableLangs":["dub","sub"]]],"totalPages":1])
+            }
             let episodes: [[String:Any]] = page == 1 ? [["episode":1,"label":"Episode 1 · First light","mediaRef":"fixture:episode:1"],["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"]] : [["episode":2,"label":"Episode 2 · The crossing","mediaRef":"fixture:episode:2"],["episode":3,"label":"Episode 3 · Homeward","mediaRef":"fixture:episode:3"]]
             return (200,["episodes":episodes,"totalPages":2])
         }
         if path == "contents/media", ProcessInfo.processInfo.arguments.contains("--native-detail-playback") {
             if ProcessInfo.processInfo.arguments.contains("--next-episode-down"), request.url?.absoluteString.removingPercentEncoding?.contains("fixture:episode:2") == true {
                 return fail(502,"SOURCE_UNAVAILABLE","This source is temporarily unavailable.")
+            }
+            if has("--two-voices") {
+                let voice = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "lang" }?.value ?? ""
+                return (200,["videoSources":["1080p","720p"].map { ["quality":$0,"videoUrl":"http://127.0.0.1:38657/clip.mp4?\(voice)-\($0)","type":"mp4"] }])
             }
             if ProcessInfo.processInfo.arguments.contains("--broken-first-link") {
                 return (200,["videoSources":[["quality":"1080p","videoUrl":"http://127.0.0.1:38657/missing.mp4","type":"mp4"],["quality":"720p","videoUrl":"http://127.0.0.1:38657/clip.mp4","type":"mp4"]]])
@@ -231,6 +252,12 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
         }
         if path == "auth/history", method == "GET", ProcessInfo.processInfo.arguments.contains("--resume-pages") {
             return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":3,"episodeIndex":2,"positionMs":brokenAtSavedPlace == nil ? 120000 : 25000,"durationMs":600000]]])
+        }
+        if path == "auth/history", method == "GET", has("--busy-history") {
+            func row(_ title: Int, _ episode: Int, _ position: Int, _ duration: Int) -> [String: Any] {
+                ["provider":"fixture","contentUrl":"https://fixture.invalid/title/\(title)","contentId":"https://fixture.invalid/title/\(title)","title":title == 1 ? "The Glass Horizon" : "Discovery \(title)","isSerial":true,"episodeNumber":episode,"episodeIndex":episode - 1,"positionMs":position,"durationMs":duration]
+            }
+            return (200,["items":[row(1, 2, 900_000, 1_500_000), row(2, 1, 1_480_000, 1_500_000), row(1, 1, 700_000, 1_500_000)]])
         }
         if path == "auth/history", method == "GET", rich { return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":2,"episodeIndex":1,"positionMs":120000,"durationMs":600000]]]) }
 
