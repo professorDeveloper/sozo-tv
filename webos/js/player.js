@@ -149,6 +149,8 @@
     // episode keeps.
     var found = null;
     var foundBase = null;
+    // The voice being opened. It is saved once it has opened, so a dead one is not asked for ever after.
+    var dub = store.getSetting('dub', null);
     var toastTimer = null;
     var tickTimer = null;
     var leaveDialog = null;
@@ -389,7 +391,7 @@
       if (subtitleTracks.length || question()) {
         buttonsEl.appendChild(View.button(View.t('player.subtitles'), openSubtitlePanel, { icon: 'subtitles', fid: 'subtitles' }));
       }
-      if (audioChoices().length) {
+      if (audioChoices().length || Playback.dubs(ep).length > 1) {
         buttonsEl.appendChild(View.button(View.t('player.audio'), openAudioPanel, { icon: 'audio', fid: 'audio' }));
       }
       // Down from the wide seek bar lands on Play, not on whichever button is nearest its middle.
@@ -639,9 +641,45 @@
     }
 
     function openAudioPanel() {
-      openPanel(View.t('player.audio'), '', audioChoices().map(function (a) {
+      var list = Playback.dubs(ep);
+      var voices = list.length < 2 ? [] : list.map(function (name) {
+        var known = name === 'sub' || name === 'dub';
+        return {
+          label: known ? View.t('player.' + name) : Model.cleanText(name), selected: name === Playback.pickDub(list, dub),
+          onOk: function () { closePanel(); switchDub(name); }
+        };
+      });
+      var tracks = audioChoices().map(function (a) {
         return { label: a.label, selected: a.selected, onOk: function () { a.pick(); closePanel(); } };
-      }));
+      });
+      if (voices.length && tracks.length) tracks.unshift({ group: View.t('player.audio') });
+      openPanel(View.t('player.audio'), '', voices.concat(tracks));
+    }
+
+    // The same episode from the same place, in another voice.
+    function switchDub(name) {
+      if (name === Playback.pickDub(Playback.dubs(ep), dub)) return;
+      save();
+      dub = name;
+      startAt = pendingTarget !== null ? pendingTarget : position;
+      position = startAt;
+      hideControls();
+      dropEnvelope();
+      refreshButtons();
+      resolveThenOpen();
+    }
+
+    function dropEnvelope() {
+      unload();
+      skips = [];
+      refreshSkip();
+      dropSubtitleRequest();
+      cues = null;
+      renderCue(0);
+      subtitleTracks = [];
+      subtitleOn = null;
+      ladder = null;
+      envelope = null;
     }
 
     /* Message pages: nothing to play, an API failure */
@@ -744,9 +782,7 @@
       }
       if (ep) {
         if (!ep.mediaRef) { root.setTimeout(function () { done({ kind: 'http', status: 404, code: null }); }, 0); return; }
-        var langs = ep.availableLangs;
-        var lang = Array.isArray(langs) && langs.length ? langs[0] : 'sub';
-        resolveReq = api.media(provider.id, ep.mediaRef, lang, done);
+        resolveReq = api.media(provider.id, ep.mediaRef, Playback.pickDub(Playback.dubs(ep), dub), done);
         return;
       }
       resolveReq = api.episodes(provider.id, request.contentUrl, 1, function (err, body) {
@@ -765,6 +801,7 @@
       if (sources === null) { showResolveError({ kind: 'adult' }, null); return; }
       if (!sources.length) { showNoSources(); return; }
       envelope = body;
+      if (Playback.dubs(ep).indexOf(dub) >= 0) store.setSetting('dub', dub);
       skips = Playback.skips(body);
       refusal = null;
       if (finite(Number(body.duration))) duration = Number(body.duration);
@@ -1231,18 +1268,9 @@
       closePanel();
       hidePane();
       hideControls();
-      unload();
-      skips = [];
-      refreshSkip();
-      dropSubtitleRequest();
+      dropEnvelope();
       dropSearch();
-      cues = null;
-      renderCue(0);
-      subtitleTracks = [];
-      subtitleOn = null;
-      ladder = null;
       ep = next;
-      envelope = null;
       startAt = 0;
       applyResumeRule = false;
       position = 0;

@@ -368,6 +368,52 @@ test('availableLangs picks the language sent to /media', async () => {
   await context.close();
 });
 
+test('an episode with a dub: the voice is chosen by remote, goes on from the same place, and is kept', async () => {
+  const routes = seriesRoutes((q) => (q.get('lang') === 'dub' && dead ? { status: 404, body: { message: 'x' } } : { body: { videoSources: [SRC(q.get('ref') + '-' + q.get('lang'))] } }));
+  let dead = true;
+  const ep = (n, langs) => ({ episode: n, label: 'Episode ' + n, mediaRef: 'ref' + n, season: 1, availableLangs: langs });
+  routes.episodes = () => ({ body: { provider: 'uzbeklar', isSerial: true, episodes: [ep(1, ['sub', 'dub']), ep(2, ['sub', 'dub']), ep(3, ['sub'])], page: 1, totalPages: 1 } });
+  const { page, log, context } = await openApp({ routes, media: () => 'clip' });
+  const button = (fid) => page.evaluate((f) => { const b = Array.from(document.querySelectorAll('.pl-buttons .btn')).find((x) => x._fid === f); if (b) b._onOk(); return !!b; }, fid);
+  const src = (name) => page.waitForFunction((n) => { const v = document.querySelector('video'); return v && v.currentSrc.includes(n + '.mp4') && !v.paused && v.currentTime > 0.2; }, name, { timeout: 12000 });
+  const saved = () => page.evaluate(() => window.Sozo.App.store.getSetting('dub', null));
+  const choose = async () => {
+    assert.equal(await button('audio'), true);
+    await waitFocus(page, /Subtitled/);
+    await shot(page, 'p8-voice');
+    await pressCode(page, KEY.down);
+    await waitFocus(page, /Dubbed/);
+    await pressCode(page, KEY.ok);
+  };
+  await openTitle(page);
+  await src('ref1-sub');
+  await choose();
+  await waitFocus(page, /Try again/);
+  assert.equal(await saved(), null, 'a voice that did not open is not kept');
+  dead = false;
+  await pressCode(page, KEY.ok);
+  await src('ref1-dub');
+  assert.equal(await saved(), 'dub');
+  await page.evaluate(() => { document.querySelector('video').currentTime = 30; });
+  await page.waitForFunction(() => document.querySelector('video').currentTime > 30.2);
+  assert.equal(await button('audio'), true);
+  await waitFocus(page, /Dubbed/);
+  await pressCode(page, KEY.up);
+  await pressCode(page, KEY.ok);
+  await src('ref1-sub');
+  assert.ok(await video(page, 'v.currentTime') > 29, 'from the same place');
+  await choose();
+  await src('ref1-dub');
+  await button('next');
+  await src('ref2-dub');
+  await button('next');
+  await src('ref3-sub');
+  assert.equal(await button('audio'), false, 'one voice is no choice');
+  assert.equal(await saved(), 'dub', 'an episode without it does not undo the choice');
+  noErrors(log);
+  await context.close();
+});
+
 test('next episode: auto-next counts down, plays on time, and marks the last one finished', async () => {
   const routes = seriesRoutes((q) => ({ body: { videoSources: [SRC(q.get('ref'))] } }));
   const { page, log, context } = await openApp({ routes, media: () => 'clip' });

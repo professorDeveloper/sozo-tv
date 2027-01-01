@@ -184,23 +184,68 @@ test('two-line titles in a grid do not run into the row below', async () => {
   await context.close();
 });
 
-test('Uzbek and Russian: labels fit too', async () => {
-  for (const lang of ['uz', 'ru']) {
-    const ctx = await openApp({ locale: lang === 'uz' ? 'uz-UZ' : 'ru-RU', media: () => 'clip' });
-    const { page, context } = ctx;
+// Texts an ellipsis shortens. Titles may be, the app's own words may not.
+const cutTexts = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#app *'))
+  .filter((e) => e.offsetWidth && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis' && !e.closest('.card, .hero, .pl-title, .screen-title'))
+  .map((e) => e.className + ': ' + e.textContent));
+
+for (const lang of require('../helper.js').I18n.LANGS.slice(1)) {
+  test('labels fit too: ' + lang, { timeout: 120000 }, async () => {
+    const SRC = (q) => ({ quality: q, videoUrl: 'https://cdn.test/' + q + '.mp4', type: 'mp4' });
+    const routes = {
+      episodes: (q) => ({ body: { provider: 'uzbeklar', contentUrl: q.get('url'), isSerial: true, page: 1, totalPages: 1, episodes: [1, 2, 3].map((n) => ({ episode: n, mediaRef: 'r' + n, season: 1, availableLangs: ['sub', 'dub'] })) } }),
+      media: () => ({ body: { videoSources: [SRC('720p'), SRC('480p')], subtitles: [{ label: 'eng', file: 'https://subs.test/en' }] } })
+    };
+    const { page, log, context } = await openApp({ locale: lang, routes, media: (u) => (u.includes('subs.test') ? { text: '1\n00:00:00,000 --> 00:00:50,000\nHello\n' } : 'clip') });
+    const look = async (name) => {
+      await check(page, lang + '-' + name);
+      assert.deepEqual(await cutTexts(page), [], lang + ' ' + name);
+    };
+    const press = async (fid) => { await travelTo(page, fidIs(fid)); await key(page, K.ok, 250); };
     await waitFocus(page, /Title 5000/);
-    await check(page, lang + '-home');
+    assert.equal(await page.evaluate(() => document.documentElement.lang), lang);
+    await look('home');
     await toTab(page, 'settings');
-    await check(page, lang + '-settings');
+    await look('settings');
+    const tops = await page.evaluate(() => Array.from(document.querySelectorAll('.settings .btn')).map((b) => b.getBoundingClientRect()).map((r) => [r.top, r.bottom]));
+    tops.forEach(([top], i) => assert.ok(!i || top === tops[i - 1][0] || top - tops[i - 1][1] >= 12, lang + ': rows of buttons touch'));
+    await press('source');
+    await page.waitForSelector('.source-card');
+    await look('sources');
+    await key(page, K.back, 300);
     await toTab(page, 'search');
     await page.waitForSelector('.key');
-    await check(page, lang + '-search');
+    await look('search');
+    await toTab(page, 'categories');
+    await page.waitForSelector('.chip');
+    await look('categories');
     await toTab(page, 'home');
     await key(page, K.back, 300);
-    await check(page, lang + '-exit');
+    await look('exit');
+    await key(page, K.back, 300);
+    await key(page, K.down, 300);
+    await key(page, K.ok);
+    await page.waitForSelector('.detail-episodes .card', { timeout: 6000 });
+    await look('detail');
+    await press('mylist');
+    await look('detail-in-list');
+    await press('play');
+    await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.currentTime > 0.2; }, null, { timeout: 12000 });
+    await key(page, K.up, 300);
+    await look('player');
+    await press('audio');
+    await look('voices');
+    await key(page, K.back, 300);
+    await press('subtitles');
+    await key(page, K.down, 200);
+    await key(page, K.ok, 300);
+    await page.waitForSelector('.pl-subs-text');
+    await press('subtitles');
+    await look('subtitles');
+    assert.deepEqual(log.errors, []);
     await context.close();
-  }
-});
+  });
+}
 
 test('series detail and season chips', async () => {
   const ctx = await openApp({ media: () => 'clip' });
