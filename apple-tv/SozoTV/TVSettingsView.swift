@@ -53,12 +53,14 @@ private struct ScopedPlaybackSettings: View {
     @AppStorage private var dataSaver: Bool
     @AppStorage private var autoPlay: Bool
     @AppStorage private var autoNext: Bool
+    @AppStorage private var captionSize: String
     init(scope: String) {
         let settings = HouseholdProfileSettings(scope: scope)
         _maximumHeight = AppStorage(wrappedValue: 0, settings.key("maximumHeight"))
         _dataSaver = AppStorage(wrappedValue: false, settings.key("dataSaver"))
         _autoPlay = AppStorage(wrappedValue: true, settings.key("autoPlay"))
         _autoNext = AppStorage(wrappedValue: true, settings.key("autoNext"))
+        _captionSize = AppStorage(wrappedValue: "", settings.key("captionSize"))
     }
     var body: some View {
         Section("Playback — current profile") {
@@ -83,6 +85,16 @@ private struct ScopedPlaybackSettings: View {
                 .foregroundStyle(playbackFocus == "autonext" ? Color.black : Color.white)
                 .accessibilityIdentifier("settings.autoNext")
             Text("A countdown shows in the last seconds of an episode, or when the credits start. Cancel stops it.").font(.system(size: 22)).foregroundStyle(.secondary)
+            Picker("Subtitle size", selection: $captionSize) {
+                Text("Same as Apple TV").tag(CaptionSize.system.rawValue)
+                Text("Small").tag(CaptionSize.small.rawValue)
+                Text("Medium").tag(CaptionSize.medium.rawValue)
+                Text("Large").tag(CaptionSize.large.rawValue)
+                Text("Very large").tag(CaptionSize.huge.rawValue)
+            }.focused($playbackFocus, equals: "captions")
+                .foregroundStyle(playbackFocus == "captions" ? Color.black : Color.white)
+                .accessibilityIdentifier("settings.subtitleSize")
+            Text("For external subtitles. Their font and colors follow the caption style in the Apple TV’s Accessibility settings.").font(.system(size: 22)).foregroundStyle(.secondary)
         }
     }
 }

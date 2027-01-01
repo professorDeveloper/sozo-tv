@@ -134,6 +134,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private var positionProbe: UILabel?
         #endif
         private var subtitleLabel: UILabel?
+        private var captionAttributes: [NSAttributedString.Key: Any] = [:]
         private var subtitleBottom: NSLayoutConstraint?
         private var subtitleTask: Task<Void, Never>?
         private var subtitleObserver: Any?
@@ -209,8 +210,6 @@ struct TVPlayerView: UIViewControllerRepresentable {
             if let overlay = controller.contentOverlayView {
                 let captions = PaddedLabel()
                 captions.numberOfLines = 4; captions.textAlignment = .center
-                captions.font = .systemFont(ofSize: 32, weight: .semibold)
-                captions.textColor = .white; captions.backgroundColor = UIColor.black.withAlphaComponent(0.72)
                 captions.layer.cornerRadius = 12; captions.clipsToBounds = true
                 captions.isHidden = true; captions.accessibilityIdentifier = "player.sidecar.text"
                 captions.translatesAutoresizingMaskIntoConstraints = false
@@ -232,6 +231,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 subtitleBottom = bottom
                 NSLayoutConstraint.activate([captions.centerXAnchor.constraint(equalTo: overlay.centerXAnchor), bottom, captions.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8)])
                 subtitleLabel = captions
+                styleCaptions()
                 showHint(item.notice ?? localized("Select: playback controls  ·  Play/Pause: pause or resume"), for: 7)
             }
             startSubtitle()
@@ -246,6 +246,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.sameScope else { return }
+                    self.styleCaptions()
                     // AVKit can restore its pre-background rate before this notification.
                     if self.interruptedByBackground {
                         self.interruptedByBackground = false
@@ -458,7 +459,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
                 legibleGroup = nil; previousLegibleOption = nil
                 return
             }
-            subtitleLabel?.text = localized("Loading subtitles…"); subtitleLabel?.isHidden = false
+            showCaption(localized("Loading subtitles…"))
             subtitleTask = Task { [weak self] in
                 guard let self else { return }
                 do {
@@ -534,8 +535,7 @@ struct TVPlayerView: UIViewControllerRepresentable {
         private func updateSubtitles() {
             guard sameScope, let player else { subtitleLabel?.isHidden = true; return }
             let text = SidecarSubtitles.text(at: player.currentTime().seconds, cues: cues)
-            if subtitleLabel?.text != text { subtitleLabel?.text = text }
-            subtitleLabel?.isHidden = text == nil
+            showCaption(text)
         }
         private func updateOffer() {
             guard !leaving, !failurePresented, let player, let current = player.currentItem else { return }
@@ -640,6 +640,19 @@ struct TVPlayerView: UIViewControllerRepresentable {
                   item.duration.seconds.isFinite, item.duration.seconds > 0 else { return }
             let position = min(max(0, player.currentTime().seconds + seconds), max(0, item.duration.seconds - 0.1))
             player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        private func styleCaptions() {
+            let style = CaptionStyle(size: settings.captionSize), text = subtitleLabel?.text
+            captionAttributes = style.attributes
+            subtitleLabel?.backgroundColor = style.background; subtitleLabel?.attributedText = nil
+            if subtitleLabel?.isHidden == false { showCaption(text) }
+        }
+        private func showCaption(_ text: String?) {
+            if subtitleLabel?.text != text {
+                subtitleLabel?.attributedText = text.map { NSAttributedString(string: $0, attributes: captionAttributes) }
+                subtitleLabel?.textAlignment = .center
+            }
+            subtitleLabel?.isHidden = text == nil
         }
         private func playFromStart() {
             guard sameScope, let player, player.currentItem?.status == .readyToPlay else { return }

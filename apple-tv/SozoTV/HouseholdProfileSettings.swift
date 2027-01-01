@@ -1,5 +1,20 @@
 import Foundation
 
+/// How big the app's own subtitles are. `system` goes by the caption style of the Apple TV.
+enum CaptionSize: String, CaseIterable {
+    case system = "", small, medium, large, huge
+    /// `relative` is the system's own factor, 1 being its usual size.
+    func points(relative: Double) -> Double {
+        switch self {
+        case .system: (relative.isFinite && relative > 0 ? min(max(relative, 0.5), 2) : 1) * 44
+        case .small: 34
+        case .medium: 44
+        case .large: 56
+        case .huge: 70
+        }
+    }
+}
+
 /// Scope includes the signed-in account and profile; no settings leak between accounts.
 struct HouseholdProfileSettings {
     let scope: String
@@ -19,6 +34,7 @@ struct HouseholdProfileSettings {
     var preferredPeakBitRate: Double { defaults.bool(forKey: key("dataSaver")) ? 800_000 : 0 }
     var autoPlay: Bool { defaults.object(forKey: key("autoPlay")) as? Bool ?? true }
     var playsNextEpisode: Bool { defaults.object(forKey: key("autoNext")) as? Bool ?? true }
+    var captionSize: CaptionSize { defaults.string(forKey: key("captionSize")).flatMap(CaptionSize.init) ?? .system }
     /// The language subtitles are searched in first; nil follows the app.
     var subtitleLanguage: String? {
         get { defaults.string(forKey: key("subtitleLanguage")) }

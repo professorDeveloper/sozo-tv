@@ -87,6 +87,14 @@ final class BrowseUITests: XCTestCase {
         let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasFocus == true"), object: app.buttons[third])
         XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 4), .completed, app.debugDescription)
     }
+    func testSubtitleSizeIsChosenInSettings() {
+        select("home.profile"); select("profile.settings")
+        // In a form the row has the focus, not the button in it.
+        let size = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Subtitle size' AND hasFocus == true")).firstMatch
+        for _ in 0..<20 where !size.exists { remote.press(.down); Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(size.exists, app.debugDescription)
+        screenshot("Subtitle size in settings")
+    }
     func testEpisodesAndOnlyPlayableSourceChoices() {
         select("home.featured")
         XCTAssertTrue(app.buttons["detail.episode.1"].waitForExistence(timeout: 10))
