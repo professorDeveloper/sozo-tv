@@ -209,6 +209,10 @@ for (const lang of require('../helper.js').I18n.LANGS.slice(1)) {
     await look('settings');
     const tops = await page.evaluate(() => Array.from(document.querySelectorAll('.settings .btn')).map((b) => b.getBoundingClientRect()).map((r) => [r.top, r.bottom]));
     tops.forEach(([top], i) => assert.ok(!i || top === tops[i - 1][0] || top - tops[i - 1][1] >= 12, lang + ': rows of buttons touch'));
+    await travelTo(page, fidIs('clear-history'));
+    await sleep(300);
+    assert.ok(await page.evaluate(() => Array.from(document.querySelectorAll('.settings-text')).pop().getBoundingClientRect().bottom) <= 1060, lang + ': the end of Settings can be read');
+    await look('settings-end');
     await press('source');
     await page.waitForSelector('.source-card');
     await look('sources');

@@ -30,7 +30,7 @@ npm run package
 ```
 
 This copies only the shipped files to `dist/app` and the relay service (`service/`) to `dist/service`,
-runs `ares-package --check`, and writes `dist/ipk/com.soplay.sozo.webos_<version>_all.ipk` (about 306 KB). It
+runs `ares-package --check`, and writes `dist/ipk/com.soplay.sozo.webos_<version>_all.ipk` (about 333 KB). It
 then opens the ipk and fails unless it holds exactly the shipped app and service files, byte for byte.
 `ares-package` prints a generic Node.js version notice for any package with a service; that one notice is
 allowed, because `service/` is held to ES5 by the tests.
