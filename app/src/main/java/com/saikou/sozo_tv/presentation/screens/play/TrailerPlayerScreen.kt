@@ -59,6 +59,7 @@ class TrailerPlayerScreen : Fragment() {
     private lateinit var player: ExoPlayer
     private lateinit var dataSourceFactory: DataSource.Factory
     private val args by navArgs<TrailerPlayerScreenArgs>()
+    private var playOnReturn = true
 
     @UnstableApi
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -79,7 +80,18 @@ class TrailerPlayerScreen : Fragment() {
         val mediaSource = DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(mediaItem)
         player.setMediaSource(mediaSource)
         player.prepare()
-        player.play()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::player.isInitialized && playOnReturn) player.play()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!::player.isInitialized) return
+        playOnReturn = player.playWhenReady
+        player.pause()
     }
 
     @SuppressLint("WrongConstant")
