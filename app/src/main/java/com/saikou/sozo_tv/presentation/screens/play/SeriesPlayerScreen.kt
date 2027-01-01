@@ -85,6 +85,7 @@ import com.saikou.sozo_tv.domain.player.SubtitleChoice
 import com.saikou.sozo_tv.domain.player.SubtitleMenu
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
 import com.saikou.sozo_tv.engine.player.DelayedTextRenderer
+import com.saikou.sozo_tv.engine.player.EpisodeKeysPlayer
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
 import com.saikou.sozo_tv.engine.player.PlayerMemory
 import com.saikou.sozo_tv.engine.player.ScreenAwake
@@ -1016,7 +1017,10 @@ class SeriesPlayerScreen : Fragment() {
         )
         p.addListener(playerListener)
         p.addListener(ScreenAwake(requireActivity().window))
-        mediaSession = MediaSession.Builder(ctx, p).build()
+        mediaSession = MediaSession.Builder(ctx, EpisodeKeysPlayer(p) { step ->
+            // The session outlives the screen's turn: from Home these keys belong to someone else.
+            if (viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) stepEpisode(step)
+        }).build()
         binding.pvPlayer.player = p
         trackSelector = selector
         player = p
