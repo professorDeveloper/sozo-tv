@@ -16,7 +16,7 @@ import com.saikou.sozo_tv.domain.player.HistoryIdentity
 
 @Database(
     entities = [AnimeBookmark::class, CharacterEntity::class, WatchHistoryEntity::class, ChannelsEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,6 +46,15 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         renamed.forEach { (from, to) ->
             db.execSQL("UPDATE watch_history SET session = ? WHERE session = ?", arrayOf(to, from))
         }
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE watch_history ADD COLUMN nextEpisode INTEGER")
+        db.execSQL("ALTER TABLE watch_history ADD COLUMN nextSeason INTEGER")
+        db.execSQL("ALTER TABLE watch_history ADD COLUMN nextInSeason INTEGER")
+        db.execSQL("ALTER TABLE watch_history ADD COLUMN isFinale INTEGER NOT NULL DEFAULT 0")
     }
 }
 

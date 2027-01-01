@@ -6,8 +6,8 @@ import androidx.media3.common.MimeTypes
 import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.model.hianime.MegaTrack
 import com.saikou.sozo_tv.data.repository.HistoryEpisodes
-import com.saikou.sozo_tv.domain.player.EpisodeMatch
 import com.saikou.sozo_tv.domain.player.EpisodePlace
+import com.saikou.sozo_tv.domain.player.Following
 import com.saikou.sozo_tv.parser.base.BaseParser
 import com.saikou.sozo_tv.parser.models.AudioType
 import com.saikou.sozo_tv.parser.models.Data
@@ -88,8 +88,9 @@ class ExtensionParser : BaseParser() {
         val fromIndex = (current - 1) * EPISODE_PAGE_SIZE
         val toIndex = (fromIndex + EPISODE_PAGE_SIZE).coerceAtMost(all.size)
         val slice = if (fromIndex >= all.size) emptyList() else all.subList(fromIndex, toIndex)
-        val numbers = if (server) EpisodeMatch.runNumbers(all) else null
+        val numbers = Following.numbers(p, all)
         val places = EpisodePlace.ofShow(all)
+        val following = Following.ofShow(numbers, all, places, detail.isSerial)
         val list = slice.mapIndexed { index, ep ->
             Data(
                 episode = if (ep.episode > 0) ep.episode else fromIndex + index + 1,
@@ -99,8 +100,9 @@ class ExtensionParser : BaseParser() {
                 snapshot = ep.image ?: detail.thumbnail ?: LocalData.anime404,
                 season = ep.season ?: 0,
                 serverId = p,
-                historyNumber = numbers?.get(fromIndex + index),
+                historyNumber = if (server) numbers[fromIndex + index] else null,
                 place = places?.get(fromIndex + index),
+                following = following[fromIndex + index],
             )
         }
         return EpisodeData(
@@ -175,5 +177,9 @@ class ExtensionParser : BaseParser() {
          *  caller holding an exact (provider, url) can open it directly without a search. */
         fun encodeLink(provider: String, url: String): String =
             if (provider.isEmpty()) url else "$provider$SEP$url"
+
+        /** The provider and url [encodeLink] made [link] from, or null when it names no provider. */
+        fun decodeLink(link: String): Pair<String, String>? =
+            link.substringBefore(SEP, "").takeIf { it.isNotEmpty() }?.let { it to link.substringAfter(SEP) }
     }
 }

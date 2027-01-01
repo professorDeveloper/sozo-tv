@@ -147,7 +147,7 @@ class HomeScreen : Fragment() {
                 )
             }
             LocalData.setHistoryItemClickListener {
-                if (it.isEpisode) startActivity(PlayerActivity.historyIntent(requireContext(), it))
+                if (it.row.isEpisode) startActivity(PlayerActivity.historyIntent(requireContext(), it.row, it.next))
             }
             LocalData.setonClickedListenerItemCategory {
 

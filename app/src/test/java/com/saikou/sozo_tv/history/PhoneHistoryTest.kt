@@ -13,6 +13,7 @@ import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.data.repository.WatchHistorySyncRepository
 import com.saikou.sozo_tv.domain.model.HouseholdProfile
 import com.saikou.sozo_tv.domain.player.HistoryIdentity
+import com.saikou.sozo_tv.domain.player.HistoryShelf
 import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -140,6 +141,42 @@ class PhoneHistoryTest {
         assertNull(HistoryEpisodes(tv.store) { _, _ -> seasons }.open(tv.store.rows.single().session, link))
         assertNull(HistoryEpisodes(tv.store) { _, _ -> null }.open(tv.store.rows.single().session, link))
         assertEquals(1, tv.store.rows.size)
+    }
+
+    @Test fun `the episode after a finished one is found in the title, in the order of its seasons`() = runBlocking {
+        val episodes = HistoryEpisodes(Store()) { _, _ -> seasons }
+        assertEquals(HistoryEpisodes.Opening("sv:p\u0001ref-S2E1", 1, 2), episodes.next(link, 3))
+        assertNull(episodes.next(link, 5))
+        assertNull(episodes.next("$url/without-a-source", 2))
+    }
+
+    @Test fun `a plugin's episodes are counted by their place in the list`() = runBlocking {
+        val episodes = HistoryEpisodes(Store()) { provider, page ->
+            seasons.takeIf { provider == "cs:Plugin" && page == url }
+        }
+        assertEquals(
+            HistoryEpisodes.Opening("cs:Plugin\u0001ref-S1E2", 1, 1), episodes.next("cs:Plugin\u0001$url", 2),
+        )
+    }
+
+    @Test fun `a series finished on the phone leaves Continue watching here, an episode offers the next`() {
+        val last = phone(4, "S2E2") + mapOf("positionMs" to 99000, "extra" to mapOf("finale" to true))
+        val finished = Tv(Store(), listOf(last))
+        finished.sync()
+        assertTrue(finished.store.rows.single().isFinale)
+        assertTrue(HistoryShelf.continueWatching(finished.store.rows).isEmpty())
+
+        val going = Tv(Store(), listOf(phone(3, "S2E1") + ("positionMs" to 99000)))
+        going.sync()
+        assertEquals(4, HistoryShelf.continueWatching(going.store.rows).single().next)
+    }
+
+    @Test fun `a series this TV and then the phone finished stays finished`() {
+        val tv = Tv(Store(row("ref-S2E2", 4, "S2E2")), listOf(phone(4, "S2E2") + mapOf(
+            "positionMs" to 99000, "extra" to mapOf("finale" to true),
+        )))
+        tv.sync()
+        assertTrue(tv.store.rows.single().isFinale)
     }
 
     @Test fun `a row of the phone joins the TV's row of that episode, whichever was watched last`() = runBlocking {

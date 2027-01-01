@@ -68,8 +68,7 @@ class HomeViewModel(
     private val historyFlow: Flow<HistoryHome?> = continueWatching(homeShown) {
         if (!preferenceManager.isHistoryEnabled()) flowOf(null)
         else historyRepository.observeHistory().map { rows ->
-            HistoryHome(list = HistoryShelf.titles(rows)
-                .map { HistoryHomeItem(content = it.row, place = it.place) })
+            HistoryHome(list = HistoryShelf.continueWatching(rows).map { HistoryHomeItem(card = it) })
         }.flowOn(Dispatchers.Default)
     }
 

@@ -1,6 +1,7 @@
 package com.saikou.sozo_tv.parser.models
 
 import com.saikou.sozo_tv.domain.player.EpisodePlace
+import com.saikou.sozo_tv.domain.player.Following
 
 data class EpisodeData(
     val current_page: Int?,
@@ -62,4 +63,5 @@ data class Data(
     val historyNumber: Int? = null,
     /** Set only when the show has several seasons. Worked out from the whole list, not one page. */
     val place: EpisodePlace? = null,
+    val following: Following? = null,
 )

@@ -2,7 +2,7 @@ package com.saikou.sozo_tv.utils
 
 import android.content.Context
 import com.saikou.sozo_tv.R
-import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
+import com.saikou.sozo_tv.domain.player.HistoryCard
 import com.saikou.sozo_tv.data.local.pref.PreferenceManager
 import com.saikou.sozo_tv.data.model.Channel
 import com.saikou.sozo_tv.data.model.SectionItem
@@ -27,8 +27,8 @@ object LocalData {
      * share one re-claim it in onResume, so whichever is actually on screen is
      * the one that hears about it.
      */
-    var historyItemClickListenerr: ((WatchHistoryEntity) -> Unit)? = null
-    fun setHistoryItemClickListener(listener: (WatchHistoryEntity) -> Unit) {
+    var historyItemClickListenerr: ((HistoryCard) -> Unit)? = null
+    fun setHistoryItemClickListener(listener: (HistoryCard) -> Unit) {
         historyItemClickListenerr = listener
     }
 

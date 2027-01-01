@@ -42,7 +42,6 @@ import com.saikou.sozo_tv.domain.model.CategoryGenre
 import com.saikou.sozo_tv.domain.model.CategoryGenreItem
 import com.saikou.sozo_tv.domain.model.HistoryHome
 import com.saikou.sozo_tv.domain.model.HistoryHomeItem
-import com.saikou.sozo_tv.domain.player.HistoryCard
 import com.saikou.sozo_tv.domain.player.HistoryShelf
 import com.saikou.sozo_tv.presentation.screens.home.vh.ViewHolderFactory
 import com.saikou.sozo_tv.utils.LocalData
@@ -410,21 +409,21 @@ class HomeAdapter :
         RecyclerView.ViewHolder(binding.root) {
         fun onBind(item: HistoryHomeItem) {
             binding.apply {
-                val getLocalEp = item.content
+                val getLocalEp = item.card.row
                 topContainer.text = getLocalEp.mediaName.ifBlank { getLocalEp.title }
                 topContainer.scrollWhen(root.isFocused)
                 val total = getLocalEp.totalDuration.toInt()
-                progressBar.isVisible = total > 0
+                progressBar.isVisible = total > 0 && item.card.next == null
                 if (total > 0) {
                     progressBar.max = total
                     progressBar.progress = getLocalEp.lastPosition.toInt().coerceIn(0, total)
                 }
-                val meta = HistoryCard(getLocalEp, item.place).metaText(root.context)
+                val meta = item.card.metaText(root.context)
                 country.text = meta
                 country.isVisible = meta.isNotEmpty()
                 binding.root.applyTvFocusScale { _, focused -> topContainer.scrollWhen(focused) }
                 binding.root.setOnClickListener {
-                    LocalData.historyItemClickListenerr?.invoke(getLocalEp)
+                    LocalData.historyItemClickListenerr?.invoke(item.card)
                 }
                 itemImg.loadImage(getLocalEp.image)
 
@@ -541,7 +540,7 @@ class HomeAdapter :
                     }
 
                     oldItem is HistoryHomeItem && newItem is HistoryHomeItem -> {
-                        HistoryShelf.titleKey(oldItem.content) == HistoryShelf.titleKey(newItem.content)
+                        HistoryShelf.titleKey(oldItem.card.row) == HistoryShelf.titleKey(newItem.card.row)
                     }
 
                     oldItem is ViewAllData && newItem is ViewAllData -> {
