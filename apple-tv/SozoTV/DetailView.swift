@@ -92,8 +92,8 @@ struct DetailView: View {
                                     HStack(spacing: 18) {
                                         ForEach(seasons, id: \.self) { season in
                                             Button { selectedSeason = season } label: {
-                                                HStack { Text(season == 0 ? "Specials" : "Season \(season)"); if selectedSeason == season { Image(systemName: "checkmark") } }.padding(18)
-                                            }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.season.\(season)")
+                                                HStack { Text(season == 0 ? "Specials" : "Season \(season)"); if selectedSeason == season { Image(systemName: "checkmark").accessibilityHidden(true) } }.padding(18)
+                                            }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.season.\(season)").accessibilityAddTraits(selectedSeason == season ? [.isSelected] : [])
                                         }
                                         if episodeList.contains(where: { EpisodeCatalog.season(of: $0) == nil }) {
                                             Button { selectedSeason = nil } label: { Text("Other episodes").padding(18) }.buttonStyle(SozoProfileButtonStyle()).accessibilityIdentifier("detail.season.other")
