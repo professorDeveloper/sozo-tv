@@ -337,12 +337,17 @@ final class PlaybackUITests: XCTestCase {
         forward(past: 38)
         let countdown = app.staticTexts["player.next"]
         XCTAssertTrue(countdown.waitForExistence(timeout: 12), app.debugDescription)
-        // A first press may only put the controls away. Waiting for them to go by themselves
-        // takes as long as the countdown on a slow machine.
-        XCUIRemote.shared.press(.menu)
-        if !countdown.waitForNonExistence(timeout: 2) { XCUIRemote.shared.press(.menu) }
-        XCTAssertTrue(countdown.waitForNonExistence(timeout: 3), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["player.position"].exists, "Taking the countdown away must not close the player")
+        // The first presses may go to the menu that is still closing and to the controls. One of
+        // them has to reach the countdown, and none may close the player.
+        for _ in 0..<3 where countdown.exists {
+            XCUIRemote.shared.press(.menu)
+            _ = countdown.waitForNonExistence(timeout: 1)
+        }
+        XCTAssertFalse(countdown.exists, app.debugDescription)
+        let position = app.staticTexts["player.position"]
+        XCTAssertTrue(position.exists, "Taking the countdown away must not close the player")
+        XCTAssertFalse(app.staticTexts["Loading the next episode…"].exists, "The countdown ran out")
+        XCTAssertGreaterThan(Int(position.label) ?? 0, 38, "The next episode must not start")
     }
 
     func testSearchedSubtitlesPlayAndComeBackOnTheNextEpisode() throws {
