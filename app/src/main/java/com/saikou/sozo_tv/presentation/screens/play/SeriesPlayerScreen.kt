@@ -85,6 +85,7 @@ import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.player.SubtitleChoice
 import com.saikou.sozo_tv.domain.player.SubtitleMenu
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
+import com.saikou.sozo_tv.domain.player.followedBy
 import com.saikou.sozo_tv.engine.player.DelayedTextRenderer
 import com.saikou.sozo_tv.engine.player.EpisodeKeysPlayer
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
@@ -2172,7 +2173,8 @@ class SeriesPlayerScreen : Fragment() {
 
     private fun persistProgress() {
         if (switchingEpisode) return
-        val entity = historyEntity() ?: return
+        val entity = historyEntity()
+            ?.followedBy(episodeList.getOrNull(model.currentEpIndex)?.following) ?: return
         model.persistHistory(entity)
         model.getWatchedHistoryEntity = entity
         savePace.saved(entity.lastPosition, SystemClock.elapsedRealtime())

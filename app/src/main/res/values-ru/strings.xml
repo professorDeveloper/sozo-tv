@@ -297,7 +297,7 @@
     <string name="search_query">Поисковый запрос</string>
     <string name="remove_search">Удалить запрос</string>
     <string name="this_source">Этот источник</string>
-    <string name="search_anime">Поиск аниме...</string>
+    <string name="search_results_for">Результаты по запросу «%1$s»</string>
     <string name="title">Название</string>
     <string name="by_country_2">По стране</string>
     <string name="by_category_2">По категории</string>
@@ -328,6 +328,7 @@
     <string name="login_not_connected">Страница входа ещё не подключена</string>
     <string name="update_available">Доступно обновление</string>
     <string name="update_downloading">Загрузка…</string>
+    <string name="update_waiting">Ожидание сети…</string>
     <string name="update_download_complete">Загрузка завершена!</string>
     <string name="update_install_now">Установить</string>
     <string name="update_download_failed">Загрузка не удалась</string>
@@ -631,4 +632,13 @@
     <string name="account_signed_in">Вход выполнен</string>
     <string name="row_popular">Популярное</string>
     <string name="row_latest">Новое</string>
+    <string name="state_ongoing">Выходит</string>
+    <string name="state_completed">Завершено</string>
+    <string name="state_licensed">Лицензировано</string>
+    <string name="state_finished">Показ окончен</string>
+    <string name="state_cancelled">Отменено</string>
+    <string name="state_hiatus">Перерыв в выпуске</string>
+    <string name="voice_subtitled">С субтитрами</string>
+    <string name="voice_dubbed">В озвучке</string>
+    <string name="voice_other">Другая версия</string>
 </resources>

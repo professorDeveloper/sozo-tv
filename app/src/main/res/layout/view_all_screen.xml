@@ -91,17 +91,15 @@
         app:layout_constraintTop_toBottomOf="@id/toolbarBg" />
 
 
-    <TextView
-        android:id="@+id/errorTv"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textColor="#FF5555"
-        android:textSize="@dimen/tv_text_body"
+    <include
+        android:id="@+id/placeHolder"
+        layout="@layout/bookmark_place_holder"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/toolbarBg"
-        tools:text="Xatolik yuz berdi" />
+        app:layout_constraintTop_toBottomOf="@id/toolbarBg" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

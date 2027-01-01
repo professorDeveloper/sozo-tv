@@ -1,14 +1,12 @@
 package com.saikou.sozo_tv.presentation.viewmodel
 
-import android.annotation.SuppressLint
 import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
@@ -17,14 +15,18 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.domain.update.DownloadStage
+import com.saikou.sozo_tv.domain.update.UpdateDownload
+import com.saikou.sozo_tv.domain.update.UpdateDownloads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
-class UpdateViewModel : ViewModel() {
+class UpdateViewModel(private val downloads: UpdateDownloads) : ViewModel() {
 
     sealed class UiState {
         object Idle : UiState()
@@ -34,7 +36,11 @@ class UpdateViewModel : ViewModel() {
          */
         data class Downloading(val progress1000: Int) : UiState()
 
-        object DownloadComplete : UiState()
+        /** No network, or the server went silent: the system goes on by itself when it can. */
+        object Waiting : UiState()
+
+        /** [justNow]: while the viewer waited for it, so the installer may open by itself. */
+        data class DownloadComplete(val justNow: Boolean) : UiState()
         data class DownloadFailed(@StringRes val words: Int) : UiState()
     }
 
@@ -50,60 +56,30 @@ class UpdateViewModel : ViewModel() {
     private val _installEvent = MutableLiveData<InstallEvent>()
     val installEvent: LiveData<InstallEvent> = _installEvent
 
-    /**
-     * progress = 0..1000
-     */
-    private val _downloadProgress = MutableLiveData<Int>()
-    val downloadProgress: LiveData<Int> = _downloadProgress
-
     private var downloadId = -1L
     private var downloadManager: DownloadManager? = null
     private var progressJob: Job? = null
     private var lastApkFile: File? = null
-    private var isDownloadCompleted = false
 
-    private val onDownloadComplete = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context, intent: Intent) {
-            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-            if (id == downloadId && !isDownloadCompleted) {
-                Log.d("UpdateVM", "Download complete broadcast received for ID: $id")
-                checkDownloadStatus()
-            }
+    /** Picks up the download of [version] where an earlier visit left it: running, or ready to install. */
+    fun resume(context: Context, version: Long) {
+        val saved = downloads.of(version) ?: return
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        downloadManager = manager
+        downloadId = saved.id
+        lastApkFile = File(saved.path)
+        when (read(manager, pendingMs = 0).stage) {
+            DownloadStage.DONE -> _uiState.value = UiState.DownloadComplete(justNow = false)
+            DownloadStage.FAILED -> downloads.forget()
+            else -> trackProgress()
         }
-    }
-
-    @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    fun registerReceiver(ctx: Context) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ctx.registerReceiver(
-                    onDownloadComplete,
-                    IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                    Context.RECEIVER_NOT_EXPORTED
-                )
-            } else {
-                ctx.registerReceiver(
-                    onDownloadComplete,
-                    IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-                )
-            }
-            Log.d("UpdateVM", "Broadcast receiver registered")
-        } catch (e: Exception) {
-            Log.e("UpdateVM", "Failed to register receiver", e)
-        }
-    }
-
-    fun unregisterReceiver(ctx: Context) {
-        runCatching { ctx.unregisterReceiver(onDownloadComplete) }
-            .onSuccess { Log.d("UpdateVM", "Broadcast receiver unregistered") }
-            .onFailure { Log.e("UpdateVM", "Failed to unregister receiver", it) }
     }
 
     /**
      * ✅ SAFE destination for TV + Phone:
      * context.getExternalFilesDir(DOWNLOADS)/SozoTV/<file>.apk
      */
-    fun startDownload(context: Context, apkUrl: String) {
+    fun startDownload(context: Context, apkUrl: String, version: Long) {
         Log.d("UpdateVM", "Starting download from: $apkUrl")
 
         // The build we are about to install replaces this app, so it must not arrive over a
@@ -114,12 +90,13 @@ class UpdateViewModel : ViewModel() {
         }
 
         _uiState.value = UiState.Downloading(0)
-        _downloadProgress.value = 0
-        isDownloadCompleted = false
+        progressJob?.cancel()
 
         try {
             downloadManager =
                 context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            downloads.last()?.let { downloadManager!!.remove(it.id) }
+            downloads.forget()
 
             val timestamp = System.currentTimeMillis()
             val apkFileName = "sozo_tv_update_$timestamp.apk"
@@ -167,6 +144,7 @@ class UpdateViewModel : ViewModel() {
             }
 
             downloadId = downloadManager!!.enqueue(req)
+            downloads.keep(UpdateDownload(downloadId, version, apkFile.path))
             Log.d("UpdateVM", "Download started with ID: $downloadId")
             trackProgress()
 
@@ -176,81 +154,47 @@ class UpdateViewModel : ViewModel() {
         }
     }
 
-    @SuppressLint("Range")
-    private fun trackProgress() {
-        progressJob?.cancel()
-        progressJob = viewModelScope.launch(Dispatchers.IO) {
-            var shouldContinue = true
+    private class Reading(val stage: DownloadStage, val status: Int?, val progress1000: Int, val reason: Int)
 
-            while (isActive && shouldContinue) {
-                val cursor = downloadManager?.query(
-                    DownloadManager.Query().setFilterById(downloadId)
-                )
-
-                cursor?.use { c ->
-                    if (!c.moveToFirst()) {
-                        delay(800)
-                        return@use
-                    }
-
-                    val status = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_STATUS))
-
-                    when (status) {
-                        DownloadManager.STATUS_RUNNING -> {
-                            val done =
-                                c.getLong(c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                            val total =
-                                c.getLong(c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-
-                            val progress1000 =
-                                if (total > 0) ((done * 1000L) / total).toInt() else 0
-
-                            _downloadProgress.postValue(progress1000.coerceIn(0, 1000))
-                            _uiState.postValue(UiState.Downloading(progress1000.coerceIn(0, 1000)))
-
-                            delay(if (progress1000 >= 940) 300 else 600)
-                        }
-
-                        DownloadManager.STATUS_SUCCESSFUL -> {
-                            _downloadProgress.postValue(1000)
-                            _uiState.postValue(UiState.DownloadComplete)
-                            isDownloadCompleted = true
-                            shouldContinue = false
-                        }
-
-                        DownloadManager.STATUS_FAILED -> {
-                            val reason = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_REASON))
-                            Log.e("UpdateVM", "Download failed, reason $reason")
-                            _uiState.postValue(UiState.DownloadFailed(failureWords(reason)))
-                            shouldContinue = false
-                        }
-
-                        DownloadManager.STATUS_PENDING -> delay(800)
-                        DownloadManager.STATUS_PAUSED -> delay(1200)
-                    }
-                } ?: delay(800)
-            }
+    private fun read(manager: DownloadManager, pendingMs: Long): Reading =
+        runCatching { manager.query(DownloadManager.Query().setFilterById(downloadId)) }.getOrNull().use { c ->
+            if (c == null || !c.moveToFirst()) return Reading(DownloadStage.FAILED, null, 0, 0)
+            fun long(column: String) = c.getLong(c.getColumnIndexOrThrow(column))
+            val status = long(DownloadManager.COLUMN_STATUS).toInt()
+            val done = long(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val total = long(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            Reading(
+                stage = DownloadStage.of(status, pendingMs, total, lastApkFile?.length() ?: 0),
+                status = status,
+                progress1000 = if (total > 0) ((done * 1000L) / total).toInt().coerceIn(0, 1000) else 0,
+                reason = long(DownloadManager.COLUMN_REASON).toInt(),
+            )
         }
-    }
 
-    @SuppressLint("Range")
-    private fun checkDownloadStatus() {
-        val cursor = downloadManager?.query(DownloadManager.Query().setFilterById(downloadId))
-        cursor?.use { c ->
-            if (c.moveToFirst()) {
-                when (c.getInt(c.getColumnIndex(DownloadManager.COLUMN_STATUS))) {
-                    DownloadManager.STATUS_SUCCESSFUL -> {
-                        _downloadProgress.postValue(1000)
-                        _uiState.postValue(UiState.DownloadComplete)
-                        isDownloadCompleted = true
-                    }
-
-                    DownloadManager.STATUS_FAILED -> {
-                        val reason = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_REASON))
-                        _uiState.postValue(UiState.DownloadFailed(failureWords(reason)))
-                        isDownloadCompleted = true
+    private fun trackProgress() {
+        val manager = downloadManager ?: return
+        progressJob?.cancel()
+        progressJob = viewModelScope.launch {
+            var pendingSince: Long? = null
+            var shown: UiState? = null
+            while (isActive) {
+                val now = SystemClock.elapsedRealtime()
+                val reading = withContext(Dispatchers.IO) { read(manager, now - (pendingSince ?: now)) }
+                pendingSince = if (reading.status == DownloadManager.STATUS_PENDING) pendingSince ?: now else null
+                val state = when (reading.stage) {
+                    DownloadStage.RUNNING -> UiState.Downloading(reading.progress1000)
+                    DownloadStage.WAITING -> UiState.Waiting
+                    DownloadStage.DONE -> UiState.DownloadComplete(justNow = true)
+                    DownloadStage.FAILED -> {
+                        Log.e("UpdateVM", "Download failed, reason ${reading.reason}")
+                        UiState.DownloadFailed(failureWords(reading.reason))
                     }
                 }
+                // Said once: every state moves the focus to the button it is about.
+                if (state != shown) _uiState.value = state
+                shown = state
+                if (reading.stage == DownloadStage.DONE || reading.stage == DownloadStage.FAILED) return@launch
+                delay(if (reading.stage == DownloadStage.RUNNING) 600 else 1200)
             }
         }
     }
@@ -279,7 +223,7 @@ class UpdateViewModel : ViewModel() {
 
             val apkFile = getDownloadedFile()
             if (apkFile == null) {
-                triggerInstallEvent(InstallEvent.Error(R.string.update_error_file_gone))
+                startOver(R.string.update_error_file_gone)
                 return
             }
 
@@ -290,7 +234,7 @@ class UpdateViewModel : ViewModel() {
             }.getOrNull()
             if (archivePackage != context.packageName) {
                 runCatching { apkFile.delete() }
-                triggerInstallEvent(InstallEvent.Error(R.string.update_error_wrong_file))
+                startOver(R.string.update_error_wrong_file)
                 return
             }
 
@@ -318,6 +262,12 @@ class UpdateViewModel : ViewModel() {
         }
     }
 
+    /** There is nothing left to install, so the button has to download again. */
+    private fun startOver(@StringRes words: Int) {
+        downloads.forget()
+        _uiState.value = UiState.DownloadFailed(words)
+    }
+
     fun triggerInstallEvent(event: InstallEvent) {
         _installEvent.postValue(event)
     }
@@ -326,9 +276,7 @@ class UpdateViewModel : ViewModel() {
         progressJob?.cancel()
         downloadManager = null
         lastApkFile = null
-        isDownloadCompleted = false
         _uiState.value = UiState.Idle
-        _downloadProgress.value = 0
     }
 
     override fun onCleared() {

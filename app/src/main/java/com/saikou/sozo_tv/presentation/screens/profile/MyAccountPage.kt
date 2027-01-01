@@ -24,6 +24,7 @@ import com.saikou.sozo_tv.data.model.SeasonalTheme
 import com.saikou.sozo_tv.databinding.MyAccountPageBinding
 import com.saikou.sozo_tv.presentation.screens.play.SubtitleLook
 import com.saikou.sozo_tv.presentation.viewmodel.SettingsViewModel
+import com.saikou.sozo_tv.utils.currentCode
 import com.saikou.sozo_tv.utils.gone
 import com.saikou.sozo_tv.utils.loadImage
 import com.saikou.sozo_tv.utils.visible
@@ -341,9 +342,11 @@ class MyAccountPage : Fragment() {
         val container = binding.languageChips
         container.removeAllViews()
 
-        val current = AppCompatDelegate.getApplicationLocales()
-            .takeIf { !it.isEmpty }?.get(0)?.language
-            ?: resources.configuration.locales[0].language
+        val current = currentCode(
+            AppCompatDelegate.getApplicationLocales()
+                .takeIf { !it.isEmpty }?.get(0)?.language
+                ?: resources.configuration.locales[0].language
+        )
 
         SUPPORTED_LOCALES.forEach { (tag, nativeName) ->
             val chip = TvOptionChipView(requireContext()).apply {

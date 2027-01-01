@@ -24,6 +24,7 @@ import com.saikou.sozo_tv.engine.player.*
 import com.saikou.sozo_tv.engine.torrent.TorrentEngine
 import com.saikou.sozo_tv.presentation.screens.play.trackWords
 import com.saikou.sozo_tv.utils.AppFailure
+import com.saikou.sozo_tv.utils.givenName
 import com.saikou.sozo_tv.utils.humanError
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
@@ -262,7 +263,7 @@ class WatchPartyActivity : AppCompatActivity() {
         resolveJob?.cancel(); val stamp = ++generation
         resolveJob = lifecycleScope.launch {
             try {
-                status.text = getString(R.string.party_opening, source.quality)
+                status.text = getString(R.string.party_opening, givenName(source.quality))
                 torrentHash?.let { torrent.drop(it) }; torrentHash = null
                 var url = source.videoUrl
                 var headers = media?.headers.orEmpty() + source.headers
@@ -290,7 +291,7 @@ class WatchPartyActivity : AppCompatActivity() {
                     val subMime = when (sub.file.substringBefore('?').substringAfterLast('.').lowercase()) {
                         "srt" -> MimeTypes.APPLICATION_SUBRIP; "ass", "ssa" -> MimeTypes.TEXT_SSA; else -> MimeTypes.TEXT_VTT
                     }
-                    MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subUrl)).setMimeType(subMime).setLabel(sub.label)
+                    MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subUrl)).setMimeType(subMime).setLabel(givenName(sub.label))
                         .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0).build()
                 }
                 val item = StreamDrm.configure(MediaItem.Builder().setUri(url).setMimeType(mime).setSubtitleConfigurations(subtitles), source.drm).build()
@@ -301,7 +302,7 @@ class WatchPartyActivity : AppCompatActivity() {
                 }
                 player.setMediaSource(if (audio.isEmpty()) video else androidx.media3.exoplayer.source.MergingMediaSource(true, video, *audio.toTypedArray()))
                 player.prepare(); applyPlayback()
-                status.text = "${room.optJSONObject("content")?.optString("title").orEmpty()} · ${source.quality}"
+                status.text = "${room.optJSONObject("content")?.optString("title").orEmpty()} · ${givenName(source.quality)}"
             } catch (c: CancellationException) { throw c }
             catch (e: Exception) {
                 if (sourceIndex + 1 < sources.size) { sourceIndex++; prepareSource() }

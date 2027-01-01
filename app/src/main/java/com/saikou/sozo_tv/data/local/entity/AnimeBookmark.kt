@@ -76,4 +76,10 @@ data class WatchHistoryEntity(
     val episodeNumber: Int? = null,
     /** What the source calls the episode, unlike [title], which is worded for this TV. */
     val episodeLabel: String? = null,
+    /** The episode after this one, where the source has one: its number, and where that stands. */
+    val nextEpisode: Int? = null,
+    val nextSeason: Int? = null,
+    val nextInSeason: Int? = null,
+    /** The last episode there was when it was watched: finishing it finishes the series. */
+    val isFinale: Boolean = false,
 )

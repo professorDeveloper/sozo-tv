@@ -38,7 +38,7 @@ class SearchRepositoryImpl(
             SearchSourceLeg(
                 providerId = leg.provider.id,
                 providerName = leg.provider.name,
-                items = leg.items.map { it.toSearchModel() },
+                items = leg.items.map { it.toSearchModel().copy(source = leg.provider.name.ifBlank { null }) },
                 status = leg.status,
             )
         }

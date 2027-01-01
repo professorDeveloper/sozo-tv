@@ -4,12 +4,18 @@ import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.parser.models.Data
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 
-/** A watched entry and where it stands in its show; [place] is null for a film. */
-data class HistoryCard(val row: WatchHistoryEntity, val place: EpisodePlace?)
+/**
+ * A watched entry and where it stands in its show; [place] is null for a film. [next] is set when
+ * the episode is over: the number of the one to play instead, which [place] is about then.
+ */
+data class HistoryCard(val row: WatchHistoryEntity, val place: EpisodePlace?, val next: Int? = null)
 
 /** What the history rows look like to a viewer: which show, which episode of it. */
 object HistoryShelf {
     private const val SEPARATOR = '\u0001'
+    private const val OVER = 0.95
+    private const val LONG_MS = 10 * 60_000L
+    private const val CREDITS_MS = 100_000L
     private val NUMBER = Regex("""\d{1,5}""")
 
     /** Every row, newest first. */
@@ -25,6 +31,33 @@ object HistoryShelf {
 
     /** One card per title: the episode watched last. */
     fun titles(rows: List<WatchHistoryEntity>): List<HistoryCard> = all(rows).distinctBy { titleKey(it.row) }
+
+    /**
+     * What Continue Watching offers: a finished episode gives way to the one after it, a finished
+     * film or series is gone. The phone has this rule in continue_watching.dart; the two have to
+     * stay alike, or the same account goes on with different episodes.
+     */
+    fun continueWatching(rows: List<WatchHistoryEntity>): List<HistoryCard> = titles(rows).mapNotNull(::offer)
+
+    private fun offer(card: HistoryCard): HistoryCard? {
+        val row = card.row
+        // Rows from before isSeries was kept call everything a film; their place tells.
+        if (!row.isSeries && card.place == null) return card.takeIf { watched(row) < OVER }
+        val number = row.episodeNumber ?: row.listPosition() ?: return card
+        if (!isOver(row)) return card
+        row.nextEpisode?.let { return card.copy(place = EpisodePlace(row.nextSeason, row.nextInSeason ?: it), next = it) }
+        if (row.isFinale) return null
+        val shown = card.place?.takeIf { it.season == null }?.episode ?: number
+        return card.copy(place = EpisodePlace(null, shown + 1), next = number + 1)
+    }
+
+    /** Whether all that is left of an episode is its credits. */
+    fun isOver(row: WatchHistoryEntity): Boolean =
+        watched(row) >= OVER ||
+            (row.totalDuration >= LONG_MS && row.totalDuration - row.lastPosition <= CREDITS_MS)
+
+    private fun watched(row: WatchHistoryEntity): Double =
+        if (row.totalDuration > 0) row.lastPosition.toDouble() / row.totalDuration else 0.0
 
     /** An Aniyomi source saved without its name leaves only a numeric id, which tells a viewer nothing. */
     fun sourceName(row: WatchHistoryEntity): String? =
@@ -62,4 +95,13 @@ object HistoryShelf {
         if (tail.none(Char::isLetter)) return emptyList()
         return NUMBER.findAll(tail).map { it.value.toInt() }.toList()
     }
+}
+
+/**
+ * 1-based place in the whole series. [WatchHistoryEntity.epIndex] is relative to its 100-episode
+ * part, so episode 1 and episode 101 would count as one.
+ */
+internal fun WatchHistoryEntity.listPosition(): Int? {
+    if (epIndex < 0) return null
+    return ((page ?: 1).coerceAtLeast(1) - 1) * ExtensionParser.EPISODE_PAGE_SIZE + epIndex + 1
 }

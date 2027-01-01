@@ -58,6 +58,9 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
     private val genreLists = SharedFetch<List<ExtGenre>>(installScope) { it.isNotEmpty() }
     private val recentDetails = RecentDetails()
 
+    /** Applied to what [load] returns, so every screen sees the same list of a title. */
+    val voices by lazy { EpisodeVoices(appContext.getSharedPreferences("episode_voices", Context.MODE_PRIVATE)) }
+
     @Volatile private var defaultsInstall: Deferred<Unit>? = null
 
     fun getActiveGroup(): String = prefs.getString(KEY_GROUP, ExtGroup.ANIYOMI) ?: ExtGroup.ANIYOMI
@@ -403,11 +406,14 @@ class ExtensionEngine(private val appContext: Context = MyApp.context) {
             .filter { seen.add("${it.provider}|${it.contentUrl}") }
     }
 
+    suspend fun load(provider: String, url: String): ExtDetail? =
+        loadWhole(provider, url)?.let { voices.applyTo(it, provider, url) }
+
     /**
      * Bounded like home() and searchOne(), which this was the only catalog call not to be. A
      * dead host held the detail screen on its spinner until the user gave up on it.
      */
-    suspend fun load(provider: String, url: String): ExtDetail? = withContext(Dispatchers.IO) {
+    private suspend fun loadWhole(provider: String, url: String): ExtDetail? = withContext(Dispatchers.IO) {
         recentDetails.get(provider, url)?.let { return@withContext it }
         val started = System.currentTimeMillis()
         val detail = withTimeoutOrNull(DETAIL_TIMEOUT_MS) {

@@ -297,7 +297,7 @@
     <string name="search_query">Qidiruv so‘rovi</string>
     <string name="remove_search">Qidiruvni o‘chirish</string>
     <string name="this_source">Shu manba</string>
-    <string name="search_anime">Anime qidirish...</string>
+    <string name="search_results_for">“%1$s” bo‘yicha natijalar</string>
     <string name="title">Sarlavha</string>
     <string name="by_country_2">Davlat bo‘yicha</string>
     <string name="by_category_2">Turkum bo‘yicha</string>
@@ -328,6 +328,7 @@
     <string name="login_not_connected">Kirish sahifasi hali ulanmagan</string>
     <string name="update_available">Yangilanish mavjud</string>
     <string name="update_downloading">Yuklab olinmoqda…</string>
+    <string name="update_waiting">Tarmoq kutilmoqda…</string>
     <string name="update_download_complete">Yuklab olindi!</string>
     <string name="update_install_now">Hozir o‘rnatish</string>
     <string name="update_download_failed">Yuklab olinmadi</string>
@@ -617,4 +618,13 @@
     <string name="account_signed_in">Hisobga kirilgan</string>
     <string name="row_popular">Mashhur</string>
     <string name="row_latest">So‘nggi</string>
+    <string name="state_ongoing">Davom etmoqda</string>
+    <string name="state_completed">Yakunlangan</string>
+    <string name="state_licensed">Litsenziyalangan</string>
+    <string name="state_finished">Namoyishi tugagan</string>
+    <string name="state_cancelled">Bekor qilingan</string>
+    <string name="state_hiatus">Tanaffusda</string>
+    <string name="voice_subtitled">Subtitrli</string>
+    <string name="voice_dubbed">Dublyaj</string>
+    <string name="voice_other">Boshqa variant</string>
 </resources>

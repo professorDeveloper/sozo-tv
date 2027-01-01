@@ -6,6 +6,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.saikou.sozo_tv.utils.TV_FOCUS_SCALE_ROW
 import com.saikou.sozo_tv.utils.applyTvFocusScale
+import com.saikou.sozo_tv.utils.givenName
 import com.saikou.sozo_tv.databinding.ItemVideoQualityBinding
 import com.saikou.sozo_tv.parser.models.VideoOption
 
@@ -20,11 +21,10 @@ class VideoOptionsAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(videoOption: VideoOption, position: Int) = with(binding) {
-            tvResolution.text = videoOption.resolution
-            tvAudioType.text = videoOption.audioType.name
+            tvResolution.text = root.context.givenName(videoOption.resolution)
             tvFansub.text = videoOption.fansub
             tvFansub.isVisible = videoOption.fansub.isNotBlank()
-            tvQuality.text = videoOption.quality
+            tvQuality.text = root.context.givenName(videoOption.quality)
             tvQuality.isVisible = videoOption.quality.isNotBlank()
             tvMetaSeparator.isVisible =
                 videoOption.fansub.isNotBlank() && videoOption.quality.isNotBlank()

@@ -2,13 +2,12 @@ package com.saikou.sozo_tv.utils
 
 import android.content.Context
 import com.saikou.sozo_tv.R
-import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
+import com.saikou.sozo_tv.domain.player.HistoryCard
 import com.saikou.sozo_tv.data.local.pref.PreferenceManager
 import com.saikou.sozo_tv.data.model.Channel
 import com.saikou.sozo_tv.data.model.SectionItem
 import com.saikou.sozo_tv.data.model.ViewAllData
 import com.saikou.sozo_tv.domain.model.BannerItem
-import com.saikou.sozo_tv.domain.model.Cast
 import com.saikou.sozo_tv.domain.model.CategoryDetails
 import com.saikou.sozo_tv.domain.model.ChannelResponseItem
 import com.saikou.sozo_tv.domain.model.GenreTmdbModel
@@ -28,8 +27,8 @@ object LocalData {
      * share one re-claim it in onResume, so whichever is actually on screen is
      * the one that hears about it.
      */
-    var historyItemClickListenerr: ((WatchHistoryEntity) -> Unit)? = null
-    fun setHistoryItemClickListener(listener: (WatchHistoryEntity) -> Unit) {
+    var historyItemClickListenerr: ((HistoryCard) -> Unit)? = null
+    fun setHistoryItemClickListener(listener: (HistoryCard) -> Unit) {
         historyItemClickListenerr = listener
     }
 
@@ -263,9 +262,7 @@ object LocalData {
         listenerItemBanner = listener
     }
 
-    val recommendedMovies: MutableList<MainModel> = mutableListOf()
     val recommendedMoviesCast: MutableList<MainModel> = mutableListOf()
-    val castList: MutableList<Cast> = mutableListOf()
     var focusChangedListenerPlayerg: ((MainModel) -> Unit)? = null
 
     fun setFocusChangedListenerPlayer(listener: (MainModel) -> Unit) {

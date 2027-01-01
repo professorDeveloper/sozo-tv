@@ -98,6 +98,9 @@ data class ExtEpisode(
     val runtime: String?,
 )
 
+/** One of the episode lists of a title that has several: "sub", "dub" or "other". */
+data class ExtVoice(val key: String, val episodes: List<ExtEpisode>)
+
 data class ExtDetail(
     val provider: String,
     val contentUrl: String,
@@ -122,6 +125,9 @@ data class ExtDetail(
     val playableReason: String? = null,
     /** Set when the title loaded but the call for its episodes failed. */
     val episodesError: Exception? = null,
+    /** Empty for a title with a single episode list; [voice] says which of them [episodes] is. */
+    val voices: List<ExtVoice> = emptyList(),
+    val voice: String? = null,
 )
 
 data class ExtVideoSource(
@@ -324,19 +330,11 @@ internal object ExtParser {
             val c = castArr.optJSONObject(i) ?: return@mapNotNull null
             ExtCast(c.optString("name"), c.strOrNull("image"), c.strOrNull("character"))
         }
-        val epsArr = o.optJSONArray("episodes")
-        val eps = if (epsArr == null) emptyList() else (0 until epsArr.length()).mapNotNull { i ->
-            val e = epsArr.optJSONObject(i) ?: return@mapNotNull null
-            ExtEpisode(
-                episode = e.optInt("episode", i + 1),
-                label = e.optString("label").ifEmpty { "Episode ${e.optInt("episode", i + 1)}" },
-                mediaRef = e.optString("mediaRef"),
-                image = e.strOrNull("image"),
-                season = e.intOrNull("season"),
-                overview = e.strOrNull("overview"),
-                airdate = e.strOrNull("airdate"),
-                runtime = e.strOrNull("runtime"),
-            )
+        val eps = episodes(o.optJSONArray("episodes"))
+        val voicesArr = o.optJSONArray("voices")
+        val voices = if (voicesArr == null) emptyList() else (0 until voicesArr.length()).mapNotNull { i ->
+            val v = voicesArr.optJSONObject(i) ?: return@mapNotNull null
+            ExtVoice(v.optString("key"), episodes(v.optJSONArray("episodes")))
         }
         return ExtDetail(
             provider = o.optString("provider"),
@@ -362,8 +360,25 @@ internal object ExtParser {
             episodesError = o.optJSONObject("episodesError")?.let {
                 ApisozoException(it.intOrNull("status"), it.strOrNull("code"), it.optString("message"))
             },
+            voices = voices,
+            voice = o.strOrNull("voice"),
         )
     }
+
+    private fun episodes(arr: JSONArray?): List<ExtEpisode> =
+        if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+            val e = arr.optJSONObject(i) ?: return@mapNotNull null
+            ExtEpisode(
+                episode = e.optInt("episode", i + 1),
+                label = e.optString("label").ifEmpty { "Episode ${e.optInt("episode", i + 1)}" },
+                mediaRef = e.optString("mediaRef"),
+                image = e.strOrNull("image"),
+                season = e.intOrNull("season"),
+                overview = e.strOrNull("overview"),
+                airdate = e.strOrNull("airdate"),
+                runtime = e.strOrNull("runtime"),
+            )
+        }
 
     fun media(json: String): ExtMedia {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: JSONObject()

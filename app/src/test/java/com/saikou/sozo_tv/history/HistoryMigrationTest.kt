@@ -3,6 +3,7 @@ package com.saikou.sozo_tv.history
 import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.saikou.sozo_tv.data.local.database.MIGRATION_2_3
+import com.saikou.sozo_tv.data.local.database.MIGRATION_3_4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,6 +69,24 @@ class HistoryMigrationTest {
             Triple("sv:films\u0001direct::homeless", null, 4L),
         )
         assertEquals(rows.associate { it.first to it.third }, migrate(*rows).second)
+    }
+
+    @Test fun `what follows an episode is unknown for the rows there were`() {
+        val statements = mutableListOf<String>()
+        val db = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SupportSQLiteDatabase::class.java)) { _, _, args ->
+            statements += args[0] as String
+            null
+        } as SupportSQLiteDatabase
+        MIGRATION_3_4.migrate(db)
+        assertEquals(
+            listOf(
+                "ALTER TABLE watch_history ADD COLUMN nextEpisode INTEGER",
+                "ALTER TABLE watch_history ADD COLUMN nextSeason INTEGER",
+                "ALTER TABLE watch_history ADD COLUMN nextInSeason INTEGER",
+                "ALTER TABLE watch_history ADD COLUMN isFinale INTEGER NOT NULL DEFAULT 0",
+            ),
+            statements,
+        )
     }
 
     @Test fun `the new columns are added empty`() {

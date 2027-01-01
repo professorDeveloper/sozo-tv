@@ -168,9 +168,7 @@ class TvGardenScreen : Fragment() {
                     } else {
                         currentSort = sort
                         categoriesAdapter.submitList(LocalData.customTv)
-                        channelsAdapter.updateChannels(
-                            LocalData.channelsByCategory.get("Telemundo") ?: arrayListOf()
-                        )
+                        model.showChannels(LocalData.channelsByCategory["Telemundo"].orEmpty())
                     }
                 }
             }
@@ -186,9 +184,7 @@ class TvGardenScreen : Fragment() {
                         findCategory?.let { model.loadChannelsByCategory(it) }
                     }
                 } else {
-                    channelsAdapter.updateChannels(
-                        LocalData.channelsByCategory.get(s) ?: arrayListOf()
-                    )
+                    model.showChannels(LocalData.channelsByCategory[s].orEmpty())
                 }
             }
         }

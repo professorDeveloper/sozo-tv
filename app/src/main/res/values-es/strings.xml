@@ -297,7 +297,7 @@
     <string name="search_query">Consulta de búsqueda</string>
     <string name="remove_search">Quitar la búsqueda</string>
     <string name="this_source">Esta fuente</string>
-    <string name="search_anime">Buscar anime...</string>
+    <string name="search_results_for">Resultados de «%1$s»</string>
     <string name="title">Título</string>
     <string name="by_country_2">Por país</string>
     <string name="by_category_2">Por categoría</string>
@@ -328,6 +328,7 @@
     <string name="login_not_connected">La página de inicio de sesión aún no está conectada</string>
     <string name="update_available">Actualización disponible</string>
     <string name="update_downloading">Descargando…</string>
+    <string name="update_waiting">Esperando la conexión…</string>
     <string name="update_download_complete">¡Descarga completa!</string>
     <string name="update_install_now">Instalar ahora</string>
     <string name="update_download_failed">La descarga falló</string>
@@ -623,4 +624,13 @@
     <string name="account_signed_in">Sesión iniciada</string>
     <string name="row_popular">Populares</string>
     <string name="row_latest">Recientes</string>
+    <string name="state_ongoing">En emisión</string>
+    <string name="state_completed">Completa</string>
+    <string name="state_licensed">Con licencia</string>
+    <string name="state_finished">Emisión finalizada</string>
+    <string name="state_cancelled">Cancelada</string>
+    <string name="state_hiatus">En pausa</string>
+    <string name="voice_subtitled">Subtitulado</string>
+    <string name="voice_dubbed">Doblado</string>
+    <string name="voice_other">Otra versión</string>
 </resources>

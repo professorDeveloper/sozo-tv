@@ -6,6 +6,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.saikou.sozo_tv.utils.TV_FOCUS_SCALE_ROW
 import com.saikou.sozo_tv.utils.applyTvFocusScale
+import com.saikou.sozo_tv.utils.givenName
 import com.saikou.sozo_tv.databinding.ItemPlayerSettingBinding
 
 data class SettingRow(
@@ -24,7 +25,7 @@ class PlayerSettingsAdapter(
 
         fun bind(row: SettingRow, position: Int) = with(binding) {
             settingLabel.text = row.label
-            settingValue.text = row.value
+            settingValue.text = root.context.givenName(row.value)
             settingValue.isVisible = row.value.isNotEmpty()
             settingTick.isVisible = row.ticked
             root.isFocusable = true

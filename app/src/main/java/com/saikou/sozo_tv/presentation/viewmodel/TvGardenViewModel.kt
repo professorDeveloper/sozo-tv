@@ -9,9 +9,9 @@ import com.saikou.sozo_tv.data.model.Channel
 import com.saikou.sozo_tv.data.model.Country
 import com.saikou.sozo_tv.parser.TvGarden
 import com.saikou.sozo_tv.utils.Resource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 class TvGardenViewModel(
@@ -25,47 +25,42 @@ class TvGardenViewModel(
     var currentSort = ""
     var isOpened = false
 
+    private var listJob: Job? = null
+    private var channelsJob: Job? = null
+
     fun loadChannelCategories() {
-        categories.postValue(Resource.Loading)
-        viewModelScope.launch {
-            tvGarden.getCategories()
-                .onEach { categories.postValue(Resource.Success(it)) }
-                .catch { categories.postValue(Resource.Error(it)) }
-                .launchIn(viewModelScope)
-        }
+        categories.value = Resource.Loading
+        follow(categories) { tvGarden.getCategories() }
     }
 
-    /**
-     * Countries were fetched into a flow that nobody collected — the `.onEach`
-     * built a new flow and dropped it, so the state stayed on Loading and the
-     * By Country tab spun forever. Collecting it is the whole fix.
-     */
     fun loadChannelCountries() {
-        countries.postValue(Resource.Loading)
-        viewModelScope.launch {
-            tvGarden.loadChannelCountries()
-                .onEach { countries.postValue(Resource.Success(it)) }
-                .catch { countries.postValue(Resource.Error(it)) }
-                .launchIn(viewModelScope)
+        countries.value = Resource.Loading
+        follow(countries) { tvGarden.loadChannelCountries() }
+    }
+
+    private fun <T : Any> follow(into: MutableLiveData<Resource<T>>, read: suspend () -> Flow<T>) {
+        listJob?.cancel()
+        listJob = viewModelScope.launch {
+            read().catch { into.value = Resource.Error(it) }.collect { into.value = Resource.Success(it) }
         }
     }
 
-    fun loadChannelsByCategory(category: Category) {
-        viewModelScope.launch {
-            tvGarden.getChannelsByCategory(category)
-                .onEach { channels.postValue(it) }
-                .catch { channels.postValue(emptyList()) }
-                .launchIn(viewModelScope)
+    fun loadChannelsByCategory(category: Category) = followChannels { tvGarden.getChannelsByCategory(category) }
+
+    fun loadChannelsByCountry(country: Country) = followChannels { tvGarden.getChannelsByCountry(country) }
+
+    /** Only the choice made last may fill the grid. */
+    private fun followChannels(read: suspend () -> Flow<List<Channel>>) {
+        channelsJob?.cancel()
+        channelsJob = viewModelScope.launch {
+            read().catch { emit(emptyList()) }.collect { channels.value = it }
         }
     }
 
-    /** Uncollected for the same reason as [loadChannelCountries]. */
-    fun loadChannelsByCountry(country: Country) {
-        viewModelScope.launch {
-            tvGarden.getChannelsByCountry(country)
-                .onEach { channels.postValue(it) }
-                .catch { channels.postValue(emptyList()) }
-                .launchIn(viewModelScope)
-        }
+    /** Shows [list], which the app has at hand, in place of whatever is still on its way. */
+    fun showChannels(list: List<Channel>) {
+        listJob?.cancel()
+        channelsJob?.cancel()
+        channels.value = list
     }
 }

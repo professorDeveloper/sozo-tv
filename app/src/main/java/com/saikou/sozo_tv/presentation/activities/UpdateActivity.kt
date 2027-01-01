@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -43,6 +44,7 @@ class UpdateActivity : AppCompatActivity() {
         private const val EXTRA_APP_IMG = "extra_app_img"
         private const val EXTRA_CHANGE_LOG = "extra_change_log"
         private const val EXTRA_MANDATORY = "extra_mandatory"
+        private const val EXTRA_VERSION = "extra_version"
 
         private const val PV_MIN = 0f
         private const val PV_MAX = 1000f
@@ -55,6 +57,7 @@ class UpdateActivity : AppCompatActivity() {
                 putExtra(EXTRA_APP_IMG, update.imageLink)
                 putExtra(EXTRA_CHANGE_LOG, update.changeLog)
                 putExtra(EXTRA_MANDATORY, update.isMandatory)
+                putExtra(EXTRA_VERSION, update.versionCode)
             }
         }
     }
@@ -66,6 +69,7 @@ class UpdateActivity : AppCompatActivity() {
     private val appImg: String? by lazy { intent.getStringExtra(EXTRA_APP_IMG) }
     private val changeLog: String? by lazy { intent.getStringExtra(EXTRA_CHANGE_LOG) }
     private val isMandatory: Boolean by lazy { intent.getBooleanExtra(EXTRA_MANDATORY, false) }
+    private val version: Long by lazy { intent.getLongExtra(EXTRA_VERSION, 0L) }
 
     private val askNotif = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -114,6 +118,8 @@ class UpdateActivity : AppCompatActivity() {
         setupDeclinePath()
 
         showNote(changeLog, appImg)
+        // Before the result of the permission screen arrives: Android may have closed the app there.
+        vm.resume(this, version)
         observeVm()
 
         binding.updateBtn.setOnClickListener {
@@ -130,6 +136,11 @@ class UpdateActivity : AppCompatActivity() {
                 is UpdateViewModel.UiState.Downloading -> {
                 }
 
+                is UpdateViewModel.UiState.Waiting -> {
+                    // Starting over throws away what is already here, and helps only with a network.
+                    if (isOnline()) startDownload() else snackString(getString(R.string.error_no_internet))
+                }
+
                 else -> {
                     if (appLink.isNullOrBlank()) {
                         snackString(getString(R.string.update_error_link))
@@ -139,16 +150,6 @@ class UpdateActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        vm.registerReceiver(this)
-    }
-
-    override fun onStop() {
-        vm.unregisterReceiver(this)
-        super.onStop()
     }
 
     override fun onDestroy() {
@@ -176,7 +177,7 @@ class UpdateActivity : AppCompatActivity() {
         binding.progressView1.visible()
         binding.updateBtn.isEnabled = false
         binding.updateTxt.text = getString(R.string.update_downloading)
-        vm.startDownload(this, link)
+        vm.startDownload(this, link, version)
     }
 
     private fun setupDeclinePath() {
@@ -192,6 +193,9 @@ class UpdateActivity : AppCompatActivity() {
         setResult(Activity.RESULT_CANCELED)
         finish()
     }
+
+    private fun isOnline(): Boolean =
+        (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null
 
     private fun canInstallUnknownApps(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -305,6 +309,15 @@ class UpdateActivity : AppCompatActivity() {
                     setProgressUi(st.progress1000)
                 }
 
+                is UpdateViewModel.UiState.Waiting -> {
+                    binding.progressView1.visible()
+                    binding.bottomSheerCustomTitle.text = getString(R.string.update_waiting)
+                    binding.updateBtn.visible()
+                    binding.updateBtn.isEnabled = true
+                    binding.updateTxt.text = getString(R.string.retry)
+                    binding.updateBtn.requestInitialFocus()
+                }
+
                 is UpdateViewModel.UiState.DownloadComplete -> {
                     binding.progressView1.gone()
                     binding.bottomSheerCustomTitle.text = getString(R.string.update_download_complete)
@@ -313,6 +326,7 @@ class UpdateActivity : AppCompatActivity() {
                     binding.updateTxt.text = getString(R.string.update_install_now)
                     binding.updateBtn.requestInitialFocus()
 
+                    if (!st.justNow) return@observe
                     if (!canInstallUnknownApps()) {
                         snackString(getString(R.string.update_allow_installs))
                         openUnknownSourcesSettings()
@@ -350,10 +364,6 @@ class UpdateActivity : AppCompatActivity() {
 
                 is UpdateViewModel.InstallEvent.Error -> snackString(getString(ev.words))
             }
-        }
-
-        vm.downloadProgress.observe(this) { p1000 ->
-            if (p1000 in 0..1000) setProgressUi(p1000)
         }
     }
 }

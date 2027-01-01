@@ -14,6 +14,7 @@ import com.saikou.sozo_tv.parser.sources.AnimeSources
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import com.saikou.sozo_tv.domain.player.EpisodeMatch
 import com.saikou.sozo_tv.domain.player.HistoryIdentity
+import com.saikou.sozo_tv.domain.player.listPosition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -199,6 +200,7 @@ class WatchHistorySyncRepository internal constructor(
                     lastPosition = item.positionMs,
                     totalDuration = if (item.durationMs > 0) item.durationMs else existing.totalDuration,
                     watchedAt = item.watchedAtMillis(),
+                    isFinale = existing.isFinale || item.isFinale(),
                 ))
                 continue
             }
@@ -279,6 +281,7 @@ class WatchHistorySyncRepository internal constructor(
             providerId = source.id,
             episodeNumber = number,
             episodeLabel = label,
+            isFinale = isFinale(),
         )
     }
 
@@ -344,7 +347,10 @@ class WatchHistorySyncRepository internal constructor(
         "source" to source,
         "currentSourceName" to currentSourceName,
         "providerId" to providerId,
+        EXTRA_FINALE to isFinale,
     )
+
+    private fun HistorySyncItem.isFinale(): Boolean = extra?.get(EXTRA_FINALE) == true
 
     private fun HistorySyncItem.toEntity(session: String): WatchHistoryEntity? {
         val e = extra ?: return null
@@ -377,6 +383,7 @@ class WatchHistorySyncRepository internal constructor(
             currentSourceName = str("currentSourceName").orEmpty(),
             providerId = str("providerId").orEmpty(),
             episodeLabel = episodeLabel,
+            isFinale = isFinale(),
         )
     }
 
@@ -385,16 +392,6 @@ class WatchHistorySyncRepository internal constructor(
 
     private fun WatchHistoryEntity.syncProvider(): String =
         providerId.ifBlank { source.ifBlank { currentSourceName } }.trim()
-
-    /**
-     * 1-based place in the whole series. [WatchHistoryEntity.epIndex] is relative to its 100-episode
-     * part, so episode 1 and episode 101 shared a key and overwrote each other.
-     */
-    private fun WatchHistoryEntity.listPosition(): Int? {
-        if (epIndex < 0) return null
-        val part = (page ?: 1).coerceAtLeast(1)
-        return (part - 1) * ExtensionParser.EPISODE_PAGE_SIZE + epIndex + 1
-    }
 
     /** The phone's number where the row has it, so both apps write one key; else the place in the list. */
     private fun WatchHistoryEntity.syncNumber(): Int? = episodeNumber ?: listPosition()
@@ -415,6 +412,8 @@ class WatchHistorySyncRepository internal constructor(
         const val KEY_PUSHED_AT = "pushed_at"
         const val KEY_TOMBSTONES = "tombstones"
         const val EXTRA_SESSION = "session"
+        /** The phone's name for it. */
+        const val EXTRA_FINALE = "finale"
         const val KEY_IDENTITY_VERSION = "identity_version"
         const val KEY_REMOTE_DELETED = "remote_deleted"
         /** Raised when rows already pulled would be read differently: everything is pulled once more. */

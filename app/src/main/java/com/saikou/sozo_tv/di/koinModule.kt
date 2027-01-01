@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.di
 
+import android.content.Context
 import com.google.firebase.database.FirebaseDatabase
 import com.saikou.sozo_tv.data.repository.AnilistRepository
 import com.saikou.sozo_tv.presentation.viewmodel.AnilistViewModel
@@ -42,9 +43,11 @@ import com.saikou.sozo_tv.presentation.viewmodel.SettingsViewModel
 import com.saikou.sozo_tv.presentation.viewmodel.SplashViewModel
 import com.saikou.sozo_tv.presentation.viewmodel.TvGardenViewModel
 import com.saikou.sozo_tv.presentation.viewmodel.UpdateViewModel
+import com.saikou.sozo_tv.domain.update.UpdateDownloads
 import com.saikou.sozo_tv.presentation.viewmodel.ViewAllViewModel
 import com.saikou.sozo_tv.presentation.viewmodel.WrongTitleViewModel
 import com.saikou.sozo_tv.services.FirebaseService
+import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidApplication
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
@@ -91,7 +94,9 @@ val koinModule = module {
     viewModel { TvGardenViewModel(get()) }
     viewModel { EpisodeViewModel(watchHistoryRepository = get()) }
     viewModel { WrongTitleViewModel() }
-    viewModel { UpdateViewModel() }
+    viewModel {
+        UpdateViewModel(UpdateDownloads(androidContext().getSharedPreferences("app_update", Context.MODE_PRIVATE)))
+    }
     viewModel { AnilistViewModel(repository = get()) }
     viewModel { ViewAllViewModel(get()) }
     viewModel { SettingsViewModel(get(), profileRepo = get(), deviceAuth = get(), userLists = get(), historySync = get(), anilist = get(), mal = get(), history = get(), householdProfiles = get()) }

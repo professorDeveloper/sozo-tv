@@ -297,7 +297,7 @@
     <string name="search_query">Zoekopdracht</string>
     <string name="remove_search">Zoekopdracht verwijderen</string>
     <string name="this_source">Deze bron</string>
-    <string name="search_anime">Anime zoeken...</string>
+    <string name="search_results_for">Resultaten voor ‘%1$s’</string>
     <string name="title">Titel</string>
     <string name="by_country_2">Per land</string>
     <string name="by_category_2">Per categorie</string>
@@ -328,6 +328,7 @@
     <string name="login_not_connected">De inlogpagina is nog niet aangesloten</string>
     <string name="update_available">Update beschikbaar</string>
     <string name="update_downloading">Downloaden…</string>
+    <string name="update_waiting">Wachten op het netwerk…</string>
     <string name="update_download_complete">Download voltooid!</string>
     <string name="update_install_now">Nu installeren</string>
     <string name="update_download_failed">Download mislukt</string>
@@ -616,4 +617,13 @@
     <string name="account_signed_in">Ingelogd</string>
     <string name="row_popular">Populair</string>
     <string name="row_latest">Nieuwste</string>
+    <string name="state_ongoing">Loopt nog</string>
+    <string name="state_completed">Voltooid</string>
+    <string name="state_licensed">Gelicentieerd</string>
+    <string name="state_finished">Uitzending afgelopen</string>
+    <string name="state_cancelled">Geannuleerd</string>
+    <string name="state_hiatus">Gepauzeerd</string>
+    <string name="voice_subtitled">Ondertiteld</string>
+    <string name="voice_dubbed">Nagesynchroniseerd</string>
+    <string name="voice_other">Andere versie</string>
 </resources>

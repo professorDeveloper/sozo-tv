@@ -297,7 +297,7 @@
     <string name="search_query">Kata pencarian</string>
     <string name="remove_search">Hapus pencarian</string>
     <string name="this_source">Sumber ini</string>
-    <string name="search_anime">Cari anime...</string>
+    <string name="search_results_for">Hasil untuk “%1$s”</string>
     <string name="title">Judul</string>
     <string name="by_country_2">Menurut negara</string>
     <string name="by_category_2">Menurut kategori</string>
@@ -328,6 +328,7 @@
     <string name="login_not_connected">Halaman masuk belum tersambung</string>
     <string name="update_available">Pembaruan tersedia</string>
     <string name="update_downloading">Mengunduh…</string>
+    <string name="update_waiting">Menunggu jaringan…</string>
     <string name="update_download_complete">Unduhan selesai!</string>
     <string name="update_install_now">Pasang sekarang</string>
     <string name="update_download_failed">Unduhan gagal</string>
@@ -616,4 +617,13 @@
     <string name="account_signed_in">Sudah masuk</string>
     <string name="row_popular">Populer</string>
     <string name="row_latest">Terbaru</string>
+    <string name="state_ongoing">Masih berlanjut</string>
+    <string name="state_completed">Tamat</string>
+    <string name="state_licensed">Berlisensi</string>
+    <string name="state_finished">Penayangan selesai</string>
+    <string name="state_cancelled">Dibatalkan</string>
+    <string name="state_hiatus">Ditunda</string>
+    <string name="voice_subtitled">Dengan subtitle</string>
+    <string name="voice_dubbed">Sulih suara</string>
+    <string name="voice_other">Versi lain</string>
 </resources>

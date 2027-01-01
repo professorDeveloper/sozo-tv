@@ -7,11 +7,13 @@ import com.saikou.sozo_tv.presentation.screens.search.SearchScreen
 import android.util.Log
 import android.view.View
 import androidx.core.widget.ImageViewCompat
-import androidx.activity.addCallback
 import androidx.core.view.isVisible
 import androidx.appcompat.app.AppCompatActivity
+import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
+import androidx.navigation.navOptions
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.components.navigation.RailBack
 import com.saikou.sozo_tv.components.navigation.setupWithNavController
 import com.saikou.sozo_tv.databinding.ActivityMainBinding
 import com.saikou.sozo_tv.databinding.ContentHeaderMenuMainTvBinding
@@ -19,7 +21,6 @@ import com.saikou.sozo_tv.presentation.viewmodel.SettingsViewModel
 import com.saikou.sozo_tv.utils.LocalData
 import com.saikou.sozo_tv.utils.finishDeferred
 import com.saikou.sozo_tv.utils.loadImage
-import android.view.KeyEvent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -68,9 +69,9 @@ class MainActivity : AppCompatActivity() {
      * Acts on what the phone sends.
      *
      * Only the commands that are about getting somewhere live here — search
-     * text, opening a title, and the d-pad. Playback commands are handled by
-     * the player, which is the only thing that knows whether there is anything
-     * playing.
+     * text and opening a title. The arrows and Back are RemoteKeys' for every
+     * screen, and playback commands the player's, which is the only thing that
+     * knows whether there is anything playing.
      *
      * repeatOnLifecycle(STARTED) so a backgrounded TV stops acting on presses:
      * the channel stays open, but driving navigation while another app is in
@@ -80,25 +81,17 @@ class MainActivity : AppCompatActivity() {
         remote.start()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    // Sticky: a command that arrived while this screen was not
-                    // showing is still worth acting on the moment it is — that
-                    // is what "Play on TV" from a phone means.
-                    remote.navigation.collect { command ->
-                        if (command == null) return@collect
-                        when (command.type) {
-                            "text" -> command.text?.let(::openSearch)
-                            "open" -> openTitle(command)
-                            "home" -> navigateHome()
-                        }
-                        remote.consumeNavigation(command)
-                    }
-                }
-                remote.commands.collect { command ->
+                // Sticky: a command that arrived while this screen was not
+                // showing is still worth acting on the moment it is — that
+                // is what "Play on TV" from a phone means.
+                remote.navigation.collect { command ->
+                    if (command == null) return@collect
                     when (command.type) {
-                        "back" -> onBackPressedDispatcher.onBackPressed()
-                        "dpad" -> command.direction?.let(::sendDpad)
+                        "text" -> command.text?.let(::openSearch)
+                        "open" -> openTitle(command)
+                        "home" -> navigateHome()
                     }
+                    remote.consumeNavigation(command)
                 }
             }
         }
@@ -118,14 +111,18 @@ class MainActivity : AppCompatActivity() {
         val navHostFragment =
             supportFragmentManager.findFragmentById(binding.navMainFragment.id) as? NavHostFragment
                 ?: return
-        navHostFragment.navController.navigate(
-            R.id.search,
-            Bundle().apply {
-                putString(SearchScreen.ARG_QUERY, text)
-                putBoolean(SearchScreen.ARG_SEARCH_ALL, true)
-            },
-        )
+        navHostFragment.navController.showSearch(text, replacing = R.id.search)
     }
+
+    /** Opens the results in place of [replacing] and whatever was opened from it. */
+    private fun NavController.showSearch(query: String, replacing: Int) = navigate(
+        R.id.search,
+        Bundle().apply {
+            putString(SearchScreen.ARG_QUERY, query)
+            putBoolean(SearchScreen.ARG_SEARCH_ALL, true)
+        },
+        navOptions { popUpTo(replacing) { inclusive = true } },
+    )
 
     /**
      * "Play on TV" from the phone.
@@ -163,33 +160,17 @@ class MainActivity : AppCompatActivity() {
         val navHostFragment =
             supportFragmentManager.findFragmentById(binding.navMainFragment.id) as? NavHostFragment
                 ?: return
-        navHostFragment.navController.popBackStack(R.id.home, false)
-    }
-
-    /** Synthesised so the phone's arrows move focus exactly as the real remote's do. */
-    private fun sendDpad(direction: String) {
-        val code = when (direction) {
-            "up" -> KeyEvent.KEYCODE_DPAD_UP
-            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
-            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
-            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
-            "center" -> KeyEvent.KEYCODE_DPAD_CENTER
-            else -> return
-        }
-        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        val navController = navHostFragment.navController
+        if (!navController.popBackStack(R.id.home, false)) navController.navigate(R.id.home)
     }
 
     private fun setupBackBehaviour() {
-        onBackPressedDispatcher.addCallback(this) {
+        onBackPressedDispatcher.addCallback(this, RailBack(onBackPressedDispatcher) {
             val rail = binding.navMain
-            if (rail.isVisible && !rail.hasFocus()) {
-                rail.requestFocus()
-                return@addCallback
-            }
-            isEnabled = false
-            onBackPressedDispatcher.onBackPressed()
-        }
+            val leavesPage = rail.isVisible && !rail.hasFocus()
+            if (leavesPage) rail.requestFocus()
+            leavesPage
+        })
     }
 
     private fun setupNavigation() {
@@ -201,13 +182,8 @@ class MainActivity : AppCompatActivity() {
 
         intent?.getStringExtra(EXTRA_SEARCH_QUERY)?.takeIf { it.isNotBlank() }?.let { query ->
             intent.removeExtra(EXTRA_SEARCH_QUERY)
-            navController.navigate(
-                R.id.search,
-                Bundle().apply {
-                    putString(SearchScreen.ARG_QUERY, query)
-                    putBoolean(SearchScreen.ARG_SEARCH_ALL, true)
-                },
-            )
+            // Another screen asked for these results, so Back from them goes there, not to Home.
+            navController.showSearch(query, replacing = R.id.home)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

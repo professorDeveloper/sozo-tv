@@ -1,11 +1,12 @@
 package com.saikou.sozo_tv.domain.player
 
+import com.saikou.sozo_tv.utils.currentCode
 import java.util.Locale
 
 object TranslationTarget {
 
     fun forLocale(locale: Locale): String {
-        val code = locale.language.lowercase(Locale.ROOT)
+        val code = currentCode(locale.language)
         return if (code.isBlank() || code == "en") "uz" else code
     }
 

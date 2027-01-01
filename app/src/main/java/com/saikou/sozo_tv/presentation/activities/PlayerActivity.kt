@@ -13,10 +13,12 @@ import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.data.extensions.ExtensionContentRegistry
+import com.saikou.sozo_tv.data.extensions.ExtensionEngine
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.repository.HistoryEpisodes
 import com.saikou.sozo_tv.databinding.ActivityPlayerBinding
 import com.saikou.sozo_tv.domain.player.HistoryIdentity
+import com.saikou.sozo_tv.parser.sources.ExtensionParser
 import com.saikou.sozo_tv.presentation.screens.detail.CastDetailScreenArgs
 import com.saikou.sozo_tv.presentation.screens.play.SeriesPlayerScreenArgs
 import com.saikou.sozo_tv.presentation.viewmodel.DetailViewModel
@@ -87,28 +89,35 @@ class PlayerActivity : AppCompatActivity() {
         val saved = HistoryEpisodes.Opening(
             session, intent.getIntExtra("page", -1), intent.getIntExtra("epIndex", -1),
         )
-        if (!HistoryIdentity.needsLookup(session, intent.getBooleanExtra("isSeries", true))) {
+        ExtensionParser.decodeLink(link)?.let { (provider, url) ->
+            ExtensionParser.decodeLink(session)?.let { ExtensionEngine.shared.voices.follow(provider, url, it.second) }
+        }
+        val next = intent.getIntExtra(EXTRA_NEXT, 0).takeIf { it > 0 }
+        if (next == null && !HistoryIdentity.needsLookup(session, intent.getBooleanExtra("isSeries", true))) {
             playHistory(navController, saved)
             return
         }
         lookup?.cancel()
         lookup = lifecycleScope.launch {
             val found = try {
-                withContext(Dispatchers.IO) { historyEpisodes.open(session, link) }
+                withContext(Dispatchers.IO) {
+                    if (next != null) historyEpisodes.next(link, next) else historyEpisodes.open(session, link)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("PlayerActivity", "no episode for a saved row: ${e.message}")
                 null
             }
-            val awaited = HistoryIdentity.awaited(session)
+            val title = if (next != null) ExtensionParser.decodeLink(link)
+                else HistoryIdentity.awaited(session)?.let { it.provider to it.contentUrl }
             withStarted {
                 when {
                     found != null -> playHistory(navController, found)
-                    awaited == null -> playHistory(navController, saved)
+                    title == null -> playHistory(navController, saved)
                     else -> loadTitle(
                         ExtensionContentRegistry.encode(
-                            awaited.provider, awaited.contentUrl, intent.getBooleanExtra("isAnime", false),
+                            title.first, title.second, intent.getBooleanExtra("isAnime", false),
                             intent.getStringExtra("image"), intent.getStringExtra("animeTitle"),
                         )
                     )
@@ -137,10 +146,13 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     companion object {
-        /** Goes on with what [row] says was being watched. */
-        fun historyIntent(context: Context, row: WatchHistoryEntity) =
+        private const val EXTRA_NEXT = "next"
+
+        /** Goes on with what [row] says was being watched, or with the episode [next] of that title. */
+        fun historyIntent(context: Context, row: WatchHistoryEntity, next: Int? = null) =
             Intent(context, PlayerActivity::class.java)
                 .putExtra("isHistory", true)
+                .putExtra(EXTRA_NEXT, next ?: 0)
                 .putExtra("session", row.session)
                 .putExtra("page", row.page)
                 .putExtra("epIndex", row.epIndex)

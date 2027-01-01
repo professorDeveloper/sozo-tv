@@ -1,5 +1,6 @@
 package com.saikou.sozo_tv.app
 
+import com.saikou.sozo_tv.components.RemoteKeys
 import com.saikou.sozo_tv.utils.initSozoUserAgent
 import android.app.Activity
 import android.app.Application
@@ -20,12 +21,14 @@ import org.koin.android.ext.koin.androidLogger
 import com.saikou.sozo_tv.data.repository.AnilistRepository
 import com.saikou.sozo_tv.data.repository.DeviceAuthRepository
 import com.saikou.sozo_tv.data.repository.MalRepository
+import com.saikou.sozo_tv.data.repository.RemoteControlManager
 import com.saikou.sozo_tv.data.repository.UserListsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.get
 import org.koin.core.context.startKoin
 import java.lang.ref.WeakReference
@@ -61,7 +64,15 @@ class MyApp : Application() {
         }
         warmTrackerLinks()
         followAccountLists()
+        followPhoneKeys()
+    }
 
+    private fun followPhoneKeys() {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Made here: the session behind it opens the key store, which is too slow for the main thread.
+            val commands = get<RemoteControlManager>().commands
+            withContext(Dispatchers.Main) { RemoteKeys.ofThisApp().follow(commands) }
+        }
     }
 
     private fun followAccountLists() {

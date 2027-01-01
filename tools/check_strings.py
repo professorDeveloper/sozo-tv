@@ -57,8 +57,11 @@ NEVER_TRANSLATED = {
     'quot', 'amp', 'space', 'g', 'meta_separator', 'stepper_value_sample',
     'news_time_sample', 'episode_2_will_be_released_in',
     'e_g_natsume_yuujinchou', 'plugin_failed_entry', 'plugin_error_other',
-    'country_language', 'search_results_for',
+    'country_language',
 }
+# Android looks these languages up by the code they had before ISO renamed them,
+# so a folder with the present code is never read.
+OLD_CODES = {'id': 'in', 'he': 'iw', 'yi': 'ji'}
 FORMAT = re.compile(r'%(?:\d+\$)?[.\d]*[a-zA-Z]')
 
 SHOWN_IN_XML = {'{http://schemas.android.com/apk/res/android}' + name
@@ -93,6 +96,27 @@ def has_words(text):
     """A sentence or a capitalised word; "party:chat" and "animeTitle" are names in the code."""
     text = TEMPLATE.sub(' ', text).strip()
     return (text[:1].isupper() or ' ' in text) and any(w not in NOT_TEXT for w in WORD.findall(text))
+
+
+def offered_languages():
+    """The languages the system settings list, and the ones the app's own row lists."""
+    config = ET.parse(RES / 'xml/locales_config.xml').getroot()
+    system = {node.get('{http://schemas.android.com/apk/res/android}name') for node in config}
+    page = (CODE / 'sozo_tv/presentation/screens/profile/MyAccountPage.kt').read_text()
+    row = page[page.index('SUPPORTED_LOCALES = listOf('):]
+    return system, set(re.findall(r'"([a-z]{2})" to "', row[:row.index('\n        )')]))
+
+
+def unread_languages():
+    system, row = offered_languages()
+    if system != row:
+        yield f'the settings offer {sorted(system)}, the app itself {sorted(row)}'
+    folders = {path.name[len('values-'):] for path in RES.glob('values-*')}
+    wanted = {OLD_CODES.get(code, code) for code in system - {'en'}}
+    for folder in sorted(wanted - folders):
+        yield f'a language is offered whose texts are not in values-{folder}'
+    for folder in sorted(folders - wanted):
+        yield f'values-{folder} is never read: no language on offer uses it'
 
 
 def typed_into_xml():
@@ -163,6 +187,11 @@ def main():
     # 3. Text nobody could translate, because it never became a string.
     for where in [*typed_into_xml(), *typed_into_code()]:
         print(f'✗ typed in: {where}')
+        failures += 1
+
+    # 4. A language on offer that Android cannot find, or texts nobody can choose.
+    for problem in unread_languages():
+        print(f'✗ {problem}')
         failures += 1
 
     locales = len(list(RES.glob('values-*')))

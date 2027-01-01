@@ -3,6 +3,7 @@ package com.saikou.sozo_tv.data.repository
 import com.saikou.sozo_tv.data.extensions.ExtDetail
 import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.domain.player.EpisodeMatch
+import com.saikou.sozo_tv.domain.player.Following
 import com.saikou.sozo_tv.domain.player.HistoryIdentity
 import com.saikou.sozo_tv.domain.repository.WatchHistoryRepository
 import com.saikou.sozo_tv.parser.sources.ExtensionParser
@@ -25,11 +26,22 @@ class HistoryEpisodes(
         val row = rows.getWatchHistoryById(session)
         val index = indexOf(session, row, page.provider, detail) ?: return null
         settle(link, detail, rows)
-        return Opening(
-            session = reference(page.provider, detail, index),
-            page = index / ExtensionParser.EPISODE_PAGE_SIZE + 1,
-            index = index % ExtensionParser.EPISODE_PAGE_SIZE,
-        )
+        return opening(page.provider, detail, index)
+    }
+
+    private fun opening(provider: String, detail: ExtDetail, index: Int) = Opening(
+        session = reference(provider, detail, index),
+        page = index / ExtensionParser.EPISODE_PAGE_SIZE + 1,
+        index = index % ExtensionParser.EPISODE_PAGE_SIZE,
+    )
+
+    /** The episode of the title at [link] counted as [number], as [Following] counts, or the first after it. */
+    suspend fun next(link: String, number: Int): Opening? {
+        val (provider, url) = ExtensionParser.decodeLink(link) ?: return null
+        val detail = load(provider, url) ?: return null
+        val numbers = Following.numbers(provider, detail.episodes)
+        val index = numbers.indices.filter { numbers[it] >= number }.minByOrNull { numbers[it] } ?: return null
+        return opening(provider, detail, index)
     }
 
     /** Gives every row of the title at [link] the reference its episode has in [detail]. */

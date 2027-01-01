@@ -372,7 +372,6 @@
     <string name="search_query">Search Query</string>
     <string name="remove_search">Remove search</string>
     <string name="this_source">This source</string>
-    <string name="search_anime">Search Anime...</string>
     <string name="title">Title</string>
     <string name="by_country_2">By Country</string>
     <string name="by_category_2">By Category</string>
@@ -428,6 +427,7 @@
     <string name="login_not_connected">Login page not connected yet</string>
     <string name="update_available">Update Available</string>
     <string name="update_downloading">Downloading…</string>
+    <string name="update_waiting">Waiting for the network…</string>
     <string name="update_download_complete">Download Complete!</string>
     <string name="update_install_now">Install Now</string>
     <string name="update_download_failed">Download Failed</string>
@@ -607,4 +607,13 @@
     <string name="account_signed_in">Signed in</string>
     <string name="row_popular">Popular</string>
     <string name="row_latest">Latest</string>
+    <string name="state_ongoing">Ongoing</string>
+    <string name="state_completed">Completed</string>
+    <string name="state_licensed">Licensed</string>
+    <string name="state_finished">Finished airing</string>
+    <string name="state_cancelled">Cancelled</string>
+    <string name="state_hiatus">On hiatus</string>
+    <string name="voice_subtitled">Subtitled</string>
+    <string name="voice_dubbed">Dubbed</string>
+    <string name="voice_other">Other version</string>
 </resources>

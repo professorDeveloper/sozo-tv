@@ -42,9 +42,11 @@ internal fun EpisodeLabel.text(context: Context): String =
     listOfNotNull(placeText(context), title).joinToString(" · ")
         .ifEmpty { context.getString(R.string.play) }
 
-/** Which episode, from which source. */
+/** Which episode, from which source; of one that was not started yet, that it is the next. */
 internal fun HistoryCard.metaText(context: Context): String =
-    listOfNotNull(place?.text(context), HistoryShelf.sourceName(row)).joinToString(" · ")
+    if (next != null) listOfNotNull(context.getString(R.string.player_hint_next_episode), place?.text(context))
+        .joinToString(" · ")
+    else listOfNotNull(place?.text(context), HistoryShelf.sourceName(row)).joinToString(" · ")
 
 /** A line too long for its card is cut while the card rests and read out in full under focus. */
 internal fun TextView.scrollWhen(focused: Boolean) {

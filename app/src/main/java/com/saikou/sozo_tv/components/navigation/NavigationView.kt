@@ -56,6 +56,7 @@ fun NavigationUI.setupWithNavController(
                         item.isChecked = true
                     }
                 }
+                view.menuView.followSelection()
             }
         })
 }

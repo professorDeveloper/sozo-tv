@@ -59,6 +59,9 @@ class SearchScreen : Fragment() {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
+
+    /** The search runs on its own while somebody types, so only a pressed Retry may take the focus. */
+    private var retried = false
     private var voiceOverlayHideJob: Job? = null
 
     override fun onCreateView(
@@ -104,6 +107,10 @@ class SearchScreen : Fragment() {
         setupRecyclerView()
         setupCustomKeyboard()
         setupSearchScopeToggle()
+        binding.placeHolder.placeHolderBtn.setOnClickListener {
+            retried = true
+            performSearchImmediate(binding.searchEdt.text.toString())
+        }
         initializeSearch()
         observeViewModel()
         setupTVFocusHandling()
@@ -481,29 +488,14 @@ class SearchScreen : Fragment() {
 
     private fun observeViewModel() {
         model.searchResults.observe(viewLifecycleOwner) { movies ->
-            Log.d("SearchScreen", "Search results: ${movies.size}")
-
-            if (movies.isNotEmpty()) {
-                binding.vgvSearch.visibility = View.VISIBLE
-                searchAdapter.updateData(movies)
-                binding.placeHolder.root.visibility = View.GONE
-                binding.recommendationsTitle.visibility = View.VISIBLE
-                binding.recommendationsTitle.text = resultsHeading(movies.size)
-            } else if (model.loading.value) {
-                hideResultsGrid()
-                binding.placeHolder.root.visibility = View.GONE
-                binding.recommendationsTitle.visibility = View.VISIBLE
-                binding.recommendationsTitle.text = resultsHeading(0)
-            } else {
-                hideResultsGrid()
-                binding.placeHolder.root.visibility = View.VISIBLE
-                binding.placeHolder.placeholderTxt.text = getString(R.string.empty_no_results)
-                binding.placeHolder.placeHolderImg.setImageResource(R.drawable.ic_place_holder_search)
-            }
+            searchAdapter.updateData(movies)
+            showSearch()
         }
+        model.errorData.observe(viewLifecycleOwner) { showSearch() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { model.loading.collect { showSearch() } }
                 model.searchProgress.collect {
                     if (searchAllSources && binding.recommendationsTitle.isVisible) {
                         binding.recommendationsTitle.text =
@@ -512,18 +504,36 @@ class SearchScreen : Fragment() {
                 }
             }
         }
+    }
 
-        lifecycleScope.launch {
-            model.errorData.observe(viewLifecycleOwner) { error ->
-                // Cleared at the start of every search: that is not a failure,
-                // and must not replace the grid with the network-error state.
-                if (error == null) return@observe
-                hideResultsGrid()
-                binding.placeHolder.root.visibility = View.VISIBLE
-                binding.placeHolder.placeholderTxt.text = requireContext().humanError(error)
-                binding.placeHolder.placeHolderImg.setImageResource(R.drawable.ic_network_error)
-            }
+    private fun showSearch() {
+        if (!model.asked) return
+        val found = model.searchResults.value?.size ?: 0
+        val error = model.errorData.value
+        val face = SearchFace.of(found, model.loading.value, error != null)
+        val placeHolder = binding.placeHolder
+
+        if (face == SearchFace.RESULTS) binding.vgvSearch.visibility = View.VISIBLE else hideResultsGrid()
+        if (face == SearchFace.RESULTS || face == SearchFace.RUNNING) {
+            if (placeHolder.placeHolderBtn.hasFocus()) binding.searchEdt.requestFocus()
+            placeHolder.root.visibility = View.GONE
+            binding.recommendationsTitle.visibility = View.VISIBLE
+            binding.recommendationsTitle.text = resultsHeading(found)
+            if (face == SearchFace.RESULTS) retried = false
+            return
         }
+
+        val failed = face == SearchFace.FAILED
+        placeHolder.placeholderTxt.text =
+            if (failed) requireContext().humanError(error) else getString(R.string.empty_no_results)
+        placeHolder.placeHolderImg.setImageResource(
+            if (failed) R.drawable.ic_network_error else R.drawable.ic_place_holder_search
+        )
+        placeHolder.placeHolderBtn.isVisible = failed
+        placeHolder.customButton.text = getString(R.string.retry)
+        placeHolder.root.visibility = View.VISIBLE
+        if (failed && retried) placeHolder.placeHolderBtn.requestFocus()
+        retried = false
     }
 
     private fun resultsHeading(count: Int): String {
@@ -666,6 +676,7 @@ class SearchScreen : Fragment() {
                     val query = s.toString().trim()
                     if (query.isEmpty()) {
                         cancelPendingSearch()
+                        model.clear()
                         showInitialState()
                     }
                 }
