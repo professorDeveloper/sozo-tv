@@ -22051,6 +22051,64 @@
         }
       }
     },
+    "This Apple TV was signed out. Please sign in again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Apple TV wurde abgemeldet. Bitte melde dich erneut an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se cerró la sesión en este Apple TV. Vuelve a iniciar sesión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette Apple TV a été déconnectée. Veuillez vous reconnecter."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple TV ini telah keluar dari akun. Silakan masuk lagi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze Apple TV is uitgelogd. Log opnieuw in."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sessão nesta Apple TV foi encerrada. Entre novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Apple TV выполнен выход из аккаунта. Войдите снова."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Apple TV’nin oturumu kapatıldı. Lütfen yeniden giriş yapın."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Apple TV hisobdan chiqarildi. Iltimos, qaytadan kiring."
+          }
+        }
+      }
+    },
     "This account is not allowed to do this." : {
       "localizations" : {
         "de" : {

@@ -97,6 +97,10 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
         let scope = request.value(forHTTPHeaderField: "X-Sozo-Profile") ?? "adult"
         let manager = profiles.first { $0["id"] as? String == scope }
         if path == "auth/device/code" { return (201, ["device_code": "fixture-code", "user_code": "TEST1234", "expires_in": 600, "interval": 1]) }
+        if has("--sign-in-ended") {
+            if path == "auth/device/token" { return (200, ["status": "pending"]) }
+            if path == "auth/device/refresh" || path == "auth/profiles" { return fail(401, "SESSION_ENDED", "Session topilmadi") }
+        }
         if path == "auth/device/token" || path == "auth/device/refresh" {
             return (200, ["status": "approved", "accessToken": "fixture-access", "refreshToken": "fixture-refresh", "sessionId": "fixture-device"])
         }

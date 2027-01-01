@@ -63,8 +63,9 @@ private func require(_ condition: @autoclosure () -> Bool, _ label: String) {
         try await staleProfileSelection()
         try await removedProfile()
         try await errorPresentation()
+        try await endedSignIn()
         try await lostConnection()
-        print("PASS: refresh coalescing and atomic persistence; profile response isolation; logout rotation revocation; PIN and draft contracts; stale profile selection protection; removed profile recovery; error presentation and Retry-After; connection errors in the app's words")
+        print("PASS: refresh coalescing and atomic persistence; profile response isolation; logout rotation revocation; PIN and draft contracts; stale profile selection protection; removed profile recovery; error presentation and Retry-After; an ended sign-in is told and keeps the settings; connection errors in the app's words")
     }
     @MainActor static func concurrentRefresh() async throws {
         let memory = MemoryCredentials(); let session = make(memory)
@@ -220,6 +221,45 @@ private func require(_ condition: @autoclosure () -> Bool, _ label: String) {
         require(!APIError.http(-1).localizedDescription.contains("-1"), "internal sentinel status is not shown")
     }
 
+    private static func token(_ user: String) -> String {
+        "h." + Data("{\"id\":\"\(user)\",\"username\":\"ü?>\"}".utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "") + ".s"
+    }
+    @MainActor static func endedSignIn() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        let api = APIClient(base: URL(string: "https://fixture.test/api")!, session: URLSession(configuration: config))
+        let suite = "sozo-session-test-\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let memory = MemoryCredentials()
+        memory.value = .init(accessToken: token("user-1"), refreshToken: "refresh-old", sessionId: "device-A")
+        defaults.set(720, forKey: HouseholdProfileSettings(scope: "device-A:p1", defaults: defaults).key("maximumHeight"))
+        let session = SessionStore(api: api, storage: memory, defaults: defaults)
+        var refusal = Stub(status: 403, body: "<html>Attention Required!</html>")
+        StubProtocol.handler = { request in
+            if request.url!.path.hasSuffix("/refresh") { return refusal }
+            if request.url!.path.hasSuffix("/profiles") { return Stub(status: 200, body: profileJSON) }
+            return Stub(status: 401, body: "{}")
+        }
+        await session.loadProfiles()
+        try await session.select(session.profiles[0])
+        require(session.profileScopeIdentity == "user-1:p1" && session.isThisDevice("device-A"), "settings belong to the account: \(session.profileScopeIdentity)")
+        func height() -> Int? { HouseholdProfileSettings(scope: "user-1:p1", defaults: defaults).maximumHeight }
+        require(height() == 720, "settings made before this version are taken along")
+        do { let _: Value = try await session.request("history"); fatalError("refused") } catch {}
+        require(session.token != nil && !session.signInEnded, "a block page does not sign anybody out")
+        refusal = Stub(status: 403, body: "{\"message\":\"Hisob bloklangan\"}")
+        do { let _: Value = try await session.request("history"); fatalError("refused") } catch {}
+        require(session.token == nil && session.signInEnded, "the account's own refusal does, and it is told")
+        require(height() == 720, "the settings wait for the next sign-in")
+
+        try await session.accept(JSONDecoder().decode(DeviceToken.self, from: Data("{\"accessToken\":\"\(token("user-1"))\",\"refreshToken\":\"r\",\"sessionId\":\"device-B\"}".utf8)))
+        await session.loadProfiles()
+        try await session.select(session.profiles[0])
+        require(!session.signInEnded && session.profileScopeIdentity == "user-1:p1" && height() == 720, "and are there after it")
+        refusal = Stub(status: 401, body: "{}")
+        session.signOut()
+        require(!session.signInEnded && height() == nil, "signing out on purpose still removes them")
+    }
     @MainActor static func lostConnection() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OfflineProtocol.self]

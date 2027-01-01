@@ -1,11 +1,12 @@
 import Foundation
 
-/// Scope includes the signed-in device session and profile; no settings leak between accounts.
+/// Scope includes the signed-in account and profile; no settings leak between accounts.
 struct HouseholdProfileSettings {
     let scope: String
     var defaults: UserDefaults = .standard
+    private static let prefix = "sozo.tv.profile."
     func key(_ name: String) -> String {
-        "sozo.tv.profile." + Data(scope.utf8).base64EncodedString() + "." + name
+        Self.prefix + Data(scope.utf8).base64EncodedString() + "." + name
     }
     var selectedProvider: String? {
         get { defaults.string(forKey: key("provider")) }
@@ -27,6 +28,16 @@ struct HouseholdProfileSettings {
     var subtitle: (label: String?, language: String?)? {
         get { (defaults.stringArray(forKey: key("subtitle"))).flatMap { $0.count == 2 ? ($0[0].isEmpty ? nil : $0[0], $0[1].isEmpty ? nil : $0[1]) : nil } }
         nonmutating set { defaults.set(newValue.map { [$0.label ?? "", $0.language ?? ""] }, forKey: key("subtitle")) }
+    }
+    static func move(from old: String, to new: String, defaults: UserDefaults) {
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            let parts = key.dropFirst(prefix.count).split(separator: ".", maxSplits: 1)
+            guard parts.count == 2, let scope = Data(base64Encoded: String(parts[0])).map({ String(decoding: $0, as: UTF8.self) }),
+                  scope.hasPrefix(old + ":") else { continue }
+            let moved = HouseholdProfileSettings(scope: new + scope.dropFirst(old.count), defaults: defaults).key(String(parts[1]))
+            if defaults.object(forKey: moved) == nil { defaults.set(value, forKey: moved) }
+            defaults.removeObject(forKey: key)
+        }
     }
     func remove() {
         for name in defaults.dictionaryRepresentation().keys where name.hasPrefix(key("")) { defaults.removeObject(forKey: name) }

@@ -141,6 +141,11 @@ enum APIError: LocalizedError {
     var statusCode: Int? {
         switch self { case .http(let code): code; case .server(let code, _, _, _): code; default: nil }
     }
+    /// A block page in front of the API also answers 403, and says nothing about the account.
+    var endsSignIn: Bool {
+        if case .server(403, let code, let message, _) = self { return code != nil || message != nil }
+        return statusCode == 401
+    }
     var code: String? { if case .server(_, let code, _, _) = self { code } else { nil } }
     var retryAfter: TimeInterval? { if case .server(_, _, _, let wait) = self { wait } else { nil } }
     var isThrottled: Bool { statusCode == 429 || statusCode == 503 }

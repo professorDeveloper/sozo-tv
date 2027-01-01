@@ -253,7 +253,7 @@ struct ProfileConnectionsView: View {
                             Image(systemName: "tv").font(.title2).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(verbatim: device["deviceName"].string.isEmpty ? "TV" : device["deviceName"].string)
-                                if session.profileScopeIdentity.hasPrefix(device.identity + ":") { Text("This Apple TV").foregroundStyle(SozoTheme.accent) }
+                                if session.isThisDevice(device.identity) { Text("This Apple TV").foregroundStyle(SozoTheme.accent) }
                                 if !device["lastSeenAt"].string.isEmpty { Text("Last active: \(AppLanguage.day(device["lastSeenAt"].string))").foregroundStyle(.secondary) }
                             }
                             Spacer()
@@ -283,7 +283,7 @@ struct ProfileConnectionsView: View {
             let _: ProfileJSON = try await session.request("auth/devices/\(value.id)", method: "DELETE", profileScoped: false)
         } apply: { _ in
             devices.removeAll { $0.identity == value.id }; request.notice = localized("Device unlinked")
-            if session.profileScopeIdentity.hasPrefix(value.id + ":") { session.signOut() }
+            if session.isThisDevice(value.id) { session.signOut() }
         }
     }
 }

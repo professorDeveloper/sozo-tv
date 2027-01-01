@@ -39,7 +39,11 @@ struct DeviceLinkView: View {
             VStack(alignment: .leading, spacing: 28) {
                 Text(verbatim: "SOZO").font(.system(size: 50, weight: .black)).foregroundStyle(SozoTheme.accent)
                 Text("Sign in with your phone").font(.system(size: 52, weight: .bold)).lineLimit(3)
-                Text("Your space, on the big screen.").font(.system(size: 27)).foregroundStyle(.secondary)
+                if session.signInEnded {
+                    Label("This Apple TV was signed out. Please sign in again.", systemImage: "exclamationmark.circle")
+                        .font(.system(size: 27, weight: .semibold)).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("signin.ended")
+                } else { Text("Your space, on the big screen.").font(.system(size: 27)).foregroundStyle(.secondary) }
+                if let error = session.error { Text(error).font(.system(size: 22)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                 VStack(alignment: .leading, spacing: 22) {
                     signInStep("1", "Scan the QR code with your phone")
                     signInStep("2", "Approve this Apple TV in Sozo")
