@@ -201,6 +201,10 @@ test('language comes from the TV with an override, and unknown falls back to Eng
   assert.equal(I18n.detect('uz-UZ'), 'uz');
   assert.equal(I18n.detect('ru'), 'ru');
   assert.equal(I18n.detect('ko-KR'), 'en');
+  assert.equal(I18n.detect('pt-BR'), 'pt');
+  assert.equal(I18n.detect('de_AT'), 'de');
+  assert.equal(I18n.detect('est'), 'en');
+  assert.deepEqual(I18n.LANGS.filter((l) => !I18n.NATIVE_NAMES[l]), []);
   assert.equal(I18n.detect(undefined), 'en');
   assert.equal(I18n.resolve('ru', 'en-US'), 'ru');
   assert.equal(I18n.resolve('auto', 'uz'), 'uz');
