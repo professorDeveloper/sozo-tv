@@ -120,7 +120,11 @@ class WatchHistorySyncRepository internal constructor(
         }
     }
 
-    fun syncAsync(): Job = scope.launch { runCatching { sync() } }
+    /** [after]: a row still being written, which this sync is meant to send. */
+    fun syncAsync(after: Job? = null): Job = scope.launch {
+        after?.join()
+        runCatching { sync() }
+    }
 
     suspend fun rememberDeleted(entity: WatchHistoryEntity) {
         val namespace = profileStore.namespace()

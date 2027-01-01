@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -84,6 +85,7 @@ import com.saikou.sozo_tv.domain.player.NativeTracks
 import com.saikou.sozo_tv.domain.player.PlaybackMark
 import com.saikou.sozo_tv.domain.player.PlayerErrorPolicy
 import com.saikou.sozo_tv.domain.player.RecoveryLadder
+import com.saikou.sozo_tv.domain.player.SavePace
 import com.saikou.sozo_tv.domain.player.SourceReason
 import com.saikou.sozo_tv.domain.player.SubtitleChoice
 import com.saikou.sozo_tv.domain.player.SubtitleMenu
@@ -183,6 +185,7 @@ class SeriesPlayerScreen : Fragment() {
     private var errorRetry: (() -> Unit)? = null
 
     private val mark = PlaybackMark()
+    private val savePace = SavePace()
     private var playWhenLoaded = false
 
     /** The link on its way was asked for by the player, not picked by the viewer. */
@@ -803,6 +806,7 @@ class SeriesPlayerScreen : Fragment() {
 
         p.stop()
         p.clearMediaItems()
+        savePace.saved(startAt, SystemClock.elapsedRealtime())
         loadSource(vod, startAt, autoPlay = !askResume && !openedExternal) {
             if (askResume && !openedExternal && history != null) offerResume(history)
         }
@@ -1330,6 +1334,7 @@ class SeriesPlayerScreen : Fragment() {
                 if (p.isPlaying && !switchingEpisode) {
                     mark.seen(position, duration)
                     model.recovery.played(1000)
+                    if (savePace.due(position, SystemClock.elapsedRealtime())) persistProgress()
                     if (AutoAdvance.shouldStart(position, duration, upNextShown || upNextCancelled)) {
                         showUpNext()
                     }
@@ -2187,6 +2192,7 @@ class SeriesPlayerScreen : Fragment() {
         val entity = historyEntity() ?: return
         model.persistHistory(entity)
         model.getWatchedHistoryEntity = entity
+        savePace.saved(entity.lastPosition, SystemClock.elapsedRealtime())
     }
 
     private fun historyEntity(): WatchHistoryEntity? {
@@ -2313,6 +2319,8 @@ class SeriesPlayerScreen : Fragment() {
             it.pause()
             persistProgress()
         }
+        // Home and standby end here too, and nothing says the viewer comes back to this screen.
+        model.syncHistory()
     }
 
     override fun onResume() {
@@ -2336,8 +2344,6 @@ class SeriesPlayerScreen : Fragment() {
         thumbLoader = null
         skipIntroView?.detach()
         skipIntroView = null
-        persistProgress()
-        model.syncHistory()
         player?.let {
             it.removeListener(playerListener)
             it.release()
