@@ -253,6 +253,12 @@ private final class FixtureProtocol: URLProtocol, @unchecked Sendable {
         if path == "auth/history", method == "GET", ProcessInfo.processInfo.arguments.contains("--resume-pages") {
             return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":3,"episodeIndex":2,"positionMs":brokenAtSavedPlace == nil ? 120000 : 25000,"durationMs":600000]]])
         }
+        if path == "auth/history", method == "GET", has("--busy-history") {
+            func row(_ title: Int, _ episode: Int, _ position: Int, _ duration: Int) -> [String: Any] {
+                ["provider":"fixture","contentUrl":"https://fixture.invalid/title/\(title)","contentId":"https://fixture.invalid/title/\(title)","title":title == 1 ? "The Glass Horizon" : "Discovery \(title)","isSerial":true,"episodeNumber":episode,"episodeIndex":episode - 1,"positionMs":position,"durationMs":duration]
+            }
+            return (200,["items":[row(1, 2, 900_000, 1_500_000), row(2, 1, 1_480_000, 1_500_000), row(1, 1, 700_000, 1_500_000)]])
+        }
         if path == "auth/history", method == "GET", rich { return (200,["items":[["provider":"fixture","contentUrl":"https://fixture.invalid/title/1","contentId":"https://fixture.invalid/title/1","title":"The Glass Horizon","isSerial":true,"episodeNumber":2,"episodeIndex":1,"positionMs":120000,"durationMs":600000]]]) }
 
         if path == "auth/devices" { return (200,["devices":[["id":"fixture-device","deviceName":"Apple TV fixture","lastSeenAt":"2026-10-06T12:00:00Z"]]]) }

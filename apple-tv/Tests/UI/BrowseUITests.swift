@@ -57,6 +57,20 @@ final class BrowseUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.resume.fixture|https://fixture.invalid/title/1|2"].exists)
         screenshot("TV Home and glass navigation")
     }
+    func testContinueWatchingHasEachTitleOnceAndTheNextEpisode() {
+        app.launchArguments = ["--browse-ui-fixture", "--busy-history"]
+        app.launch()
+        XCTAssertTrue(app.buttons["profile.pick.adult"].waitForExistence(timeout: 10)); select("profile.pick.adult")
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home.resume.'"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        screenshot("Continue watching")
+        XCTAssertEqual(cards.count, 2, app.debugDescription)
+        let over = cards.matching(NSPredicate(format: "label CONTAINS 'Discovery 2'")).firstMatch
+        XCTAssertTrue(over.label.contains("Next episode"), over.label)
+        select(over.identifier)
+        let next = app.buttons.matching(NSPredicate(format: "identifier == 'detail.episode.1' AND hasFocus == true")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "The page must open on the episode after the finished one: \(app.debugDescription)")
+    }
     func testSearchPaginatesAndDeduplicates() {
         select("home.search")
         XCTAssertTrue(app.staticTexts["search.count"].waitForExistence(timeout: 10))
@@ -239,6 +253,7 @@ final class BrowseUITests: XCTestCase {
         XCTAssertFalse(app.buttons["sources.phone-only"].exists)
         select("sources.alternate")
         XCTAssertTrue(app.staticTexts["Home source updated"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sources.alternate"].hasFocus, "The card must keep the focus while it is checked: \(app.debugDescription)")
         remote.press(.menu); remote.press(.menu)
         XCTAssertTrue(app.buttons["home.source"].waitForExistence(timeout: 10))
         let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Alternate source'"), object: app.buttons["home.source"].staticTexts.firstMatch)
