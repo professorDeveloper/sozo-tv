@@ -193,6 +193,27 @@ test('a child\'s profile is filtered more strictly, also where a grown-up has ju
   assert.deepEqual(log.errors, []);
 });
 
+test('Back from the question who is watching does not get a child past the filter', async () => {
+  const account = createAccount({ profiles: [{ name: 'Aziz', isDefault: true }, { name: 'Kid', isKids: true }] });
+  const films = [card(1, { title: 'Sex Education' }), card(2, { title: 'Paper Boats' })];
+  const routes = { latest: () => ({ body: { provider: 'uzbeklar', items: films, page: 1, totalPages: 1 } }) };
+  const { page, log } = await openApp({ account, init: signed(account), routes });
+  await page.waitForSelector('.home .card');
+  await goTo(page, 'categories');
+  await page.waitForSelector('.chip');
+  await page.evaluate(() => document.querySelector('.chip')._onOk());
+  await page.waitForSelector('.listing .card');
+  assert.deepEqual(await text(page, '.listing .card-title'), ['Sex Education', 'Paper Boats']);
+  // Aziz gets a PIN on the phone, so this TV asks over the list that was drawn for him.
+  account.profiles[0].pin = '4321';
+  await page.evaluate(() => window.Sozo.App.session.account.loadProfiles(() => {}));
+  await page.waitForSelector('.profile');
+  await back(page);
+  await page.waitForSelector('.listing .card');
+  assert.deepEqual(await text(page, '.listing .card-title'), ['Paper Boats']);
+  assert.deepEqual(log.errors, []);
+});
+
 test('a source that is down gives way to a working one under the question who is watching', async () => {
   const account = createAccount({ profiles: [{ name: 'Aziz', isDefault: true, pin: '4321' }, { name: 'Lola' }] });
   let answer = null;

@@ -155,7 +155,9 @@
       app.router.back();
     }
     app.push('profiles', {});
-    checkKids();
+    // The screen under the question was just saved as it was filtered before.
+    if (forKids || Sozo.Filter.isKids()) app.router.forgetStates();
+    forKids = Sozo.Filter.isKids();
   }
 
   // What the account did to this TV while something was playing waits for the player to close.
