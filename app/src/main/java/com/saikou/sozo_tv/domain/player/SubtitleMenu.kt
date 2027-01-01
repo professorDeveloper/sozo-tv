@@ -20,6 +20,11 @@ object SubtitleMenu {
     /** How `subtitle_ai_label` ends in each of our languages. */
     private val AI_SUFFIXES = listOf("(AI)", "(IA)", "(KI)", "(YZ)", "(ИИ)")
 
+    /** What the engines call a file its source gave no name: "Subtitle", then "Subtitle 2". */
+    private val NO_NAME = Regex("Subtitle( \\d+)?")
+
+    fun isNamed(label: String): Boolean = label.isNotBlank() && !NO_NAME.matches(label.trim())
+
     sealed class Focus {
         data class Row(val index: Int) : Focus()
         object Search : Focus()

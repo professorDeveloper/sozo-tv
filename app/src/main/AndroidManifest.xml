@@ -88,8 +88,7 @@
         <activity
             android:name=".presentation.activities.PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|density"
-            android:exported="false"
-            android:keepScreenOn="true" />
+            android:exported="false" />
         <activity
             android:name=".presentation.activities.ProfileActivity"
             android:configChanges="keyboard|keyboardHidden|navigation"

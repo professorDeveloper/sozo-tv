@@ -29,12 +29,16 @@ import androidx.navigation.fragment.navArgs
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.ControllerLiveTvBinding
 import com.saikou.sozo_tv.databinding.LiveTvPlayerScreenBinding
+import com.saikou.sozo_tv.engine.player.LiveEdge
+import com.saikou.sozo_tv.engine.player.PlayerMemory
+import com.saikou.sozo_tv.engine.player.ScreenAwake
 
 class LiveTvPlayerScreen : Fragment() {
     private var _binding: LiveTvPlayerScreenBinding? = null
     private val binding get() = _binding!!
 
     private lateinit var player: ExoPlayer
+    private lateinit var liveEdge: LiveEdge
 
     @OptIn(UnstableApi::class)
     private var trackSelector: DefaultTrackSelector? = null
@@ -61,7 +65,6 @@ class LiveTvPlayerScreen : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        requireActivity().window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         binding.pvPlayer.controller.binding.filmTitle.text = args.title
         initializeDataSourceFactory()
         initializePlayer()
@@ -83,9 +86,11 @@ class LiveTvPlayerScreen : Fragment() {
         trackSelector = selector
         player = ExoPlayer.Builder(requireContext())
             .setTrackSelector(selector)
+            .setLoadControl(PlayerMemory.loadControl(requireContext()).build())
             .build()
             .also { player ->
                 binding.pvPlayer.player = player
+                liveEdge = LiveEdge(player)
                 player.setAudioAttributes(
                     AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -99,6 +104,7 @@ class LiveTvPlayerScreen : Fragment() {
                 player.playWhenReady = true
                 player.prepare()
                 player.setWakeMode(C.WAKE_MODE_NETWORK)
+                player.addListener(ScreenAwake(requireActivity().window))
 
                 player.addListener(object : Player.Listener {
                     override fun onTracksChanged(tracks: Tracks) = onLiveTracksChanged(tracks)
@@ -111,7 +117,7 @@ class LiveTvPlayerScreen : Fragment() {
 
                     override fun onPlayerError(error: PlaybackException) {
                         super.onPlayerError(error)
-                        handlePlayerError(error)
+                        if (!liveEdge.rejoin(error)) handlePlayerError(error)
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -126,6 +132,7 @@ class LiveTvPlayerScreen : Fragment() {
 
                             Player.STATE_READY -> {
                                 hasBeenReady = true
+                                liveEdge.onReady()
                                 binding.progressBar.visibility = View.GONE
                                 binding.pvPlayer.visibility = View.VISIBLE
                                 binding.errorLayout.visibility = View.GONE
@@ -148,7 +155,7 @@ class LiveTvPlayerScreen : Fragment() {
             if (player.isPlaying) {
                 player.pause()
             } else {
-                player.play()
+                liveEdge.play()
             }
 
         }
@@ -218,8 +225,7 @@ class LiveTvPlayerScreen : Fragment() {
     override fun onResume() {
         super.onResume()
         if (::player.isInitialized) {
-            if (player.playbackState == Player.STATE_IDLE) player.prepare()
-            player.play()
+            liveEdge.play()
         }
     }
 

@@ -25,6 +25,7 @@ class SubtitleChooserDialog : DialogFragment() {
     private var searchSeason: Int? = null
     private var searchEpisode: Int? = null
     private var searchYear: Int? = null
+    private var frameHeight = 0
 
     private var onRowPicked: ((Int) -> Unit)? = null
     private var onStyleChanged: (() -> Unit)? = null
@@ -48,6 +49,7 @@ class SubtitleChooserDialog : DialogFragment() {
             season: Int? = null,
             episode: Int? = null,
             year: Int? = null,
+            frameHeight: Int = 0,
         ): SubtitleChooserDialog {
             return SubtitleChooserDialog().apply {
                 this.rows = rows
@@ -59,6 +61,7 @@ class SubtitleChooserDialog : DialogFragment() {
                 this.searchSeason = season
                 this.searchEpisode = episode
                 this.searchYear = year
+                this.frameHeight = frameHeight
             }
         }
     }
@@ -103,7 +106,7 @@ class SubtitleChooserDialog : DialogFragment() {
         binding.subtitleToggleOn.setOnClickListener { commit(if (isOn) current else turnsOn) }
 
         binding.subtitleStyleBtn.setOnClickListener {
-            SubtitleStyleDialog.newInstance().apply {
+            SubtitleStyleDialog.newInstance(frameHeight).apply {
                 setOnStyleChangedListener { onStyleChanged?.invoke() }
             }.show(parentFragmentManager, "subtitle_style")
         }

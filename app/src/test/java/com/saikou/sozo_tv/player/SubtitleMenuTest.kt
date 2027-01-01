@@ -49,6 +49,12 @@ class SubtitleMenuTest {
     }
 
     @Test
+    fun `a file without a name is told from one that has it`() {
+        listOf("", " ", "Subtitle", "Subtitle 2").forEach { assertFalse(SubtitleMenu.isNamed(it)) }
+        listOf("English", "Subtitle (English)", "Türkçe 2").forEach { assertTrue(SubtitleMenu.isNamed(it)) }
+    }
+
+    @Test
     fun `the row on screen is marked, whichever kind it is`() {
         assertEquals(1, SubtitleMenu.current(true, fileCount = 3, file = 1, builtIn = -1))
         assertEquals(5, SubtitleMenu.current(true, fileCount = 3, file = 1, builtIn = 2))

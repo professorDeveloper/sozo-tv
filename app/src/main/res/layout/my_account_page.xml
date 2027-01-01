@@ -486,14 +486,10 @@
                                 android:textColor="@color/netflix_gray"
                                 android:textSize="@dimen/tv_text_label" />
 
-                            <TextView
+                            <com.saikou.sozo_tv.components.SubtitlePreviewView
                                 android:id="@+id/subtitle_preview_text"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif"
-                                android:text="@string/this_is_how_subtitles_will_look_on_tv"
-                                android:textColor="@color/netflix_white"
-                                android:textSize="@dimen/tv_text_subtitle" />
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
                         </LinearLayout>
 
                     </LinearLayout>
@@ -576,11 +572,11 @@
                         android:layout_width="wrap_content"
                         android:layout_height="56dp"
                         android:layout_marginBottom="18dp"
-                        app:initialValue="16"
-                        app:maxValue="28"
-                        app:minValue="12"
-                        app:step="1"
-                        app:unit="sp" />
+                        app:initialValue="100"
+                        app:maxValue="200"
+                        app:minValue="40"
+                        app:step="10"
+                        app:unit="%" />
 
                     <TextView
                         android:layout_width="wrap_content"

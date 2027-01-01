@@ -19,6 +19,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.offline.*
 import com.saikou.sozo_tv.R
+import com.saikou.sozo_tv.data.local.entity.WatchHistoryEntity
 import com.saikou.sozo_tv.data.local.pref.ActiveProfileStore
 import com.saikou.sozo_tv.data.model.VodMovieResponse
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
@@ -89,7 +90,9 @@ object TvDownloads {
     fun offlineFactory(context: Context, id: String): DataSource.Factory =
         cacheFactory(context, id).setUpstreamDataSourceFactory(null)
 
-    suspend fun enqueue(context: Context, title: String, vod: VodMovieResponse): String = withContext(Dispatchers.Main) {
+    suspend fun enqueue(
+        context: Context, title: String, vod: VodMovieResponse, episode: WatchHistoryEntity?,
+    ): String = withContext(Dispatchers.Main) {
         DownloadRules.rejectReason(vod.urlobj, vod.drm, vod.audioTracks.isNotEmpty())?.let {
             throw AppFailure(it, "this source cannot be downloaded")
         }
@@ -102,7 +105,7 @@ object TvDownloads {
         }
         val ownerAtStart = ownerToken()
         val metadata = DownloadMetadata(title, ownerAtStart.first, vod.urlobj, mime, vod.header.toMap(),
-            vod.localProxyJson, vod.requestTransformJson)
+            vod.localProxyJson, vod.requestTransformJson, episode)
         val id = DownloadRules.id(metadata.owner, metadata.url)
         withContext(Dispatchers.IO) { cache(context) }
         val index = manager(context).downloadIndex
@@ -162,6 +165,10 @@ object TvDownloads {
 
     fun title(download: Download): String? = runCatching {
         DownloadMetadata.decode(download.request.data).title
+    }.getOrNull()
+
+    fun episode(download: Download): WatchHistoryEntity? = runCatching {
+        DownloadMetadata.decode(download.request.data).episode
     }.getOrNull()
 
     private suspend fun ownedDownload(context: Context, id: String): Download {

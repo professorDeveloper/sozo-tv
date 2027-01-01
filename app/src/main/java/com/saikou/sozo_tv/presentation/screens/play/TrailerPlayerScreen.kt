@@ -35,6 +35,7 @@ import com.lagradost.nicehttp.ignoreAllSSLErrors
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.ContentControllerTvBinding
 import com.saikou.sozo_tv.databinding.TrailerPlayerScreenBinding
+import com.saikou.sozo_tv.engine.player.PlayerMemory
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -58,6 +59,7 @@ class TrailerPlayerScreen : Fragment() {
     private lateinit var player: ExoPlayer
     private lateinit var dataSourceFactory: DataSource.Factory
     private val args by navArgs<TrailerPlayerScreenArgs>()
+    private var playOnReturn = true
 
     @UnstableApi
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -78,7 +80,18 @@ class TrailerPlayerScreen : Fragment() {
         val mediaSource = DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(mediaItem)
         player.setMediaSource(mediaSource)
         player.prepare()
-        player.play()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::player.isInitialized && playOnReturn) player.play()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!::player.isInitialized) return
+        playOnReturn = player.playWhenReady
+        player.pause()
     }
 
     @SuppressLint("WrongConstant")
@@ -153,6 +166,7 @@ class TrailerPlayerScreen : Fragment() {
         player = ExoPlayer.Builder(requireContext(), renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setRenderersFactory(renderersFactory)
+            .setLoadControl(PlayerMemory.loadControl(requireContext()).build())
             .setVideoChangeFrameRateStrategy(
                 C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
             ).build()

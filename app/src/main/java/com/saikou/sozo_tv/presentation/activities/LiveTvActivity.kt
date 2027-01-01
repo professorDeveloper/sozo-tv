@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.util.Log
 import android.view.View
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
@@ -25,6 +24,9 @@ import com.saikou.sozo_tv.data.local.entity.ChannelsEntity
 import com.saikou.sozo_tv.data.model.Channel
 import com.saikou.sozo_tv.databinding.ActivityLiveTvBinding
 import com.saikou.sozo_tv.databinding.ControllerLiveTvBinding
+import com.saikou.sozo_tv.engine.player.LiveEdge
+import com.saikou.sozo_tv.engine.player.PlayerMemory
+import com.saikou.sozo_tv.engine.player.ScreenAwake
 import com.saikou.sozo_tv.presentation.screens.play.TrailerPlayerScreen
 import com.saikou.sozo_tv.presentation.viewmodel.LiveTvViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -34,6 +36,7 @@ class LiveTvActivity : AppCompatActivity() {
     private lateinit var binding: ActivityLiveTvBinding
     private val liveStreamUrl by lazy { intent.getStringExtra("url") }
     private lateinit var player: ExoPlayer
+    private lateinit var liveEdge: LiveEdge
     private lateinit var dataSourceFactory: DefaultHttpDataSource.Factory
     private val model: LiveTvViewModel by viewModel()
     private var hasBeenReady = false
@@ -45,7 +48,6 @@ class LiveTvActivity : AppCompatActivity() {
         binding = ActivityLiveTvBinding.inflate(layoutInflater)
         enableEdgeToEdge()
         setContentView(binding.root)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val title = intent.getStringExtra("title") ?: ""
         val data = intent.getSerializableExtra("data") as Channel
         binding.pvPlayer.controller.binding.filmTitle.text = title
@@ -65,8 +67,9 @@ class LiveTvActivity : AppCompatActivity() {
 
     @SuppressLint("UnsafeOptInUsageError")
     private fun initializePlayer() {
-        player = ExoPlayer.Builder(this).build().also { player ->
+        player = ExoPlayer.Builder(this).setLoadControl(PlayerMemory.loadControl(this).build()).build().also { player ->
             binding.pvPlayer.player = player
+            liveEdge = LiveEdge(player)
             player.setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -78,6 +81,7 @@ class LiveTvActivity : AppCompatActivity() {
             player.playWhenReady = true
             player.prepare()
             player.setWakeMode(C.WAKE_MODE_LOCAL)
+            player.addListener(ScreenAwake(window))
 
             player.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -88,7 +92,7 @@ class LiveTvActivity : AppCompatActivity() {
 
                 override fun onPlayerError(error: PlaybackException) {
                     super.onPlayerError(error)
-                    handlePlayerError(error)
+                    if (!liveEdge.rejoin(error)) handlePlayerError(error)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -107,6 +111,7 @@ class LiveTvActivity : AppCompatActivity() {
 
                         Player.STATE_READY -> {
                             hasBeenReady = true
+                            liveEdge.onReady()
                             binding.progressBar.visibility = View.GONE
                             binding.pvPlayer.visibility = View.VISIBLE
                             binding.errorLayout.visibility = View.GONE
@@ -143,7 +148,7 @@ class LiveTvActivity : AppCompatActivity() {
             if (player.isPlaying) {
                 player.pause()
             } else {
-                player.play()
+                liveEdge.play()
             }
 
         }
@@ -213,7 +218,7 @@ class LiveTvActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::player.isInitialized) {
-            player.play()
+            liveEdge.play()
         }
     }
 
@@ -226,7 +231,6 @@ class LiveTvActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         player.release()
 
     }

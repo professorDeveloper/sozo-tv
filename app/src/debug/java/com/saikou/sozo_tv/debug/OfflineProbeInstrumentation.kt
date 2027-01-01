@@ -28,7 +28,7 @@ class OfflineProbeInstrumentation : Instrumentation() {
             if (args.getString("mode", "download") == "download") {
                 startActivitySync(Intent(targetContext, DownloadsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 val id = TvDownloads.enqueue(targetContext, "Offline verification", VodMovieResponse("", emptyMap(),
-                    urlobj = requireNotNull(args.getString("url")), type = args.getString("type", "hls")))
+                    urlobj = requireNotNull(args.getString("url")), type = args.getString("type", "hls")), episode = null)
                 repeat(180) {
                     val download = withContext(Dispatchers.Main) { TvDownloads.list(targetContext).find { it.request.id == id } }
                     if (download?.state == Download.STATE_FAILED) error("Download failed")
