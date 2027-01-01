@@ -195,8 +195,9 @@ final class PlaybackUITests: XCTestCase {
         focusAndSelectButton("detail.source.0")
         XCTAssertTrue(app.alerts["Playback unavailable"].waitForExistence(timeout: 30), app.debugDescription)
         let choice = app.buttons.matching(NSPredicate(format: "label == 'Choose another source' AND hasFocus == true")).firstMatch
-        for _ in 0..<4 where !choice.exists { XCUIRemote.shared.press(.down) }
-        XCTAssertTrue(choice.exists, "The remote must reach the choices: \(app.debugDescription)")
+        // The alert shows its focus a moment after itself; a press too early goes past the choice.
+        for key in [XCUIRemote.Button.down, .up, .up] where !choice.waitForExistence(timeout: 2) { XCUIRemote.shared.press(key) }
+        XCTAssertTrue(choice.waitForExistence(timeout: 2), "The remote must reach the choices: \(app.debugDescription)")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["detail.source.1"].waitForExistence(timeout: 10), app.debugDescription)
     }
@@ -336,10 +337,12 @@ final class PlaybackUITests: XCTestCase {
         forward(past: 38)
         let countdown = app.staticTexts["player.next"]
         XCTAssertTrue(countdown.waitForExistence(timeout: 12), app.debugDescription)
-        waitForControlsToHide()
+        // A first press may only put the controls away. Waiting for them to go by themselves
+        // takes as long as the countdown on a slow machine.
         XCUIRemote.shared.press(.menu)
+        if !countdown.waitForNonExistence(timeout: 2) { XCUIRemote.shared.press(.menu) }
         XCTAssertTrue(countdown.waitForNonExistence(timeout: 3), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["player.position"].exists, "The first press must not close the player")
+        XCTAssertTrue(app.staticTexts["player.position"].exists, "Taking the countdown away must not close the player")
     }
 
     func testSearchedSubtitlesPlayAndComeBackOnTheNextEpisode() throws {
