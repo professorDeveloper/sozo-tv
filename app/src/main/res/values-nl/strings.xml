@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Zoeken lukte niet — controleer de verbinding</string>
     <string name="subtitle_delay">Ondertitelvertraging</string>
     <string name="subtitle_load_failed">De ondertiteling „%1$s” kon niet worden geladen — probeer een andere</string>
+    <string name="subtitle_load_failed_unnamed">De ondertiteling kon niet worden geladen — probeer een andere</string>
     <string name="player_hint_back">Terug</string>
     <string name="player_hint_episodes">Afleveringen</string>
     <string name="player_hint_prev_episode">Vorige aflevering</string>

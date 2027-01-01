@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Tidak bisa mencari — periksa koneksinya</string>
     <string name="subtitle_delay">Jeda subtitle</string>
     <string name="subtitle_load_failed">Subtitle “%1$s” tidak bisa dimuat — coba yang lain</string>
+    <string name="subtitle_load_failed_unnamed">Subtitle tidak bisa dimuat — coba yang lain</string>
     <string name="player_hint_back">Kembali</string>
     <string name="player_hint_episodes">Episode</string>
     <string name="player_hint_prev_episode">Episode sebelumnya</string>

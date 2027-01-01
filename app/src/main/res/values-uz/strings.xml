@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Qidirib bo‘lmadi — aloqani tekshiring</string>
     <string name="subtitle_delay">Subtitr kechikishi</string>
     <string name="subtitle_load_failed">%1$s subtitrini yuklab bo‘lmadi — boshqasini sinang</string>
+    <string name="subtitle_load_failed_unnamed">Subtitrni yuklab bo‘lmadi — boshqasini sinang</string>
     <string name="player_hint_back">Orqaga</string>
     <string name="player_hint_episodes">Qismlar</string>
     <string name="player_hint_prev_episode">Oldingi qism</string>

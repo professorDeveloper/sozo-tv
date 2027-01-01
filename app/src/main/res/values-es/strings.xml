@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">No se pudo buscar: comprueba la conexión</string>
     <string name="subtitle_delay">Retardo de los subtítulos</string>
     <string name="subtitle_load_failed">No se pudieron cargar los subtítulos «%1$s»: prueba con otros</string>
+    <string name="subtitle_load_failed_unnamed">No se pudieron cargar los subtítulos: prueba con otros</string>
     <string name="player_hint_back">Atrás</string>
     <string name="player_hint_episodes">Episodios</string>
     <string name="player_hint_prev_episode">Episodio anterior</string>

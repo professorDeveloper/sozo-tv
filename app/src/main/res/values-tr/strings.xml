@@ -182,6 +182,7 @@
     <string name="subtitle_search_failed">Arama yapılamadı — bağlantıyı kontrol et</string>
     <string name="subtitle_delay">Altyazı gecikmesi</string>
     <string name="subtitle_load_failed">“%1$s” altyazısı yüklenemedi — başkasını dene</string>
+    <string name="subtitle_load_failed_unnamed">Altyazı yüklenemedi — başkasını dene</string>
     <string name="player_hint_back">Geri</string>
     <string name="player_hint_episodes">Bölümler</string>
     <string name="player_hint_prev_episode">Önceki bölüm</string>

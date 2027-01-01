@@ -1966,7 +1966,10 @@ class SeriesPlayerScreen : Fragment() {
         val label = subtitleFailure ?: return
         subtitleFailure = null
         if (_binding == null || !isAdded) return
-        showToast(getString(R.string.subtitle_load_failed, label))
+        showToast(
+            if (SubtitleMenu.isNamed(label)) getString(R.string.subtitle_load_failed, label)
+            else getString(R.string.subtitle_load_failed_unnamed)
+        )
     }
 
     private fun buildPlaybackSource(videoUrl: String, mimeType: String?): MediaSource {

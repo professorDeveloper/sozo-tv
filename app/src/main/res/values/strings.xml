@@ -239,6 +239,7 @@
     <string name="subtitle_search_failed">Could not search — check the connection</string>
     <string name="subtitle_delay">Subtitle delay</string>
     <string name="subtitle_load_failed">Could not load the %1$s subtitle — try another</string>
+    <string name="subtitle_load_failed_unnamed">Could not load the subtitle — try another</string>
     <string name="player_hint_back">Back</string>
     <string name="player_hint_episodes">Episodes</string>
     <string name="player_hint_prev_episode">Previous episode</string>
