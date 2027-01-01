@@ -108,7 +108,7 @@ class WatchPartyActivity : AppCompatActivity() {
         social.addView(button("♥") { client.emit("party:reaction", JSONObject().put("emoji", "❤️")) })
         chatLine = label("", 16f); social.addView(chatLine, LinearLayout.LayoutParams(0, -2, 1f)); root.addView(social)
         setContentView(root)
-        player = ExoPlayer.Builder(this).build(); playerView.player = player
+        player = ExoPlayer.Builder(this).setLoadControl(PlayerMemory.loadControl(this).build()).build(); playerView.player = player
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (sourceIndex + 1 < sources.size) { sourceIndex++; prepareSource() }

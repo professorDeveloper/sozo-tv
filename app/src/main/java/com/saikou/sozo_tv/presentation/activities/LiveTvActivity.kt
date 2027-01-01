@@ -26,6 +26,7 @@ import com.saikou.sozo_tv.data.model.Channel
 import com.saikou.sozo_tv.databinding.ActivityLiveTvBinding
 import com.saikou.sozo_tv.databinding.ControllerLiveTvBinding
 import com.saikou.sozo_tv.engine.player.LiveEdge
+import com.saikou.sozo_tv.engine.player.PlayerMemory
 import com.saikou.sozo_tv.presentation.screens.play.TrailerPlayerScreen
 import com.saikou.sozo_tv.presentation.viewmodel.LiveTvViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -67,7 +68,7 @@ class LiveTvActivity : AppCompatActivity() {
 
     @SuppressLint("UnsafeOptInUsageError")
     private fun initializePlayer() {
-        player = ExoPlayer.Builder(this).build().also { player ->
+        player = ExoPlayer.Builder(this).setLoadControl(PlayerMemory.loadControl(this).build()).build().also { player ->
             binding.pvPlayer.player = player
             liveEdge = LiveEdge(player)
             player.setAudioAttributes(

@@ -42,7 +42,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -92,6 +91,7 @@ import com.saikou.sozo_tv.domain.player.SubtitleMenu
 import com.saikou.sozo_tv.domain.player.VideoOptionGroups
 import com.saikou.sozo_tv.engine.player.DelayedTextRenderer
 import com.saikou.sozo_tv.engine.player.LocalHlsProxy
+import com.saikou.sozo_tv.engine.player.PlayerMemory
 import com.saikou.sozo_tv.engine.player.StreamHttp
 import com.saikou.sozo_tv.engine.player.SubtitleSideloader
 import com.saikou.sozo_tv.parser.models.Data
@@ -1004,7 +1004,7 @@ class SeriesPlayerScreen : Fragment() {
                 buildUponParameters().setPreferredAudioLanguages(*preferredAudioLanguages())
             )
         }
-        val loadControl = DefaultLoadControl.Builder()
+        val loadControl = PlayerMemory.loadControl(ctx)
             .setBufferDurationsMs(30_000, 90_000, 2_500, 5_000)
             .build()
         val p = ExoPlayer.Builder(ctx, renderers)

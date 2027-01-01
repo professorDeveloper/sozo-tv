@@ -30,6 +30,7 @@ import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.ControllerLiveTvBinding
 import com.saikou.sozo_tv.databinding.LiveTvPlayerScreenBinding
 import com.saikou.sozo_tv.engine.player.LiveEdge
+import com.saikou.sozo_tv.engine.player.PlayerMemory
 
 class LiveTvPlayerScreen : Fragment() {
     private var _binding: LiveTvPlayerScreenBinding? = null
@@ -85,6 +86,7 @@ class LiveTvPlayerScreen : Fragment() {
         trackSelector = selector
         player = ExoPlayer.Builder(requireContext())
             .setTrackSelector(selector)
+            .setLoadControl(PlayerMemory.loadControl(requireContext()).build())
             .build()
             .also { player ->
                 binding.pvPlayer.player = player

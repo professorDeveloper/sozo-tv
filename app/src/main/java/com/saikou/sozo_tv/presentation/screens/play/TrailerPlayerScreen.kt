@@ -35,6 +35,7 @@ import com.lagradost.nicehttp.ignoreAllSSLErrors
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.databinding.ContentControllerTvBinding
 import com.saikou.sozo_tv.databinding.TrailerPlayerScreenBinding
+import com.saikou.sozo_tv.engine.player.PlayerMemory
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -153,6 +154,7 @@ class TrailerPlayerScreen : Fragment() {
         player = ExoPlayer.Builder(requireContext(), renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setRenderersFactory(renderersFactory)
+            .setLoadControl(PlayerMemory.loadControl(requireContext()).build())
             .setVideoChangeFrameRateStrategy(
                 C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
             ).build()

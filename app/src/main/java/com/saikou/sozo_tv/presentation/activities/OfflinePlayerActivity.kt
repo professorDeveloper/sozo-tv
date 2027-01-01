@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.offline.DownloadHelper
 import com.saikou.sozo_tv.R
 import com.saikou.sozo_tv.components.PlayerTvView
 import com.saikou.sozo_tv.engine.download.TvDownloads
+import com.saikou.sozo_tv.engine.player.PlayerMemory
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 
@@ -49,7 +50,8 @@ class OfflinePlayerActivity : AppCompatActivity() {
                 finish(); return@launch
             }
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) || TvDownloads.ownerToken() != ownerAtStart) return@launch
-            player = ExoPlayer.Builder(this@OfflinePlayerActivity).build().also { p ->
+            player = ExoPlayer.Builder(this@OfflinePlayerActivity)
+                .setLoadControl(PlayerMemory.loadControl(this@OfflinePlayerActivity).build()).build().also { p ->
                 view?.player = p
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
